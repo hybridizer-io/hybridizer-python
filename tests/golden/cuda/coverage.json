@@ -1984,5 +1984,40 @@
   "raises": [],
   "slug": "typed-array-given-an-array-of-another-dtype",
   "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_intrinsic_per_target",
+  "label": "an intrinsic spelled for cuda among other targets",
+  "raises": [],
+  "slug": "an-intrinsic-spelled-for-cuda-among-other-targets",
+  "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_intrinsic_type_per_target",
+  "label": "an intrinsic type spelled for cuda among other targets",
+  "raises": [],
+  "slug": "an-intrinsic-type-spelled-for-cuda-among-other-targets",
+  "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_intrinsic_type_renamed",
+  "label": "an intrinsic type whose Python name is not its C++ name",
+  "raises": [],
+  "slug": "an-intrinsic-type-whose-python-name-is-not-its-c-name",
+  "target": "cuda"
+ },
+ {
+  "label": "an intrinsic with no spelling for cuda",
+  "refused": "processfunction: not implemented: the intrinsic 'metal_only_barrier' has no spelling for target 'cuda'",
+  "slug": "an-intrinsic-with-no-spelling-for-cuda"
  }
 ]

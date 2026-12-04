@@ -39,11 +39,37 @@ __all__ = [
 ]
 
 
-def intrinsic(cppname, returns=None):
+def _spelling(cppname, spellings):
+    """What the transcoder reads an intrinsic's name from.
+
+    The name itself when it is the same for every target; otherwise a dict
+    from target to name, with "*" for every target not listed. The transcoder
+    refuses a call for a target the dict gives no name for.
+    """
+    if not spellings:
+        if not isinstance(cppname, str):
+            raise TypeError("an intrinsic needs its C++ name, a str")
+        return cppname
+    for target, name in spellings.items():
+        if not isinstance(name, str):
+            raise TypeError("the spelling for %s must be a str" % target)
+    names = dict(spellings)
+    if cppname is not None:
+        names["*"] = cppname
+    return names
+
+
+def intrinsic(cppname, returns=None, **spellings):
     """Declare a function as a device intrinsic emitted as `cppname`.
 
     `returns` is the Python type the call comes out as, or None for a call
     that returns nothing -- which the transcoder reads as C++ `void`.
+
+    A target that spells it differently is named by keyword, and `cppname`
+    is then the spelling for every other target, or None for there being
+    none:
+
+        @intrinsic("atomicAdd", returns=float, metal="hyb_atomic_add")
 
     The decorated function's own body is never transcoded. Give it one anyway,
     so that importing this module and running the kernel on the host does
@@ -56,7 +82,7 @@ def intrinsic(cppname, returns=None):
         func.__annotations__ = dict(getattr(func, "__annotations__", {}))
         func.__annotations__["return"] = returns
 
-        holder = _Intrinsic(cppname, func)
+        holder = _Intrinsic(_spelling(cppname, spellings), func)
         return holder
     return decorate
 
@@ -73,14 +99,14 @@ class _Intrinsic(object):
         self.__hybrid_cuda__intrinsic_function__ = cppname
         self.__hybrid_cuda__func__ = func
         self._func = func
-        self.__name__ = getattr(func, "__name__", cppname)
+        self.__name__ = getattr(func, "__name__", str(cppname))
         self.__doc__ = getattr(func, "__doc__", None)
 
     def __call__(self, *args, **kwargs):
         return self._func(*args, **kwargs)
 
 
-def intrinsic_type(cppname):
+def intrinsic_type(cppname, **spellings):
     """Declare a class as a device intrinsic *type*, emitted as `cppname`.
 
     This is how threadIdx and its siblings work: the attribute access
@@ -89,7 +115,7 @@ def intrinsic_type(cppname):
     there is no return type to read.
     """
     def decorate(cls):
-        setattr(cls, "__hybrid_cuda__intrinsic_type__", cppname)
+        setattr(cls, "__hybrid_cuda__intrinsic_type__", _spelling(cppname, spellings))
         return cls
     return decorate
 

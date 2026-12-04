@@ -1059,6 +1059,9 @@ struct Hybridizer
 		INTRINSIC_TYPE = 3, // don't use get_attr
 	};
 	IntrinsicKind IsIntrinsic(const std::string& name, std::string* intrinsicname);
+	/// The C++ name an intrinsic's attribute gives for the target being
+	/// written; refuses, naming the intrinsic, when it gives none.
+	std::string IntrinsicSpelling(const std::string& name, PyObject* spelling);
 	IntrinsicKind IsIntrinsic(expr_ty function, std::string* intrinsicname);
 	bool IsDefined(std::string symbol, HybType** found = nullptr)
 	{

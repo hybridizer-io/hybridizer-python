@@ -34,7 +34,7 @@ from numpy.typing import NDArray
 
 import hybridcuda
 
-from hybcuda import atomic_add, intrinsic, shared, syncthreads, threadIdx
+from hybcuda import atomic_add, intrinsic, intrinsic_type, shared, syncthreads, threadIdx
 
 # Device functions written in modules of their own. See _device_functions.py
 # and _device_inner.py: what matters is the names those modules have and this
@@ -2058,6 +2058,61 @@ def k_typed_python_int(out: NDArray[int]):
 def k_typed_wrong_dtype(out: NDArray[numpy.float64]):
     # Refused at launch, by name: read as float64 these cells would be noise.
     out[0] = 1.0
+
+
+# ---------------------------------------------------------------------------
+# intrinsics spelled per target: hybcuda.intrinsic(name, **{target: name}).
+# Down here so that adding them moved no line the golden files record.
+# ---------------------------------------------------------------------------
+
+
+# The default spelling is not a CUDA function, so the case only compiles if
+# the CUDA one is the one emitted.
+@intrinsic("__not_a_cuda_function", returns=None, cuda="__threadfence")
+def fence_spelled_for_cuda():
+    return None
+
+
+# No default, and no CUDA spelling: a call is refused at transcode, by name.
+@intrinsic(None, returns=None, metal="threadgroup_barrier_stub")
+def metal_only_barrier():
+    return None
+
+
+@intrinsic_type("__not_a_cuda_type", cuda="threadIdx")
+class thread_index_spelled_for_cuda(object):
+    x: int = 0
+
+
+# The same with one spelling for every target, and a Python name that is not
+# the C++ one. threadIdx and its siblings have never shown whether the declared
+# name is the one emitted: theirs is the Python name too.
+@intrinsic_type("threadIdx")
+class thread_index_by_another_name(object):
+    x: int = 0
+
+
+@case("an intrinsic spelled for cuda among other targets", [1.0], works=True)
+def k_intrinsic_per_target(out):
+    out[0] = 1.0
+    fence_spelled_for_cuda()
+
+
+@case("an intrinsic type spelled for cuda among other targets", [0.0])
+def k_intrinsic_type_per_target(out):
+    out[thread_index_spelled_for_cuda.x] = 0.0
+
+
+@case("an intrinsic type whose Python name is not its C++ name", [0.0])
+def k_intrinsic_type_renamed(out):
+    out[thread_index_by_another_name.x] = 0.0
+
+
+@case("an intrinsic with no spelling for cuda", [1.0],
+      refused="the intrinsic 'metal_only_barrier' has no spelling for target 'cuda'")
+def k_intrinsic_no_cuda(out):
+    out[0] = 1.0
+    metal_only_barrier()
 
 
 # ---------------------------------------------------------------------------

@@ -113,25 +113,46 @@ Hybridizer::IntrinsicKind Hybridizer::IsIntrinsic(const std::string& name, std::
 	PyObject* func = PyDict_GetItemString(dict, name.c_str());
 	if (func == nullptr) return Hybridizer::IntrinsicKind::NOT_INTRINSIC;
 
-	if (PyObject_HasAttrString(func, HYBRID_CUDA_INTRINSIC_FUNCTION_ATTR_NAME))
+	static const struct { const char* attr; IntrinsicKind kind; } kinds[] = {
+		{ HYBRID_CUDA_INTRINSIC_FUNCTION_ATTR_NAME, IntrinsicKind::INTRINSIC_FUNCTION },
+		{ HYBRID_CUDA_INTRINSIC_CONSTANT_ATTR_NAME, IntrinsicKind::INTRINSIC_CONSTANT },
+		{ HYBRID_CUDA_INTRINSIC_TYPE_ATTR_NAME, IntrinsicKind::INTRINSIC_TYPE },
+	};
+	for (const auto& k : kinds)
 	{
-		PyObject* intrinsicfunc = PyObject_GetAttrString(func, HYBRID_CUDA_INTRINSIC_FUNCTION_ATTR_NAME);
-		*intrinsicname = UNICODE_TO_STRING(intrinsicfunc);
-		return Hybridizer::IntrinsicKind::INTRINSIC_FUNCTION;
-	}
-	else if (PyObject_HasAttrString(func, HYBRID_CUDA_INTRINSIC_CONSTANT_ATTR_NAME))
-	{
-		PyObject* intrinsicfunc = PyObject_GetAttrString(func, HYBRID_CUDA_INTRINSIC_CONSTANT_ATTR_NAME);
-		*intrinsicname = UNICODE_TO_STRING(intrinsicfunc);
-		return Hybridizer::IntrinsicKind::INTRINSIC_CONSTANT;
-	}
-	else if (PyObject_HasAttrString(func, HYBRID_CUDA_INTRINSIC_TYPE_ATTR_NAME))
-	{
-		PyObject* intrinsicfunc = PyObject_GetAttrString(func, HYBRID_CUDA_INTRINSIC_TYPE_ATTR_NAME);
-		*intrinsicname = UNICODE_TO_STRING(intrinsicfunc);
-		return Hybridizer::IntrinsicKind::INTRINSIC_TYPE;
+		PyObject* spelling = PyObject_GetAttrString(func, k.attr);
+		if (spelling == nullptr)
+		{
+			PyErr_Clear();
+			continue;
+		}
+		struct Release { PyObject* o; ~Release() { Py_DECREF(o); } } release = { spelling };
+		*intrinsicname = IntrinsicSpelling(name, spelling);
+		return k.kind;
 	}
 	return Hybridizer::IntrinsicKind::NOT_INTRINSIC;
+}
+
+// An intrinsic's attribute is its C++ name, the same for every target, or a
+// dict from target to name with "*" for every target it does not list:
+// hybcuda.intrinsic("atomicAdd", metal="hyb_atomic_add"). A target with no
+// name is refused here, by name, rather than by the GPU compiler later.
+std::string Hybridizer::IntrinsicSpelling(const std::string& name, PyObject* spelling)
+{
+	if (PyUnicode_Check(spelling))
+		return UNICODE_TO_STRING(spelling);
+	if (PyDict_Check(spelling))
+	{
+		PyObject* spelled = PyDict_GetItemString(spelling, _dialect->name);
+		if (spelled == nullptr)
+			spelled = PyDict_GetItemString(spelling, "*");
+		if (spelled != nullptr && PyUnicode_Check(spelled))
+			return UNICODE_TO_STRING(spelled);
+		ThrowNotImplemented("the intrinsic '" + name + "' has no spelling for target '" +
+			_dialect->name + "'");
+	}
+	ThrowNotImplemented("the intrinsic '" + name + "' is declared with a " +
+		Py_TYPE(spelling)->tp_name + "; it takes a str or a dict of str by target");
 }
 
 HybType* Hybridizer::InferType(InferrenceKind kind, HybType* left, HybType* right)
