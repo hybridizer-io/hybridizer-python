@@ -80,6 +80,14 @@ def _preload_pip_nvrtc(directory, major):
     path = os.path.join(directory, "libnvrtc.so.%d" % major)
     if os.path.isfile(path):
         import ctypes
+        # NVRTC opens its builtins library by bare name at the first compile,
+        # and has no RUNPATH to look beside itself, so from a pip install every
+        # compile failed with "failed to open libnvrtc-builtins.so.13.0". A
+        # library already loaded is found by its soname, so loading it first,
+        # by path, is enough.
+        for name in sorted(os.listdir(directory)):
+            if name.startswith("libnvrtc-builtins.so"):
+                ctypes.CDLL(os.path.join(directory, name), mode=ctypes.RTLD_GLOBAL)
         ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL)
 
 

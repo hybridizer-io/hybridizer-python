@@ -99,7 +99,7 @@ namespace cudrv
 		// search, and a library the package preloaded) and then under each
 		// of `dirs`.
 		Library OpenFirst(const std::vector<std::string>& names, const std::vector<std::string>& dirs,
-			std::string* why)
+			std::string* why, std::string* opened = nullptr)
 		{
 			std::string tried;
 			for (const std::string& name : names)
@@ -112,7 +112,11 @@ namespace cudrv
 					std::string error;
 					Library lib = Open(path, &error);
 					if (lib != nullptr)
+					{
+						if (opened != nullptr)
+							*opened = path;
 						return lib;
+					}
 					tried += "\n  " + path + ": " + error;
 				}
 			}
@@ -264,8 +268,8 @@ namespace cudrv
 		const std::vector<std::string> names = { "libnvrtc.so.13", "libnvrtc.so.12",
 			"libnvrtc.so.11.2", "libnvrtc.so" };
 #endif
-		std::string tried;
-		Library lib = OpenFirst(names, ToolkitDirectories(), &tried);
+		std::string tried, opened;
+		Library lib = OpenFirst(names, ToolkitDirectories(), &tried, &opened);
 		if (lib == nullptr)
 		{
 			failure = "NVRTC could not be loaded -- pip install nvidia-cuda-nvrtc, or install a "
@@ -296,6 +300,20 @@ namespace cudrv
 			*why = failure;
 			return false;
 		}
+#if !defined(_WIN32)
+		// NVRTC opens libnvrtc-builtins.so.<major>.<minor> by bare name at the
+		// first compile, and has no RUNPATH: found in a toolkit directory the
+		// loader does not search, it would not find its builtins beside it.
+		// Loaded here first, by path; the loader then matches it by soname.
+		const size_t slash = opened.find_last_of('/');
+		int major = 0, minor = 0;
+		if ((slash != std::string::npos) && (nvrtcVersion(&major, &minor) == NVRTC_SUCCESS))
+		{
+			std::string ignored;
+			Open(opened.substr(0, slash) + "/libnvrtc-builtins.so." + std::to_string(major) + "." +
+				std::to_string(minor), &ignored);
+		}
+#endif
 		state = 1;
 		return true;
 #endif
