@@ -2098,12 +2098,12 @@ def k_intrinsic_per_target(out):
     fence_spelled_for_cuda()
 
 
-@case("an intrinsic type spelled for cuda among other targets", [0.0])
+@case("an intrinsic type spelled for cuda among other targets", [0.0], works=True)
 def k_intrinsic_type_per_target(out):
     out[thread_index_spelled_for_cuda.x] = 0.0
 
 
-@case("an intrinsic type whose Python name is not its C++ name", [0.0])
+@case("an intrinsic type whose Python name is not its C++ name", [0.0], works=True)
 def k_intrinsic_type_renamed(out):
     out[thread_index_by_another_name.x] = 0.0
 

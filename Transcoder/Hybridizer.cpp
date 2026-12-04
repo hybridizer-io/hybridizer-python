@@ -1494,8 +1494,10 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::Attribute_kind >(e
 	std::string intrinsicName;
 	Hybridizer::IntrinsicKind intrin = IsIntrinsic(value._value, &intrinsicName);
 
+	// The declared C++ name, not the Python one: they only coincide for
+	// threadIdx and its siblings.
 	if (intrin == Hybridizer::IntrinsicKind::INTRINSIC_TYPE)
-		::snprintf(buffer, 1024, "%s.%s", value._value.c_str(), attribute.c_str());
+		::snprintf(buffer, 1024, "%s.%s", intrinsicName.c_str(), attribute.c_str());
 	else
 		::snprintf(buffer, 1024, "%s.get_attribute<%s>(\"%s\")", value._value.c_str(), attributeType.c_str(), attribute.c_str());
 

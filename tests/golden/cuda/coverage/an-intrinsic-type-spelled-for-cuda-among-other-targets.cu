@@ -11,6 +11,6 @@ extern "C"
 __global__ void k_intrinsic_type_per_target (hybpython::thing out) 
 {
 	typedef void return_t ;
-	hybpython::index_helper<hybpython::thing, int, double>::set(out, thread_index_spelled_for_cuda.x, 0.0);
+	hybpython::index_helper<hybpython::thing, int, double>::set(out, threadIdx.x, 0.0);
 }
 
