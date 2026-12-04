@@ -7,6 +7,7 @@
 # not a source distribution.
 include *.h *.hpp
 recursive-include Transcoder *.h
+recursive-include Runtime *.h
 
 # The runtime headers the extension compiles kernels against. package_data
 # already carries it; this line says so out loud.
