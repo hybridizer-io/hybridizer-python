@@ -48,7 +48,7 @@ def runtime_header_dir():
 
     The package directory, in a checkout and in an unpacked sdist alike.
     """
-    for candidate in (os.path.join(SRC, "hybridcuda"),):
+    for candidate in (os.path.join(SRC, "hybridcuda", "include"),):
         if os.path.isfile(os.path.join(candidate, "hybpython.cuh")):
             return os.path.abspath(candidate)
     return None

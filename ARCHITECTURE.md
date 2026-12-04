@@ -413,7 +413,7 @@ header.
 | `hybast.*`, `hybridcuda_ast.py` | The Python AST, from `ast` through JSON to C++ |
 | `hybridcuda/__init__.py` | The package; finds the CUDA DLLs before loading the binary |
 | `hybcuda.py` | The intrinsics a kernel imports |
-| `hybridcuda/hybpython.cuh` | The runtime header |
+| `hybridcuda/include/` | The runtime headers |
 | `samples` | Runnable samples |
 | `tests` | The test scripts below |
 | `setup.py`, `pyproject.toml` | The build, and the wheels for PyPI |

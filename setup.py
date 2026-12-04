@@ -234,9 +234,9 @@ setup(
     # itself, so that __init__ can point the Windows loader at the CUDA DLLs
     # before it is loaded.
     packages=["hybridcuda"],
-    # The runtime header the extension compiles every kernel against at run
-    # time; CUDAPython.cpp looks for it beside the binary.
-    package_data={"hybridcuda": ["hybpython.cuh"]},
+    # The runtime headers the extension compiles every kernel against at run
+    # time; CUDAPython.cpp looks for them in hybridcuda/include.
+    package_data={"hybridcuda": ["include/*.cuh", "include/*.h"]},
     # hybridcuda_ast: imported by the extension at transcode time to parse
     # source into the JSON the C++ reader consumes. Top level and not inside
     # the package on purpose -- see its own header.

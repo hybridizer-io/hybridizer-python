@@ -253,13 +253,8 @@ static PyObject* hybridcuda_processfunctionsource(PyObject* self, PyObject* args
 	return nullptr;
 }
 
-// Directory holding the hybridcuda package, so the CUDA runtime header can be
+// Directory holding the hybridcuda package, so the runtime headers can be
 // found relative to it rather than at an absolute path.
-//
-// __file__ is the package's __init__.py now, not the binary, so this answers
-// one level deeper in the source tree than it used to -- which is why
-// ReadHybPython below tries each candidate from the package directory and from
-// its parent.
 static std::string ModuleDirectory()
 {
 	PyObject* mod = PyImport_ImportModule("hybridcuda");
@@ -318,14 +313,17 @@ static bool ReadWholeFile(const std::string& path, std::string& out)
 	return true;
 }
 
-// return hybpython.cuh contents as string
+// The runtime headers every kernel is compiled against, by the name the
+// generated source and the headers themselves #include them by.
+static const char* const kRuntimeHeaders[] = { "hybpython.cuh" };
+
+// The directory the runtime headers are in: hybridcuda/include, or the
+// directory of HYBRIDCUDA_HYBPYTHON_CUH, which names hybpython.cuh itself.
 //
 // This used to fopen an absolute path on the original developer's W: drive and
 // never checked the result, so on any other machine fseek(nullptr) took the
-// interpreter down with a segfault inside cudajitcode. The header is now looked
-// up next to the extension and in its parent, with HYBRIDCUDA_HYBPYTHON_CUH
-// overriding both.
-static std::string ReadHybPython()
+// interpreter down with a segfault inside cudajitcode.
+static std::string RuntimeHeaderDirectory()
 {
 	std::vector<std::string> candidates;
 
@@ -333,28 +331,18 @@ static std::string ReadHybPython()
 	if (override_path != nullptr && *override_path != '\0')
 		candidates.push_back(override_path);
 
-	// From the package directory and from its parent. The extension became
-	// hybridcuda._hybridcuda so that __init__ could point the Windows loader at
-	// the CUDA DLLs, which moved __file__ a level down and made every relative
-	// path here miss by one -- the whole sweep failed on "could not read
-	// hybpython.cuh", which is at least what it said. Both roots are tried so
-	// that an installed layout with the header beside the binary keeps working
-	// and so does a tree laid out before the package existed.
 	const std::string dir = ModuleDirectory();
-	std::vector<std::string> roots;
 	if (!dir.empty())
-	{
-		roots.push_back(dir);
-		roots.push_back(dir + "/..");
-	}
-	for (size_t r = 0; r < roots.size(); ++r)
-		candidates.push_back(roots[r] + "/hybpython.cuh");
+		candidates.push_back(dir + "/include/hybpython.cuh");
 
 	std::string contents;
 	for (size_t k = 0; k < candidates.size(); ++k)
 	{
 		if (ReadWholeFile(candidates[k], contents))
-			return contents;
+		{
+			const size_t cut = candidates[k].find_last_of("/\\");
+			return (cut == std::string::npos) ? std::string(".") : candidates[k].substr(0, cut);
+		}
 	}
 
 	std::string tried;
@@ -375,12 +363,20 @@ static std::string ReadHybPython()
 
 std::map<std::string, std::string> GetHybPythonHeaders()
 {
-	// hybpython.cuh
-	std::string hybpython_cuh = ReadHybPython();
+	const std::string dir = RuntimeHeaderDirectory();
 
 	std::map<std::string, std::string> headers;
-	headers["hybpython.cuh"] = hybpython_cuh;
-
+	for (const char* name : kRuntimeHeaders)
+	{
+		std::string contents;
+		if (!ReadWholeFile(dir + "/" + name, contents))
+		{
+			CUDAKernelWriter::PushError(
+			    std::string("could not read ") + name + " beside hybpython.cuh, in " + dir);
+			throw HybridPythonResult::NOT_IMPLEMENTED;
+		}
+		headers[name] = contents;
+	}
 	return headers;
 }
 

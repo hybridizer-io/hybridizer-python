@@ -8,9 +8,9 @@
 include *.h *.hpp
 recursive-include Transcoder *.h
 
-# The runtime header the extension compiles kernels against. package_data
+# The runtime headers the extension compiles kernels against. package_data
 # already carries it; this line says so out loud.
-include hybridcuda/hybpython.cuh
+recursive-include hybridcuda/include *.cuh *.h
 
 # And the one file that must not travel. setup.py writes it from the machine
 # that built, so a copy in an archive describes somebody else's toolkit. It is
