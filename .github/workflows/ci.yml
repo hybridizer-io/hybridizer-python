@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # ubuntu-24.04, not -latest: 26.04 has no Python 3.9 build in setup-python.
+        os: [ubuntu-24.04, macos-latest]
         python: ["3.9", "3.14"]
     runs-on: ${{ matrix.os }}
     steps:
