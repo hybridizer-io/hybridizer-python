@@ -912,6 +912,7 @@ PyObject* CUDAKernelWriter::GetLambdaCUDA(CUDALambdaFunction* lambda)
 
 	buffer.printf("#endif // %s\n", guard);
 
+	SetOwned(result, "source", PyUnicode_FromString(buffer.data));
 	SetOwned(result, "cuda", PyUnicode_FromString(buffer.data));
 	SetOwned(result, "target", PyUnicode_FromString(_dialect->name));
 	SetOwned(result, "lambdapointername", PyUnicode_FromString(pointername));
@@ -1021,9 +1022,12 @@ PyObject* CUDAKernelWriter::GetModule()
 	// SetOwned, not PyDict_SetItemString: a PyUnicode_FromString that fails
 	// returns nullptr, and text that is not valid UTF-8 used to take the
 	// interpreter down here rather than raise.
-	// "cuda" is the key whatever the target: it is the name every caller
-	// already reads the generated source by. "target" says what it is.
-	SetOwned(result, "cuda", PyUnicode_FromString(buffer.data));
+	// "source", and "cuda" as well for the CUDA target: the name every caller
+	// read the generated source by before there was another. "target" says
+	// which it is.
+	SetOwned(result, "source", PyUnicode_FromString(buffer.data));
+	if (::strcmp(_dialect->name, "cuda") == 0)
+		SetOwned(result, "cuda", PyUnicode_FromString(buffer.data));
 	SetOwned(result, "target", PyUnicode_FromString(_dialect->name));
 	SetOwned(result, "kernelname", PyUnicode_FromString(_globalFunction.getname().c_str()));
 

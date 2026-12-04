@@ -59,6 +59,7 @@ namespace cudrv
 
 	namespace
 	{
+#if !defined(__APPLE__)
 #if defined(_WIN32)
 		typedef HMODULE Library;
 		Library Open(const std::string& name, std::string* error)
@@ -94,7 +95,6 @@ namespace cudrv
 		}
 #endif
 
-#if !defined(__APPLE__)
 		// The first of `names` that loads, trying each bare (the loader's own
 		// search, and a library the package preloaded) and then under each
 		// of `dirs`.

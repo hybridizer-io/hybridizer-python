@@ -183,6 +183,7 @@ hybridcuda = Extension(
         "Transcoder/TargetDialect.cpp",
         "Backends/Cuda/CudaBackend.cpp",
         "Backends/Cuda/CudaApi.cpp",
+        "Runtime/Backends.cpp",
     ],
 )
 

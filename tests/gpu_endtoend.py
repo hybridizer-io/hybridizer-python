@@ -1287,6 +1287,48 @@ def run_overlapping_views():
     return "both modes: %s" % ", ".join(done)
 
 
+# --------------------------------------------------------------------------
+# the backend-neutral API: init, backends, compile, and the neutral keys.
+# --------------------------------------------------------------------------
+
+
+@stage("neutral API: init, backends, compile")
+def run_neutral_api():
+    listed = {name: (usable, detail) for name, usable, detail in hybridcuda.backends()}
+    if not listed.get("cuda", (False,))[0]:
+        raise AssertionError("backends() does not list cuda as usable: %r" % (listed,))
+    if hybridcuda.init() != "cuda" or hybridcuda.init("cuda") != "cuda":
+        raise AssertionError("init() did not answer cuda")
+    try:
+        hybridcuda.init("hip")
+    except ValueError as exc:
+        if "unknown backend 'hip'" not in str(exc):
+            raise AssertionError("the refusal does not name the backend: %s" % exc)
+    else:
+        raise AssertionError("an unknown backend was accepted")
+
+    hc = hybridcuda.compile(hybridcuda.processfunction(saxpy))
+    for key in ("source", "intermediate", "binary", "log", "linklog"):
+        if key not in hc:
+            raise AssertionError("compile left no %r in the kernel dict" % key)
+    if hc["source"] != hc["cuda"] or hc["intermediate"] != hc["ptx"] or hc["binary"] != hc["cubin"]:
+        raise AssertionError("a neutral key and its CUDA name hold different things")
+
+    n = 1000
+    x = numpy.arange(n, dtype=numpy.float64)
+    y = numpy.ones(n)
+    hybridcuda.launch(hc, 4, 1, 1, 128, 1, 1, 0, 0, n, 2.0, x, y)
+    if not numpy.array_equal(y, 2.0 * numpy.arange(n) + 1.0):
+        raise AssertionError("saxpy compiled by compile() computed something else")
+    # A kernel holding only the neutral keys launches as well.
+    bare = {k: v for k, v in hc.items() if k not in ("cuda", "ptx", "cubin", "nvrtclog", "linkerinfo")}
+    y[:] = 1.0
+    hybridcuda.launch(bare, 4, 1, 1, 128, 1, 1, 0, 0, n, 2.0, x, y)
+    if not numpy.array_equal(y, 2.0 * numpy.arange(n) + 1.0):
+        raise AssertionError("a kernel with only the neutral keys computed something else")
+    return "%s; saxpy through compile(), with and without the CUDA keys" % listed["cuda"][1]
+
+
 def main():
     print("python     ", sys.version.split()[0])
     print("numpy      ", numpy.__version__)
@@ -1336,6 +1378,7 @@ def main():
     run_typed_arrays()
     run_targets()
     run_overlapping_views()
+    run_neutral_api()
 
     km = build_mandelbrot()
     if km is not None:

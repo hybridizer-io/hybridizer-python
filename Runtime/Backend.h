@@ -59,6 +59,10 @@ namespace hybpy
 		virtual const char* codeLabel() const = 0;         // "CUresult", for messages
 		virtual const TargetDialect* dialect() const = 0;
 
+		// Whether the runtime's libraries are on this machine: the versions
+		// found when they are, what was looked for and where when not.
+		virtual bool available(std::string* detail) = 0;
+
 		// A context on the first device, current on this thread.
 		virtual Status init() = 0;
 		// The current context: 0 for none, and a different value after every
@@ -100,6 +104,16 @@ namespace hybpy
 		virtual int takeRaised(Module* module) = 0;
 	};
 
-	// The backend the entry points use. CUDA, the only one so far.
+	// Every backend this build has, in the order init() tries them.
+	std::vector<Backend*> AllBackends();
+	// The backend of that name, or null.
+	Backend* BackendNamed(const std::string& name);
+
+	// The backend the entry points use: the last one initialised, CUDA until
+	// one is.
 	Backend& ActiveBackend();
+	void SetActiveBackend(Backend& backend);
+
+	// Each backend's instance, defined beside it.
+	Backend& CudaBackendInstance();
 }

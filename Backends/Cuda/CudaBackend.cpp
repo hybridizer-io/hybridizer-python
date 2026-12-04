@@ -340,6 +340,29 @@ namespace hybpy
 		const char* codeLabel() const override { return "CUresult"; }
 		const TargetDialect* dialect() const override { return DialectNamed("cuda"); }
 
+		bool available(std::string* detail) override
+		{
+			Status driver;
+			if (!Driver(&driver))
+			{
+				*detail = driver.name;
+				return false;
+			}
+			std::string why;
+			if (!LoadNvrtc(&why))
+			{
+				*detail = why;
+				return false;
+			}
+			int version = 0, major = 0, minor = 0;
+			cuDriverGetVersion(&version);
+			nvrtcVersion(&major, &minor);
+			*detail = "driver for CUDA " + std::to_string(version / 1000) + "." +
+				std::to_string((version % 1000) / 10) + ", NVRTC " + std::to_string(major) + "." +
+				std::to_string(minor);
+			return true;
+		}
+
 		Status init() override
 		{
 			Status unavailable;
@@ -556,7 +579,7 @@ namespace hybpy
 		}
 	};
 
-	Backend& ActiveBackend()
+	Backend& CudaBackendInstance()
 	{
 		static CudaBackend cuda;
 		return cuda;

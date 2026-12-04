@@ -141,7 +141,7 @@ static PyObject* hybridcuda_version(PyObject * self, PyObject *args)
 static const TargetDialect* DialectArgument(PyObject* target)
 {
 	if (target == nullptr || target == Py_None)
-		return DefaultDialect();
+		return hybpy::ActiveBackend().dialect();
 	if (!PyUnicode_Check(target))
 	{
 		PyErr_SetString(PyExc_TypeError, "target must be a str, such as \"cuda\"");
@@ -424,159 +424,179 @@ static std::vector<std::string> KernelDefines(PyObject* kernel)
 	return defines;
 }
 
-/*
-
-import inspect
-import hybridcuda
-import hello_cudapython
-cures = hybridcuda.initcuda()
-hc = hybridcuda.processfunction(hello_cudapython.kernel)
-hc = hybridcuda.cudajitcode(hc)
-
-*/
-static PyObject* hybridcuda_cudajitcode(PyObject* self, PyObject* args)
+// The kernel's generated source: "source", or "cuda", which is what it was
+// called before there was more than one target.
+static PyObject* KernelSource(PyObject* kernel)
 {
-	PyObject* dict;
-	// boundscheck, on unless said otherwise. cudajitcode(hc, False) compiles
-	// the kernel with HYBPYTHON_NO_BOUNDSCHECK, and the choice is recorded
-	// in the dict so that launch knows whether there is anything to read
-	// back and compiles the kernel's lambdas the same way.
-	int boundscheck = 1;
-	if (!PyArg_ParseTuple(args, "O|p", &dict, &boundscheck))
-		return NULL;
+	PyObject* source = PyDict_GetItemString(kernel, "source");
+	if ((source == nullptr) || !PyUnicode_Check(source))
+		source = PyDict_GetItemString(kernel, "cuda");
+	return ((source != nullptr) && PyUnicode_Check(source)) ? source : nullptr;
+}
 
-	// Every other entry point has a handler and this one had none, so anything
-	// thrown here reached the C boundary and called terminate -- the
-	// interpreter died with "terminate called after throwing an instance of
-	// 'HybridPythonResult'" and the careful message ReadHybPython had just
-	// pushed went unread. Its predecessor segfaulted on the same path; an abort
-	// is not much of an improvement over that, and neither is an answer.
-	try
-	{
-	PyObject* kernel = dict;
-
+// Source to the backend's intermediate form, in the kernel dict: "intermediate"
+// and "log", and under CUDA also "ptx" and "nvrtclog", the names they have
+// always had. `boundscheck` false compiles without the runtime's index check,
+// and the choice is recorded so that launch knows whether there is anything to
+// read back and compiles the kernel's lambdas the same way. False with a
+// Python error set on failure.
+static bool JitKernel(PyObject* kernel, bool boundscheck, const char* where)
+{
 	// Checked, because PyDict_GetItemString on something that is not a dict
 	// and PyUnicode_Check on the null a missing key answers are both a
 	// segfault: cudajitcode(42) and cudajitcode({}) each ended the interpreter.
 	if (!PyDict_Check(kernel))
 	{
-		PyErr_SetString(PyExc_TypeError, "cudajitcode: expected the dict processfunction returns");
-		return nullptr;
+		PyErr_Format(PyExc_TypeError, "%s: expected the dict processfunction returns", where);
+		return false;
 	}
-
-	// cuda source code is in dict["cuda"]
-	PyObject* cudaString = PyDict_GetItemString(kernel, "cuda");
-	if ((cudaString != nullptr) && (PyUnicode_Check(cudaString) != 0))
-	{
-		// get the cuda source code
-		std::string cudasource = CUDAKernelWriter::TO_STRING(cudaString);
-
-		std::map<std::string, std::string> headers = GetHybPythonHeaders();
-
-		if (PyDict_SetItemString(dict, "boundscheck", boundscheck ? Py_True : Py_False) != 0)
-			return nullptr;
-
-		// compile it
-		std::string ptx, nvrtclog;
-		hybpy::ActiveBackend().compile(cudasource, headers, KernelDefines(kernel), &ptx, &nvrtclog);
-
-		if (!SetDictString(dict, "ptx", ptx) ||
-			!SetDictString(dict, "nvrtclog", nvrtclog))
-			return nullptr;
-
-		if (ptx.size() == 0)
-		{
-			std::string report("ERROR in cuda JIT :\n");
-			report.append(nvrtclog);
-
-			PyErr_SetString(PyExc_RuntimeError, report.c_str());
-			return nullptr;
-		}
-
-		// since we reuse kernel, increase ref
-		Py_XINCREF(kernel);
-		return kernel;
-	}
-	else
+	PyObject* sourceString = KernelSource(kernel);
+	if (sourceString == nullptr)
 	{
 		PyErr_SetString(PyExc_RuntimeError, "could not find cuda source code in result");
-		return nullptr;
+		return false;
 	}
+	hybpy::Backend& backend = hybpy::ActiveBackend();
+	PyObject* target = PyDict_GetItemString(kernel, "target");
+	if ((target != nullptr) && PyUnicode_Check(target) &&
+		(::strcmp(PyUnicode_AsUTF8(target), backend.name()) != 0))
+	{
+		PyErr_Format(PyExc_ValueError, "%s: the kernel was transcoded for %U, and the backend is %s",
+			where, target, backend.name());
+		return false;
+	}
+
+	const std::string source = CUDAKernelWriter::TO_STRING(sourceString);
+	std::map<std::string, std::string> headers = GetHybPythonHeaders();
+
+	if (PyDict_SetItemString(kernel, "boundscheck", boundscheck ? Py_True : Py_False) != 0)
+		return false;
+
+	std::string intermediate, log;
+	backend.compile(source, headers, KernelDefines(kernel), &intermediate, &log);
+
+	if (!SetDictString(kernel, "intermediate", intermediate) || !SetDictString(kernel, "log", log))
+		return false;
+	if ((::strcmp(backend.name(), "cuda") == 0) &&
+		(!SetDictString(kernel, "ptx", intermediate) || !SetDictString(kernel, "nvrtclog", log)))
+		return false;
+
+	if (intermediate.empty())
+	{
+		std::string report("ERROR in cuda JIT :\n");
+		report.append(log);
+		PyErr_SetString(PyExc_RuntimeError, report.c_str());
+		return false;
+	}
+	return true;
+}
+
+// The intermediate form to a loadable image: "binary" and "linklog", and under
+// CUDA also "cubin" and "linkerinfo". False with a Python error set on failure.
+static bool LinkKernel(PyObject* kernel, const char* where)
+{
+	// Same checks as cudajitcode, for the same reason: ptxlinkcode on a kernel
+	// that had not been through cudajitcode segfaulted on the missing key.
+	if (!PyDict_Check(kernel))
+	{
+		PyErr_Format(PyExc_TypeError, "%s: expected the dict cudajitcode returns", where);
+		return false;
+	}
+	PyObject* intermediateString = PyDict_GetItemString(kernel, "intermediate");
+	if ((intermediateString == nullptr) || !PyUnicode_Check(intermediateString))
+		intermediateString = PyDict_GetItemString(kernel, "ptx");
+	if ((intermediateString == nullptr) || !PyUnicode_Check(intermediateString))
+	{
+		PyErr_Format(PyExc_RuntimeError,
+			"%s: no PTX in this kernel -- call cudajitcode on it first", where);
+		return false;
+	}
+
+	hybpy::Backend& backend = hybpy::ActiveBackend();
+	const std::string intermediate = CUDAKernelWriter::TO_STRING(intermediateString);
+	std::string image, infolog, errorlog;
+	backend.link(intermediate, &image, &infolog, &errorlog);
+	if (image.empty())
+	{
+		std::string report("ERROR in module generation :\n");
+		report.append(errorlog);
+		PyErr_SetString(PyExc_RuntimeError, report.c_str());
+		return false;
+	}
+
+	// bytes, which own their memory. This was a memoryview over the
+	// linker's buffer, kept alive by never destroying the linker.
+	PyObject* binary = PyBytes_FromStringAndSize(image.data(), (Py_ssize_t)image.size());
+	if (binary == nullptr)
+		return false;
+	bool stored = (PyDict_SetItemString(kernel, "binary", binary) == 0) &&
+		SetDictString(kernel, "linklog", infolog);
+	if (stored && (::strcmp(backend.name(), "cuda") == 0))
+		stored = (PyDict_SetItemString(kernel, "cubin", binary) == 0) &&
+			SetDictString(kernel, "linkerinfo", infolog);
+	Py_DECREF(binary);
+	return stored;
+}
+
+// cudajitcode(hc, boundscheck=True): the first half of compile, under CUDA's
+// name for it. hybridizer.cuda.cudajitcode.
+static PyObject* hybridcuda_cudajitcode(PyObject* self, PyObject* args)
+{
+	PyObject* dict;
+	int boundscheck = 1;
+	if (!PyArg_ParseTuple(args, "O|p", &dict, &boundscheck))
+		return NULL;
+
+	// Every other entry point had a handler and this one had none, so anything
+	// thrown here reached the C boundary and called terminate.
+	try
+	{
+		if (!JitKernel(dict, boundscheck != 0, "cudajitcode"))
+			return nullptr;
+		// since we reuse kernel, increase ref
+		Py_XINCREF(dict);
+		return dict;
 	}
 	HYB_CATCH_ALL("cudajitcode")
 }
 
-/*
-
-import inspect
-import hybridcuda
-import hello_cudapython
-cures = hybridcuda.initcuda()
-hc = hybridcuda.processfunction(hello_cudapython.kernel)
-hc = hybridcuda.cudajitcode(hc)
-hc = hybridcuda.ptxlinkcode(hc)
-
-*/
+// ptxlinkcode(hc): the second half of compile, under CUDA's name for it.
 static PyObject* hybridcuda_ptxlinkcode(PyObject* self, PyObject* args)
 {
 	PyObject* dict;
 	if (!PyArg_ParseTuple(args, "O", &dict))
 		return NULL;
 
-	PyObject* kernel = dict;
-
-	// Same checks as cudajitcode, for the same reason: ptxlinkcode on a kernel
-	// that had not been through cudajitcode segfaulted on the missing key.
-	if (!PyDict_Check(kernel))
+	try
 	{
-		PyErr_SetString(PyExc_TypeError, "ptxlinkcode: expected the dict cudajitcode returns");
-		return nullptr;
+		if (!LinkKernel(dict, "ptxlinkcode"))
+			return nullptr;
+		Py_XINCREF(dict);
+		return dict;
 	}
+	HYB_CATCH_ALL("ptxlinkcode")
+}
+
+// compile(hc, boundscheck=True): what processfunction returned, made ready to
+// launch by the backend that is initialised. The same dict, completed with
+// "intermediate", "binary" and the logs.
+static PyObject* hybridcuda_compile(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+	static const char* keywords[] = { "kernel", "boundscheck", nullptr };
+	PyObject* dict;
+	int boundscheck = 1;
+	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|p:compile",
+			const_cast<char**>(keywords), &dict, &boundscheck))
+		return nullptr;
 
 	try
 	{
-	// ptx source code is in dict["ptx"]
-	PyObject* ptxString = PyDict_GetItemString(kernel, "ptx");
-
-	if ((ptxString != nullptr) && (PyUnicode_Check(ptxString) != 0))
-	{
-		// get the ptx source code
-		std::string ptxsource = CUDAKernelWriter::TO_STRING(ptxString);
-
-		std::string image, infolog, errorlog;
-		hybpy::ActiveBackend().link(ptxsource, &image, &infolog, &errorlog);
-
-		if (image.empty())
-		{
-			std::string report("ERROR in module generation :\n");
-			report.append(errorlog);
-
-			PyErr_SetString(PyExc_RuntimeError, report.c_str());
+		if (!JitKernel(dict, boundscheck != 0, "compile") || !LinkKernel(dict, "compile"))
 			return nullptr;
-		}
-
-		// bytes, which own their memory. This was a memoryview over the
-		// linker's buffer, kept alive by never destroying the linker.
-		PyObject* cubin = PyBytes_FromStringAndSize(image.data(), (Py_ssize_t)image.size());
-		if (cubin == nullptr)
-			return nullptr;
-		const int stored = PyDict_SetItemString(dict, "cubin", cubin);
-		Py_DECREF(cubin);
-		if ((stored != 0) || !SetDictString(dict, "linkerinfo", infolog))
-			return nullptr;
-
-		// since we reuse kernel, increase ref
-		Py_XINCREF(kernel);
-		return kernel;
+		Py_XINCREF(dict);
+		return dict;
 	}
-	else
-	{
-		PyErr_SetString(PyExc_RuntimeError,
-			"ptxlinkcode: no PTX in this kernel -- call cudajitcode on it first");
-		return nullptr;
-	}
-	}
-	HYB_CATCH_ALL("ptxlinkcode")
+	HYB_CATCH_ALL("compile")
 }
 
 // A kernel's module, kept loaded between launches.
@@ -685,13 +705,99 @@ static bool StoreCachedModule(PyObject* kernel, const char* key, hybpy::Module* 
 // their absence shows.
 static PyObject* hybridcuda_initcuda(PyObject* self, PyObject* args)
 {
-	const hybpy::Status status = hybpy::ActiveBackend().init();
+	hybpy::Backend& cuda = hybpy::CudaBackendInstance();
+	const hybpy::Status status = cuda.init();
 	if (status.kind == hybpy::Status::Unavailable)
 	{
 		PyErr_Format(PyExc_RuntimeError, "initcuda: %s", status.name.c_str());
 		return nullptr;
 	}
+	if (status.ok())
+		hybpy::SetActiveBackend(cuda);
 	return PyLong_FromLong(status.code);
+}
+
+// init(backend=None): a context on the first device of a backend, which the
+// other entry points then use. Answers the backend's name.
+//
+// The backend is the one named, else the one HYBRIDIZER_BACKEND names, else
+// the first whose libraries are on this machine. Raises, saying why each one
+// could not be used, rather than answering a status code as initcuda does.
+static PyObject* hybridcuda_init(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+	static const char* keywords[] = { "backend", nullptr };
+	const char* requested = nullptr;
+	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|z:init", const_cast<char**>(keywords), &requested))
+		return nullptr;
+	if ((requested == nullptr) || (*requested == '\0'))
+	{
+		const char* fromenv = ::getenv("HYBRIDIZER_BACKEND");
+		if ((fromenv != nullptr) && (*fromenv != '\0'))
+			requested = fromenv;
+	}
+
+	std::vector<hybpy::Backend*> candidates;
+	if (requested != nullptr)
+	{
+		hybpy::Backend* named = hybpy::BackendNamed(requested);
+		if (named == nullptr)
+		{
+			std::string known;
+			for (hybpy::Backend* b : hybpy::AllBackends())
+				known += std::string(known.empty() ? "" : ", ") + b->name();
+			PyErr_Format(PyExc_ValueError, "init: unknown backend '%s'; this build knows: %s",
+				requested, known.c_str());
+			return nullptr;
+		}
+		candidates.push_back(named);
+	}
+	else
+		candidates = hybpy::AllBackends();
+
+	std::string reasons;
+	for (hybpy::Backend* backend : candidates)
+	{
+		std::string detail;
+		if (!backend->available(&detail))
+		{
+			reasons += std::string("\n  ") + backend->name() + ": " + detail;
+			continue;
+		}
+		const hybpy::Status status = backend->init();
+		if (status.ok())
+		{
+			hybpy::SetActiveBackend(*backend);
+			return PyUnicode_FromString(backend->name());
+		}
+		reasons += std::string("\n  ") + backend->name() + ": " + status.name + " (" +
+			backend->codeLabel() + " " + std::to_string(status.code) + ")";
+	}
+	PyErr_Format(PyExc_RuntimeError, "init: no backend could be initialised:%s", reasons.c_str());
+	return nullptr;
+}
+
+// backends(): [(name, usable, detail)] for every backend this build has --
+// the versions found for a usable one, what is missing for the others.
+static PyObject* hybridcuda_backends(PyObject* self, PyObject* args)
+{
+	PyObject* list = PyList_New(0);
+	if (list == nullptr)
+		return nullptr;
+	for (hybpy::Backend* backend : hybpy::AllBackends())
+	{
+		std::string detail;
+		const bool usable = backend->available(&detail);
+		PyObject* entry = Py_BuildValue("(sOs)", backend->name(), usable ? Py_True : Py_False,
+			detail.c_str());
+		if ((entry == nullptr) || (PyList_Append(list, entry) != 0))
+		{
+			Py_XDECREF(entry);
+			Py_DECREF(list);
+			return nullptr;
+		}
+		Py_DECREF(entry);
+	}
+	return list;
 }
 
 #include "Runtime/Marshaller.h"
@@ -960,8 +1066,8 @@ static PyObject* hybridcuda_launch(PyObject* self, PyObject* args, PyObject* kwa
 	if (marshaller.functioncudacode.size() != 0)
 	{
 		// here, we get the cuda code (may think things otherwise with libraries...
-		PyObject* kernelcuda = PyDict_GetItemString(kernel, "cuda");
-		if ((kernelcuda == nullptr) || !PyUnicode_Check(kernelcuda))
+		PyObject* kernelcuda = KernelSource(kernel);
+		if (kernelcuda == nullptr)
 		{
 			PyErr_SetString(PyExc_RuntimeError, "launch: the kernel has no CUDA source to compile its lambdas with");
 			return nullptr;
@@ -1017,7 +1123,9 @@ static PyObject* hybridcuda_launch(PyObject* self, PyObject* args, PyObject* kwa
 	} else {
 		// Any object with a buffer: bytes, which is what ptxlinkcode stores,
 		// or the memoryview it used to.
-		PyObject* kernelimage = PyDict_GetItemString(kernel, "cubin");
+		PyObject* kernelimage = PyDict_GetItemString(kernel, "binary");
+		if (kernelimage == nullptr)
+			kernelimage = PyDict_GetItemString(kernel, "cubin");
 		if (kernelimage != nullptr)
 			hmodule = FindCachedModule(kernel, "_module", kernelimage, std::string());
 		if (hmodule == nullptr)
@@ -1158,6 +1266,12 @@ static PyMethodDef HybridCUDAMethods[] = {
 	{"processlambda", (PyCFunction)(void(*)(void))hybridcuda_processlambda, METH_VARARGS | METH_KEYWORDS,
 		"processlambda(function, target=\"cuda\"): transcode a lambda to a device function."},
 	{"processfunctionsource",  hybridcuda_processfunctionsource, METH_VARARGS, "Process a function source code."},
+	{"init", (PyCFunction)(void(*)(void))hybridcuda_init, METH_VARARGS | METH_KEYWORDS,
+		"init(backend=None): a context on the first device; answers the backend's name." },
+	{"backends", hybridcuda_backends, METH_NOARGS,
+		"backends(): [(name, usable, detail)] for every backend this build has." },
+	{"compile", (PyCFunction)(void(*)(void))hybridcuda_compile, METH_VARARGS | METH_KEYWORDS,
+		"compile(kernel, boundscheck=True): make what processfunction returned ready to launch." },
 	{"initcuda", hybridcuda_initcuda, METH_VARARGS, "Initialize CUDA context." },
 	{"cudajitcode", hybridcuda_cudajitcode, METH_VARARGS, "JIT cuda source code." },
 	{"ptxlinkcode", hybridcuda_ptxlinkcode, METH_VARARGS, "Link ptx code to a module code." },
