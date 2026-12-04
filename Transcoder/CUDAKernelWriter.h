@@ -5,6 +5,7 @@
 
 #include "InferrenceKind.h"
 #include "CUDAKernel.h"
+#include "TargetDialect.h"
 
 #include <string>
 #include <map>
@@ -19,7 +20,10 @@ class CUDAKernelWriter
 	Hybridizer* _hybridizer;
 	std::vector<std::string> _statements;
 
-	CUDAKernelWriter();
+	/// The GPU language the module is written in. Never null.
+	const TargetDialect* _dialect;
+
+	explicit CUDAKernelWriter(const TargetDialect* dialect);
 	~CUDAKernelWriter();
 
 	/// The value bound to a module-level name in the module of the function
@@ -93,10 +97,10 @@ public:
 	static void PushError(const std::string& message);
 
 	// return module as a PyDict object
-	static PyObject* BuildModule(PyObject* entrypoint);
+	static PyObject* BuildModule(PyObject* entrypoint, const TargetDialect* dialect);
 
 	// return code snippet for lambda
-	static PyObject* BuildLambda(PyObject* lambdaobject);
+	static PyObject* BuildLambda(PyObject* lambdaobject, const TargetDialect* dialect);
 
 	// [ONGOING] : disassemble source code
 	static PyObject* Disassemble(PyObject* function);

@@ -6,7 +6,8 @@
   "kernelname": "k_assign",
   "label": "assign + augassign + - * /",
   "raises": [],
-  "slug": "assign-augassign"
+  "slug": "assign-augassign",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -15,7 +16,8 @@
   "kernelname": "k_augassign_rest",
   "label": "augassign // % ** << >> | ^ &",
   "raises": [],
-  "slug": "augassign"
+  "slug": "augassign",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -24,7 +26,8 @@
   "kernelname": "k_augassign_negative",
   "label": "augassign // and % with negative operands",
   "raises": [],
-  "slug": "augassign-and-with-negative-operands"
+  "slug": "augassign-and-with-negative-operands",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -33,7 +36,8 @@
   "kernelname": "k_augassign_fmod",
   "label": "augassign %= on a float",
   "raises": [],
-  "slug": "augassign-on-a-float"
+  "slug": "augassign-on-a-float",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -42,7 +46,8 @@
   "kernelname": "k_augassign_thing",
   "label": "augassign from a numpy read",
   "raises": [],
-  "slug": "augassign-from-a-numpy-read"
+  "slug": "augassign-from-a-numpy-read",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -51,7 +56,8 @@
   "kernelname": "k_augassign_subscript",
   "label": "augassign into a subscript",
   "raises": [],
-  "slug": "augassign-into-a-subscript"
+  "slug": "augassign-into-a-subscript",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -60,7 +66,8 @@
   "kernelname": "k_while",
   "label": "while",
   "raises": [],
-  "slug": "while"
+  "slug": "while",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -69,7 +76,8 @@
   "kernelname": "k_if",
   "label": "if / elif / else",
   "raises": [],
-  "slug": "if-elif-else"
+  "slug": "if-elif-else",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -78,7 +86,8 @@
   "kernelname": "k_for",
   "label": "for over range(n)",
   "raises": [],
-  "slug": "for-over-range-n"
+  "slug": "for-over-range-n",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -87,7 +96,8 @@
   "kernelname": "k_for2",
   "label": "for over range(a, b)",
   "raises": [],
-  "slug": "for-over-range-a-b"
+  "slug": "for-over-range-a-b",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -96,7 +106,8 @@
   "kernelname": "k_for3",
   "label": "for over range(a, b, step)",
   "raises": [],
-  "slug": "for-over-range-a-b-step"
+  "slug": "for-over-range-a-b-step",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -105,7 +116,8 @@
   "kernelname": "k_break",
   "label": "break",
   "raises": [],
-  "slug": "break"
+  "slug": "break",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -114,7 +126,8 @@
   "kernelname": "k_continue",
   "label": "continue",
   "raises": [],
-  "slug": "continue"
+  "slug": "continue",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -123,7 +136,8 @@
   "kernelname": "k_break_for",
   "label": "break inside for",
   "raises": [],
-  "slug": "break-inside-for"
+  "slug": "break-inside-for",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -132,7 +146,8 @@
   "kernelname": "k_continue_for",
   "label": "continue inside for",
   "raises": [],
-  "slug": "continue-inside-for"
+  "slug": "continue-inside-for",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -141,7 +156,8 @@
   "kernelname": "k_annassign_bare",
   "label": "bare annotation then assign (x: int)",
   "raises": [],
-  "slug": "bare-annotation-then-assign-x-int"
+  "slug": "bare-annotation-then-assign-x-int",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -150,7 +166,8 @@
   "kernelname": "k_pass",
   "label": "pass",
   "raises": [],
-  "slug": "pass"
+  "slug": "pass",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -167,7 +184,8 @@
     381
    ]
   ],
-  "slug": "assert"
+  "slug": "assert",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -176,7 +194,8 @@
   "kernelname": "k_annassign",
   "label": "annotated assign (x: int = 1)",
   "raises": [],
-  "slug": "annotated-assign-x-int-1"
+  "slug": "annotated-assign-x-int-1",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -185,7 +204,8 @@
   "kernelname": "k_unpack",
   "label": "tuple unpacking (a, b = ...)",
   "raises": [],
-  "slug": "tuple-unpacking-a-b"
+  "slug": "tuple-unpacking-a-b",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -194,7 +214,8 @@
   "kernelname": "k_unpack_swap",
   "label": "tuple unpacking swaps (a, b = b, a)",
   "raises": [],
-  "slug": "tuple-unpacking-swaps-a-b-b-a"
+  "slug": "tuple-unpacking-swaps-a-b-b-a",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -203,7 +224,8 @@
   "kernelname": "k_rebind",
   "label": "accumulate a numpy read into a float",
   "raises": [],
-  "slug": "accumulate-a-numpy-read-into-a-float"
+  "slug": "accumulate-a-numpy-read-into-a-float",
+  "target": "cuda"
  },
  {
   "label": "del",
@@ -235,7 +257,8 @@
     448
    ]
   ],
-  "slug": "raise-on-a-path-that-is-not-taken"
+  "slug": "raise-on-a-path-that-is-not-taken",
+  "target": "cuda"
  },
  {
   "label": "global",
@@ -249,7 +272,8 @@
   "kernelname": "k_big_int_literal",
   "label": "an integer literal above 2**31",
   "raises": [],
-  "slug": "an-integer-literal-above-2-31"
+  "slug": "an-integer-literal-above-2-31",
+  "target": "cuda"
  },
  {
   "label": "an integer literal past 2**63",
@@ -263,7 +287,8 @@
   "kernelname": "k_precise_float_literal",
   "label": "a float literal to full precision",
   "raises": [],
-  "slug": "a-float-literal-to-full-precision"
+  "slug": "a-float-literal-to-full-precision",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -272,7 +297,8 @@
   "kernelname": "k_local_shadows_global",
   "label": "a local that shadows a module-level global",
   "raises": [],
-  "slug": "a-local-that-shadows-a-module-level-global"
+  "slug": "a-local-that-shadows-a-module-level-global",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -281,7 +307,8 @@
   "kernelname": "k_read_module_global",
   "label": "read a module-level float",
   "raises": [],
-  "slug": "read-a-module-level-float"
+  "slug": "read-a-module-level-float",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -290,7 +317,8 @@
   "kernelname": "k_float_literal_inf",
   "label": "a float literal Python reads as infinity",
   "raises": [],
-  "slug": "a-float-literal-python-reads-as-infinity"
+  "slug": "a-float-literal-python-reads-as-infinity",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -299,7 +327,8 @@
   "kernelname": "k_read_module_inf",
   "label": "read a module-level infinity",
   "raises": [],
-  "slug": "read-a-module-level-infinity"
+  "slug": "read-a-module-level-infinity",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -308,7 +337,8 @@
   "kernelname": "k_read_module_int",
   "label": "read a module-level int",
   "raises": [],
-  "slug": "read-a-module-level-int"
+  "slug": "read-a-module-level-int",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -317,7 +347,8 @@
   "kernelname": "k_read_module_bool",
   "label": "read a module-level bool",
   "raises": [],
-  "slug": "read-a-module-level-bool"
+  "slug": "read-a-module-level-bool",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -326,7 +357,8 @@
   "kernelname": "k_module_loop_bound",
   "label": "a module-level constant as a loop bound",
   "raises": [],
-  "slug": "a-module-level-constant-as-a-loop-bound"
+  "slug": "a-module-level-constant-as-a-loop-bound",
+  "target": "cuda"
  },
  {
   "label": "a module-level global that is not a number",
@@ -340,7 +372,8 @@
   "kernelname": "k_floordiv",
   "label": "// floor division",
   "raises": [],
-  "slug": "floor-division"
+  "slug": "floor-division",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -349,7 +382,8 @@
   "kernelname": "k_mod",
   "label": "% modulo",
   "raises": [],
-  "slug": "modulo"
+  "slug": "modulo",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -358,7 +392,8 @@
   "kernelname": "k_pow",
   "label": "** power",
   "raises": [],
-  "slug": "power"
+  "slug": "power",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -367,7 +402,8 @@
   "kernelname": "k_divmod_negative",
   "label": "// and % with negative operands",
   "raises": [],
-  "slug": "and-with-negative-operands"
+  "slug": "and-with-negative-operands",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -376,7 +412,8 @@
   "kernelname": "k_mod_float",
   "label": "% on floats",
   "raises": [],
-  "slug": "on-floats"
+  "slug": "on-floats",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -385,7 +422,8 @@
   "kernelname": "k_cmp",
   "label": "comparisons",
   "raises": [],
-  "slug": "comparisons"
+  "slug": "comparisons",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -394,7 +432,8 @@
   "kernelname": "k_chain",
   "label": "chained comparison (a < b < c)",
   "raises": [],
-  "slug": "chained-comparison-a-b-c"
+  "slug": "chained-comparison-a-b-c",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -403,7 +442,8 @@
   "kernelname": "k_bool",
   "label": "and / or / not",
   "raises": [],
-  "slug": "and-or-not"
+  "slug": "and-or-not",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -412,7 +452,8 @@
   "kernelname": "k_neg",
   "label": "unary minus",
   "raises": [],
-  "slug": "unary-minus"
+  "slug": "unary-minus",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -421,7 +462,8 @@
   "kernelname": "k_bits",
   "label": "bitwise & | ^ << >>",
   "raises": [],
-  "slug": "bitwise"
+  "slug": "bitwise",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -430,7 +472,8 @@
   "kernelname": "k_ifexp",
   "label": "conditional expression (x if c else y)",
   "raises": [],
-  "slug": "conditional-expression-x-if-c-else-y"
+  "slug": "conditional-expression-x-if-c-else-y",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -439,7 +482,8 @@
   "kernelname": "k_subscript",
   "label": "subscript read and write",
   "raises": [],
-  "slug": "subscript-read-and-write"
+  "slug": "subscript-read-and-write",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -448,7 +492,8 @@
   "kernelname": "k_subscript2d",
   "label": "2D subscript out[i, j]",
   "raises": [],
-  "slug": "2d-subscript-out-i-j"
+  "slug": "2d-subscript-out-i-j",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -457,7 +502,8 @@
   "kernelname": "k_subscript2d_read",
   "label": "2D subscript read back",
   "raises": [],
-  "slug": "2d-subscript-read-back"
+  "slug": "2d-subscript-read-back",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -466,7 +512,8 @@
   "kernelname": "k_subscript2d_loop",
   "label": "2D nested loop over both axes",
   "raises": [],
-  "slug": "2d-nested-loop-over-both-axes"
+  "slug": "2d-nested-loop-over-both-axes",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -475,7 +522,8 @@
   "kernelname": "k_subscript3d",
   "label": "3D subscript out[i, j, k]",
   "raises": [],
-  "slug": "3d-subscript-out-i-j-k"
+  "slug": "3d-subscript-out-i-j-k",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -484,7 +532,8 @@
   "kernelname": "k_subscript4d",
   "label": "4D subscript",
   "raises": [],
-  "slug": "4d-subscript"
+  "slug": "4d-subscript",
+  "target": "cuda"
  },
  {
   "label": "one-element tuple subscript out[i,]",
@@ -498,7 +547,8 @@
   "kernelname": "k_slice",
   "label": "slice out[0:2] is a view",
   "raises": [],
-  "slug": "slice-out-0-2-is-a-view"
+  "slug": "slice-out-0-2-is-a-view",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -507,7 +557,8 @@
   "kernelname": "k_slice_step",
   "label": "slice with a step",
   "raises": [],
-  "slug": "slice-with-a-step"
+  "slug": "slice-with-a-step",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -516,7 +567,8 @@
   "kernelname": "k_slice_negative",
   "label": "slice with a negative bound",
   "raises": [],
-  "slug": "slice-with-a-negative-bound"
+  "slug": "slice-with-a-negative-bound",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -525,7 +577,8 @@
   "kernelname": "k_index_negative",
   "label": "negative index on an array",
   "raises": [],
-  "slug": "negative-index-on-an-array"
+  "slug": "negative-index-on-an-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -534,7 +587,8 @@
   "kernelname": "k_index_negative_list",
   "label": "negative index on a list and a tuple",
   "raises": [],
-  "slug": "negative-index-on-a-list-and-a-tuple"
+  "slug": "negative-index-on-a-list-and-a-tuple",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -543,7 +597,8 @@
   "kernelname": "k_slice_full",
   "label": "slice with no bounds at all",
   "raises": [],
-  "slug": "slice-with-no-bounds-at-all"
+  "slug": "slice-with-no-bounds-at-all",
+  "target": "cuda"
  },
  {
   "label": "slice in an expression",
@@ -562,7 +617,8 @@
   "kernelname": "k_float",
   "label": "float()",
   "raises": [],
-  "slug": "float"
+  "slug": "float",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -571,7 +627,8 @@
   "kernelname": "k_complex_of_element",
   "label": "complex() of an array element",
   "raises": [],
-  "slug": "complex-of-an-array-element"
+  "slug": "complex-of-an-array-element",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -580,7 +637,8 @@
   "kernelname": "k_complex",
   "label": "complex() and .real/.imag",
   "raises": [],
-  "slug": "complex-and-real-imag"
+  "slug": "complex-and-real-imag",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -589,7 +647,8 @@
   "kernelname": "k_print",
   "label": "print()",
   "raises": [],
-  "slug": "print"
+  "slug": "print",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -598,7 +657,8 @@
   "kernelname": "k_int",
   "label": "int()",
   "raises": [],
-  "slug": "int"
+  "slug": "int",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -607,7 +667,8 @@
   "kernelname": "k_abs",
   "label": "abs()",
   "raises": [],
-  "slug": "abs"
+  "slug": "abs",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -616,7 +677,8 @@
   "kernelname": "k_minmax",
   "label": "min() / max()",
   "raises": [],
-  "slug": "min-max"
+  "slug": "min-max",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -625,7 +687,8 @@
   "kernelname": "k_minmax_int_index",
   "label": "min() / max() of an int and a literal, as an index",
   "raises": [],
-  "slug": "min-max-of-an-int-and-a-literal-as-an-index"
+  "slug": "min-max-of-an-int-and-a-literal-as-an-index",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -634,7 +697,8 @@
   "kernelname": "k_len",
   "label": "len()",
   "raises": [],
-  "slug": "len"
+  "slug": "len",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -643,7 +707,8 @@
   "kernelname": "k_list",
   "label": "list literal",
   "raises": [],
-  "slug": "list-literal"
+  "slug": "list-literal",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -652,7 +717,8 @@
   "kernelname": "k_list_store",
   "label": "list element assignment",
   "raises": [],
-  "slug": "list-element-assignment"
+  "slug": "list-element-assignment",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -661,7 +727,8 @@
   "kernelname": "k_list_len",
   "label": "len() of a list",
   "raises": [],
-  "slug": "len-of-a-list"
+  "slug": "len-of-a-list",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -670,7 +737,8 @@
   "kernelname": "k_list_loop",
   "label": "list indexed by a loop variable",
   "raises": [],
-  "slug": "list-indexed-by-a-loop-variable"
+  "slug": "list-indexed-by-a-loop-variable",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -679,7 +747,8 @@
   "kernelname": "k_list_loop_thing",
   "label": "list accumulated into a thing",
   "raises": [],
-  "slug": "list-accumulated-into-a-thing"
+  "slug": "list-accumulated-into-a-thing",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -688,7 +757,8 @@
   "kernelname": "k_two_lists",
   "label": "two list literals on one line",
   "raises": [],
-  "slug": "two-list-literals-on-one-line"
+  "slug": "two-list-literals-on-one-line",
+  "target": "cuda"
  },
  {
   "label": "list literal in an expression",
@@ -702,7 +772,8 @@
   "kernelname": "k_tuple",
   "label": "tuple literal",
   "raises": [],
-  "slug": "tuple-literal"
+  "slug": "tuple-literal",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -711,7 +782,8 @@
   "kernelname": "k_tuple_read",
   "label": "tuple read and len()",
   "raises": [],
-  "slug": "tuple-read-and-len"
+  "slug": "tuple-read-and-len",
+  "target": "cuda"
  },
  {
   "label": "dict literal",
@@ -730,7 +802,8 @@
   "kernelname": "k_str",
   "label": "string literal assigned",
   "raises": [],
-  "slug": "string-literal-assigned"
+  "slug": "string-literal-assigned",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -739,7 +812,8 @@
   "kernelname": "k_math_exp",
   "label": "math: roots, powers and exponentials",
   "raises": [],
-  "slug": "math-roots-powers-and-exponentials"
+  "slug": "math-roots-powers-and-exponentials",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -748,7 +822,8 @@
   "kernelname": "k_math_log_base",
   "label": "math: log to a base",
   "raises": [],
-  "slug": "math-log-to-a-base"
+  "slug": "math-log-to-a-base",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -757,7 +832,8 @@
   "kernelname": "k_math_trig",
   "label": "math: trigonometry",
   "raises": [],
-  "slug": "math-trigonometry"
+  "slug": "math-trigonometry",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -766,7 +842,8 @@
   "kernelname": "k_math_hyperbolic",
   "label": "math: hyperbolic",
   "raises": [],
-  "slug": "math-hyperbolic"
+  "slug": "math-hyperbolic",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -775,7 +852,8 @@
   "kernelname": "k_math_gamma",
   "label": "math: error and gamma functions",
   "raises": [],
-  "slug": "math-error-and-gamma-functions"
+  "slug": "math-error-and-gamma-functions",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -784,7 +862,8 @@
   "kernelname": "k_math_rounding",
   "label": "math: floor, ceil and trunc return an int",
   "raises": [],
-  "slug": "math-floor-ceil-and-trunc-return-an-int"
+  "slug": "math-floor-ceil-and-trunc-return-an-int",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -793,7 +872,8 @@
   "kernelname": "k_math_fmod",
   "label": "math: sign, fmod and remainder",
   "raises": [],
-  "slug": "math-sign-fmod-and-remainder"
+  "slug": "math-sign-fmod-and-remainder",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -802,7 +882,8 @@
   "kernelname": "k_math_angles",
   "label": "math: angles and ldexp",
   "raises": [],
-  "slug": "math-angles-and-ldexp"
+  "slug": "math-angles-and-ldexp",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -811,7 +892,8 @@
   "kernelname": "k_math_integer",
   "label": "math: integer functions",
   "raises": [],
-  "slug": "math-integer-functions"
+  "slug": "math-integer-functions",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -820,7 +902,8 @@
   "kernelname": "k_math_predicates",
   "label": "math: predicates",
   "raises": [],
-  "slug": "math-predicates"
+  "slug": "math-predicates",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -829,7 +912,8 @@
   "kernelname": "k_math_constants",
   "label": "math: constants",
   "raises": [],
-  "slug": "math-constants"
+  "slug": "math-constants",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -838,7 +922,8 @@
   "kernelname": "k_math_of_thing",
   "label": "math: of a numpy read",
   "raises": [],
-  "slug": "math-of-a-numpy-read"
+  "slug": "math-of-a-numpy-read",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -847,7 +932,8 @@
   "kernelname": "k_math_from_import",
   "label": "math: through `from math import`",
   "raises": [],
-  "slug": "math-through-from-math-import"
+  "slug": "math-through-from-math-import",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -856,7 +942,8 @@
   "kernelname": "k_math_local_shadows",
   "label": "math: a local shadows an imported constant",
   "raises": [],
-  "slug": "math-a-local-shadows-an-imported-constant"
+  "slug": "math-a-local-shadows-an-imported-constant",
+  "target": "cuda"
  },
  {
   "label": "math: a name that is not mapped",
@@ -880,7 +967,8 @@
   "kernelname": "k_float32",
   "label": "float32 array, write and read back",
   "raises": [],
-  "slug": "float32-array-write-and-read-back"
+  "slug": "float32-array-write-and-read-back",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -889,7 +977,8 @@
   "kernelname": "k_float32_read",
   "label": "float32 array, read the value the host wrote",
   "raises": [],
-  "slug": "float32-array-read-the-value-the-host-wrote"
+  "slug": "float32-array-read-the-value-the-host-wrote",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -898,7 +987,8 @@
   "kernelname": "k_float32_2d",
   "label": "float32 array, two axes",
   "raises": [],
-  "slug": "float32-array-two-axes"
+  "slug": "float32-array-two-axes",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -907,7 +997,8 @@
   "kernelname": "k_int64",
   "label": "int64 array, write and read back",
   "raises": [],
-  "slug": "int64-array-write-and-read-back"
+  "slug": "int64-array-write-and-read-back",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -916,7 +1007,8 @@
   "kernelname": "k_int64_exact",
   "label": "int64 array holds a value a double cannot",
   "raises": [],
-  "slug": "int64-array-holds-a-value-a-double-cannot"
+  "slug": "int64-array-holds-a-value-a-double-cannot",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -925,7 +1017,8 @@
   "kernelname": "k_int32_truncate",
   "label": "int32 array truncates a float toward zero",
   "raises": [],
-  "slug": "int32-array-truncates-a-float-toward-zero"
+  "slug": "int32-array-truncates-a-float-toward-zero",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -934,7 +1027,8 @@
   "kernelname": "k_int32_read",
   "label": "int32 array, read the value the host wrote",
   "raises": [],
-  "slug": "int32-array-read-the-value-the-host-wrote"
+  "slug": "int32-array-read-the-value-the-host-wrote",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -943,7 +1037,8 @@
   "kernelname": "k_int16",
   "label": "int16 array, write and read back",
   "raises": [],
-  "slug": "int16-array-write-and-read-back"
+  "slug": "int16-array-write-and-read-back",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -952,7 +1047,8 @@
   "kernelname": "k_int8",
   "label": "int8 array, write and read back",
   "raises": [],
-  "slug": "int8-array-write-and-read-back"
+  "slug": "int8-array-write-and-read-back",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -961,7 +1057,8 @@
   "kernelname": "k_uint8",
   "label": "uint8 array, write and read back",
   "raises": [],
-  "slug": "uint8-array-write-and-read-back"
+  "slug": "uint8-array-write-and-read-back",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -970,7 +1067,8 @@
   "kernelname": "k_uint32",
   "label": "uint32 array, write and read back",
   "raises": [],
-  "slug": "uint32-array-write-and-read-back"
+  "slug": "uint32-array-write-and-read-back",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -979,7 +1077,8 @@
   "kernelname": "k_bool",
   "label": "bool array, write and read back",
   "raises": [],
-  "slug": "bool-array-write-and-read-back"
+  "slug": "bool-array-write-and-read-back",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -988,7 +1087,8 @@
   "kernelname": "k_float32_slice",
   "label": "float32 slice is a view",
   "raises": [],
-  "slug": "float32-slice-is-a-view"
+  "slug": "float32-slice-is-a-view",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -997,7 +1097,8 @@
   "kernelname": "k_float16",
   "label": "a dtype no kernel can hold",
   "raises": [],
-  "slug": "a-dtype-no-kernel-can-hold"
+  "slug": "a-dtype-no-kernel-can-hold",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1006,7 +1107,8 @@
   "kernelname": "k_strided",
   "label": "a strided view, every other element",
   "raises": [],
-  "slug": "a-strided-view-every-other-element"
+  "slug": "a-strided-view-every-other-element",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1015,7 +1117,8 @@
   "kernelname": "k_strided_float32",
   "label": "a strided view of a float32 array",
   "raises": [],
-  "slug": "a-strided-view-of-a-float32-array"
+  "slug": "a-strided-view-of-a-float32-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1024,7 +1127,8 @@
   "kernelname": "k_transposed",
   "label": "a transposed array",
   "raises": [],
-  "slug": "a-transposed-array"
+  "slug": "a-transposed-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1033,7 +1137,8 @@
   "kernelname": "k_column",
   "label": "one column of a two-axis array",
   "raises": [],
-  "slug": "one-column-of-a-two-axis-array"
+  "slug": "one-column-of-a-two-axis-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1042,7 +1147,8 @@
   "kernelname": "k_reversed",
   "label": "a reversed view",
   "raises": [],
-  "slug": "a-reversed-view"
+  "slug": "a-reversed-view",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1051,7 +1157,8 @@
   "kernelname": "k_strided_len",
   "label": "len() of a strided view",
   "raises": [],
-  "slug": "len-of-a-strided-view"
+  "slug": "len-of-a-strided-view",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1060,7 +1167,8 @@
   "kernelname": "k_empty",
   "label": "an empty array",
   "raises": [],
-  "slug": "an-empty-array"
+  "slug": "an-empty-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1069,7 +1177,8 @@
   "kernelname": "k_dynamic_index",
   "label": "read at an index whose type is dynamic",
   "raises": [],
-  "slug": "read-at-an-index-whose-type-is-dynamic"
+  "slug": "read-at-an-index-whose-type-is-dynamic",
+  "target": "cuda"
  },
  {
   "label": "read at a float index",
@@ -1103,7 +1212,8 @@
   "kernelname": "k_int_index",
   "label": "int() of a float, as an index",
   "raises": [],
-  "slug": "int-of-a-float-as-an-index"
+  "slug": "int-of-a-float-as-an-index",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1112,7 +1222,8 @@
   "kernelname": "k_int_of_element_index",
   "label": "int() of an array element, as an index",
   "raises": [],
-  "slug": "int-of-an-array-element-as-an-index"
+  "slug": "int-of-an-array-element-as-an-index",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1121,7 +1232,8 @@
   "kernelname": "k_float_of_element",
   "label": "float() of an array element",
   "raises": [],
-  "slug": "float-of-an-array-element"
+  "slug": "float-of-an-array-element",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1130,7 +1242,8 @@
   "kernelname": "k_bool_of_element",
   "label": "bool() of an array element",
   "raises": [],
-  "slug": "bool-of-an-array-element"
+  "slug": "bool-of-an-array-element",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1139,7 +1252,8 @@
   "kernelname": "k_syncthreads",
   "label": "__syncthreads() through the shipped module",
   "raises": [],
-  "slug": "syncthreads-through-the-shipped-module"
+  "slug": "syncthreads-through-the-shipped-module",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1148,7 +1262,8 @@
   "kernelname": "k_user_intrinsic",
   "label": "an intrinsic a user declared",
   "raises": [],
-  "slug": "an-intrinsic-a-user-declared"
+  "slug": "an-intrinsic-a-user-declared",
+  "target": "cuda"
  },
  {
   "label": "an intrinsic missing __hybrid_cuda__func__",
@@ -1162,7 +1277,8 @@
   "kernelname": "k_devfunc_elsewhere",
   "label": "a device function from another module",
   "raises": [],
-  "slug": "a-device-function-from-another-module"
+  "slug": "a-device-function-from-another-module",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1171,7 +1287,8 @@
   "kernelname": "k_devfunc_math",
   "label": "a device function that uses its own module's imports",
   "raises": [],
-  "slug": "a-device-function-that-uses-its-own-module-s-imports"
+  "slug": "a-device-function-that-uses-its-own-module-s-imports",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1180,7 +1297,8 @@
   "kernelname": "k_devfunc_constant",
   "label": "a device function reading its own module's constant",
   "raises": [],
-  "slug": "a-device-function-reading-its-own-module-s-constant"
+  "slug": "a-device-function-reading-its-own-module-s-constant",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1189,7 +1307,8 @@
   "kernelname": "k_devfunc_three_deep",
   "label": "a device function calling one in a third module",
   "raises": [],
-  "slug": "a-device-function-calling-one-in-a-third-module"
+  "slug": "a-device-function-calling-one-in-a-third-module",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1198,7 +1317,8 @@
   "kernelname": "k_devfunc_three_deep_math",
   "label": "math two modules down",
   "raises": [],
-  "slug": "math-two-modules-down"
+  "slug": "math-two-modules-down",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1207,7 +1327,8 @@
   "kernelname": "k_devfunc_same_name",
   "label": "two device functions with one name, in different modules",
   "raises": [],
-  "slug": "two-device-functions-with-one-name-in-different-modules"
+  "slug": "two-device-functions-with-one-name-in-different-modules",
+  "target": "cuda"
  },
  {
   "label": "a name that is called and is not there",
@@ -1221,7 +1342,8 @@
   "kernelname": "k_atomic_add",
   "label": "atomic_add, and the old value it answers",
   "raises": [],
-  "slug": "atomic-add-and-the-old-value-it-answers"
+  "slug": "atomic-add-and-the-old-value-it-answers",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1230,7 +1352,8 @@
   "kernelname": "k_atomic_add_negative",
   "label": "atomic_add of a negative value",
   "raises": [],
-  "slug": "atomic-add-of-a-negative-value"
+  "slug": "atomic-add-of-a-negative-value",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1239,7 +1362,8 @@
   "kernelname": "k_atomic_add_f32",
   "label": "atomic_add into a float32 array",
   "raises": [],
-  "slug": "atomic-add-into-a-float32-array"
+  "slug": "atomic-add-into-a-float32-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1248,7 +1372,8 @@
   "kernelname": "k_atomic_add_i64",
   "label": "atomic_add into an int64 array",
   "raises": [],
-  "slug": "atomic-add-into-an-int64-array"
+  "slug": "atomic-add-into-an-int64-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1257,7 +1382,8 @@
   "kernelname": "k_atomic_add_i32",
   "label": "atomic_add into an int32 array",
   "raises": [],
-  "slug": "atomic-add-into-an-int32-array"
+  "slug": "atomic-add-into-an-int32-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1266,7 +1392,8 @@
   "kernelname": "k_atomic_add_u32",
   "label": "atomic_add into a uint32 array",
   "raises": [],
-  "slug": "atomic-add-into-a-uint32-array"
+  "slug": "atomic-add-into-a-uint32-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1275,7 +1402,8 @@
   "kernelname": "k_atomic_add_i16",
   "label": "atomic_add into an int16 array",
   "raises": [],
-  "slug": "atomic-add-into-an-int16-array"
+  "slug": "atomic-add-into-an-int16-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1284,7 +1412,8 @@
   "kernelname": "k_atomic_add_i8",
   "label": "atomic_add into an int8 array",
   "raises": [],
-  "slug": "atomic-add-into-an-int8-array"
+  "slug": "atomic-add-into-an-int8-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1293,7 +1422,8 @@
   "kernelname": "k_atomic_add_u8",
   "label": "atomic_add into a uint8 array",
   "raises": [],
-  "slug": "atomic-add-into-a-uint8-array"
+  "slug": "atomic-add-into-a-uint8-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1302,7 +1432,8 @@
   "kernelname": "k_atomic_add_i8_negative",
   "label": "atomic_add on a negative int8 cell",
   "raises": [],
-  "slug": "atomic-add-on-a-negative-int8-cell"
+  "slug": "atomic-add-on-a-negative-int8-cell",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1311,7 +1442,8 @@
   "kernelname": "k_atomic_add_read_value",
   "label": "atomic_add of a value read from an array",
   "raises": [],
-  "slug": "atomic-add-of-a-value-read-from-an-array"
+  "slug": "atomic-add-of-a-value-read-from-an-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1320,7 +1452,8 @@
   "kernelname": "k_atomic_add_dynamic_index",
   "label": "atomic_add at an index read from the array",
   "raises": [],
-  "slug": "atomic-add-at-an-index-read-from-the-array"
+  "slug": "atomic-add-at-an-index-read-from-the-array",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1329,7 +1462,8 @@
   "kernelname": "k_shared",
   "label": "shared memory, write and read back",
   "raises": [],
-  "slug": "shared-memory-write-and-read-back"
+  "slug": "shared-memory-write-and-read-back",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1338,7 +1472,8 @@
   "kernelname": "k_shared_float32",
   "label": "shared memory of float32",
   "raises": [],
-  "slug": "shared-memory-of-float32"
+  "slug": "shared-memory-of-float32",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1347,7 +1482,8 @@
   "kernelname": "k_shared_int32",
   "label": "shared memory of int32 truncates",
   "raises": [],
-  "slug": "shared-memory-of-int32-truncates"
+  "slug": "shared-memory-of-int32-truncates",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1356,7 +1492,8 @@
   "kernelname": "k_shared_len",
   "label": "len() of shared memory",
   "raises": [],
-  "slug": "len-of-shared-memory"
+  "slug": "len-of-shared-memory",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1365,7 +1502,8 @@
   "kernelname": "k_shared_two",
   "label": "two shared buffers in one kernel",
   "raises": [],
-  "slug": "two-shared-buffers-in-one-kernel"
+  "slug": "two-shared-buffers-in-one-kernel",
+  "target": "cuda"
  },
  {
   "label": "shared memory with a count that is not a literal",
@@ -1389,7 +1527,8 @@
   "kernelname": "k_proto_order",
   "label": "one device function returning another's call",
   "raises": [],
-  "slug": "one-device-function-returning-another-s-call"
+  "slug": "one-device-function-returning-another-s-call",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1398,7 +1537,8 @@
   "kernelname": "k_param_shadows_global",
   "label": "a device function's parameter shadows a module-level name",
   "raises": [],
-  "slug": "a-device-function-s-parameter-shadows-a-module-level-name"
+  "slug": "a-device-function-s-parameter-shadows-a-module-level-name",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1407,7 +1547,8 @@
   "kernelname": "k_call",
   "label": "call a device function",
   "raises": [],
-  "slug": "call-a-device-function"
+  "slug": "call-a-device-function",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1416,7 +1557,8 @@
   "kernelname": "k_call_twice",
   "label": "call one device function twice",
   "raises": [],
-  "slug": "call-one-device-function-twice"
+  "slug": "call-one-device-function-twice",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1425,7 +1567,8 @@
   "kernelname": "k_recurse",
   "label": "recursion",
   "raises": [],
-  "slug": "recursion"
+  "slug": "recursion",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1434,7 +1577,8 @@
   "kernelname": "k_default",
   "label": "default argument",
   "raises": [],
-  "slug": "default-argument"
+  "slug": "default-argument",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1443,7 +1587,8 @@
   "kernelname": "k_default_given",
   "label": "default argument overridden",
   "raises": [],
-  "slug": "default-argument-overridden"
+  "slug": "default-argument-overridden",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1452,7 +1597,8 @@
   "kernelname": "k_two_defaults",
   "label": "two defaults, one given",
   "raises": [],
-  "slug": "two-defaults-one-given"
+  "slug": "two-defaults-one-given",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1461,7 +1607,8 @@
   "kernelname": "k_kwarg",
   "label": "keyword argument at call site",
   "raises": [],
-  "slug": "keyword-argument-at-call-site"
+  "slug": "keyword-argument-at-call-site",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1470,7 +1617,8 @@
   "kernelname": "k_kwarg_reordered",
   "label": "every argument by keyword, out of order",
   "raises": [],
-  "slug": "every-argument-by-keyword-out-of-order"
+  "slug": "every-argument-by-keyword-out-of-order",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1479,7 +1627,8 @@
   "kernelname": "k_kwarg_default",
   "label": "keyword argument that fills a default",
   "raises": [],
-  "slug": "keyword-argument-that-fills-a-default"
+  "slug": "keyword-argument-that-fills-a-default",
+  "target": "cuda"
  },
  {
   "label": "keyword argument that skips a parameter",
@@ -1493,7 +1642,8 @@
   "kernelname": "k_multiret",
   "label": "multiple returns in a device function",
   "raises": [],
-  "slug": "multiple-returns-in-a-device-function"
+  "slug": "multiple-returns-in-a-device-function",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1502,7 +1652,8 @@
   "kernelname": "k_lambda",
   "label": "lambda inside a kernel",
   "raises": [],
-  "slug": "lambda-inside-a-kernel"
+  "slug": "lambda-inside-a-kernel",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1511,7 +1662,8 @@
   "kernelname": "k_lambda_noargs",
   "label": "lambda of no arguments",
   "raises": [],
-  "slug": "lambda-of-no-arguments"
+  "slug": "lambda-of-no-arguments",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1520,7 +1672,8 @@
   "kernelname": "k_lambda_two",
   "label": "lambda of two arguments",
   "raises": [],
-  "slug": "lambda-of-two-arguments"
+  "slug": "lambda-of-two-arguments",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1529,7 +1682,8 @@
   "kernelname": "k_lambda_capture",
   "label": "lambda capturing an enclosing local",
   "raises": [],
-  "slug": "lambda-capturing-an-enclosing-local"
+  "slug": "lambda-capturing-an-enclosing-local",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1538,7 +1692,8 @@
   "kernelname": "k_lambda_latebinding",
   "label": "lambda reads its capture at call time",
   "raises": [],
-  "slug": "lambda-reads-its-capture-at-call-time"
+  "slug": "lambda-reads-its-capture-at-call-time",
+  "target": "cuda"
  },
  {
   "label": "lambda called without being bound",
@@ -1557,7 +1712,8 @@
   "kernelname": "k_nonascii",
   "label": "non-ASCII in a comment",
   "raises": [],
-  "slug": "non-ascii-in-a-comment"
+  "slug": "non-ascii-in-a-comment",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1566,7 +1722,8 @@
   "kernelname": "k_docstring",
   "label": "docstring",
   "raises": [],
-  "slug": "docstring"
+  "slug": "docstring",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1575,7 +1732,8 @@
   "kernelname": "k_nonascii_doc",
   "label": "non-ASCII in a docstring",
   "raises": [],
-  "slug": "non-ascii-in-a-docstring"
+  "slug": "non-ascii-in-a-docstring",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1584,7 +1742,8 @@
   "kernelname": "k_typed_float64",
   "label": "typed array: float64, read and write",
   "raises": [],
-  "slug": "typed-array-float64-read-and-write"
+  "slug": "typed-array-float64-read-and-write",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1593,7 +1752,8 @@
   "kernelname": "k_typed_spellings",
   "label": "typed array: the annotation spelled np. and npt.",
   "raises": [],
-  "slug": "typed-array-the-annotation-spelled-np-and-npt"
+  "slug": "typed-array-the-annotation-spelled-np-and-npt",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1602,7 +1762,8 @@
   "kernelname": "k_typed_float32",
   "label": "typed array: float32 cells round as float32 does",
   "raises": [],
-  "slug": "typed-array-float32-cells-round-as-float32-does"
+  "slug": "typed-array-float32-cells-round-as-float32-does",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1611,7 +1772,8 @@
   "kernelname": "k_typed_int32",
   "label": "typed array: an integer cell truncates a float toward zero",
   "raises": [],
-  "slug": "typed-array-an-integer-cell-truncates-a-float-toward-zero"
+  "slug": "typed-array-an-integer-cell-truncates-a-float-toward-zero",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1620,7 +1782,8 @@
   "kernelname": "k_typed_int64",
   "label": "typed array: int64 cells hold what a double cannot",
   "raises": [],
-  "slug": "typed-array-int64-cells-hold-what-a-double-cannot"
+  "slug": "typed-array-int64-cells-hold-what-a-double-cannot",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1629,7 +1792,8 @@
   "kernelname": "k_typed_uint8",
   "label": "typed array: uint8 cells wrap",
   "raises": [],
-  "slug": "typed-array-uint8-cells-wrap"
+  "slug": "typed-array-uint8-cells-wrap",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1638,7 +1802,8 @@
   "kernelname": "k_typed_bool",
   "label": "typed array: bool cells",
   "raises": [],
-  "slug": "typed-array-bool-cells"
+  "slug": "typed-array-bool-cells",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1647,7 +1812,8 @@
   "kernelname": "k_typed_two_axes",
   "label": "typed array: two axes",
   "raises": [],
-  "slug": "typed-array-two-axes"
+  "slug": "typed-array-two-axes",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1656,7 +1822,8 @@
   "kernelname": "k_typed_three_axes",
   "label": "typed array: three axes, read back",
   "raises": [],
-  "slug": "typed-array-three-axes-read-back"
+  "slug": "typed-array-three-axes-read-back",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1665,7 +1832,8 @@
   "kernelname": "k_typed_augassign",
   "label": "typed array: augmented assignment",
   "raises": [],
-  "slug": "typed-array-augmented-assignment"
+  "slug": "typed-array-augmented-assignment",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1674,7 +1842,8 @@
   "kernelname": "k_typed_augassign_int",
   "label": "typed array: augmented assignment into an integer cell",
   "raises": [],
-  "slug": "typed-array-augmented-assignment-into-an-integer-cell"
+  "slug": "typed-array-augmented-assignment-into-an-integer-cell",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1683,7 +1852,8 @@
   "kernelname": "k_typed_negative",
   "label": "typed array: a negative index counts from the end",
   "raises": [],
-  "slug": "typed-array-a-negative-index-counts-from-the-end"
+  "slug": "typed-array-a-negative-index-counts-from-the-end",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1692,7 +1862,8 @@
   "kernelname": "k_typed_strided",
   "label": "typed array: a view with a stride",
   "raises": [],
-  "slug": "typed-array-a-view-with-a-stride"
+  "slug": "typed-array-a-view-with-a-stride",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1701,7 +1872,8 @@
   "kernelname": "k_typed_reversed",
   "label": "typed array: a reversed view",
   "raises": [],
-  "slug": "typed-array-a-reversed-view"
+  "slug": "typed-array-a-reversed-view",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1710,7 +1882,8 @@
   "kernelname": "k_typed_thing_index",
   "label": "typed array: an index that is a thing",
   "raises": [],
-  "slug": "typed-array-an-index-that-is-a-thing"
+  "slug": "typed-array-an-index-that-is-a-thing",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1719,7 +1892,8 @@
   "kernelname": "k_typed_device_function",
   "label": "typed array: a device function annotated the same",
   "raises": [],
-  "slug": "typed-array-a-device-function-annotated-the-same"
+  "slug": "typed-array-a-device-function-annotated-the-same",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1728,7 +1902,8 @@
   "kernelname": "k_typed_to_untyped",
   "label": "typed array: passed to a device function that is not annotated",
   "raises": [],
-  "slug": "typed-array-passed-to-a-device-function-that-is-not-annotate"
+  "slug": "typed-array-passed-to-a-device-function-that-is-not-annotate",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1737,7 +1912,8 @@
   "kernelname": "k_untyped_to_typed",
   "label": "typed array: an untyped array into an annotated device function",
   "raises": [],
-  "slug": "typed-array-an-untyped-array-into-an-annotated-device-functi"
+  "slug": "typed-array-an-untyped-array-into-an-annotated-device-functi",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1746,7 +1922,8 @@
   "kernelname": "k_typed_times_call",
   "label": "typed array: a cell combined with what a device function returns",
   "raises": [],
-  "slug": "typed-array-a-cell-combined-with-what-a-device-function-retu"
+  "slug": "typed-array-a-cell-combined-with-what-a-device-function-retu",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1755,7 +1932,8 @@
   "kernelname": "k_typed_slice",
   "label": "typed array: a slice of it",
   "raises": [],
-  "slug": "typed-array-a-slice-of-it"
+  "slug": "typed-array-a-slice-of-it",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1764,7 +1942,8 @@
   "kernelname": "k_typed_atomic",
   "label": "typed array: atomic_add on it",
   "raises": [],
-  "slug": "typed-array-atomic-add-on-it"
+  "slug": "typed-array-atomic-add-on-it",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1773,7 +1952,8 @@
   "kernelname": "k_typed_rebind",
   "label": "typed array: rebound to another array of the same dtype",
   "raises": [],
-  "slug": "typed-array-rebound-to-another-array-of-the-same-dtype"
+  "slug": "typed-array-rebound-to-another-array-of-the-same-dtype",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -1782,7 +1962,8 @@
   "kernelname": "k_typed_shared",
   "label": "typed array: shared memory is typed by its dtype",
   "raises": [],
-  "slug": "typed-array-shared-memory-is-typed-by-its-dtype"
+  "slug": "typed-array-shared-memory-is-typed-by-its-dtype",
+  "target": "cuda"
  },
  {
   "label": "typed array: an element type no kernel can hold",
@@ -1801,6 +1982,7 @@
   "kernelname": "k_typed_wrong_dtype",
   "label": "typed array: given an array of another dtype",
   "raises": [],
-  "slug": "typed-array-given-an-array-of-another-dtype"
+  "slug": "typed-array-given-an-array-of-another-dtype",
+  "target": "cuda"
  }
 ]

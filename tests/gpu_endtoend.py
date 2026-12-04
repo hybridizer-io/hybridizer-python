@@ -1201,6 +1201,49 @@ def run_module_cache(k):
     return "kept across launches, reloaded after a relink and after a new context"
 
 
+# --------------------------------------------------------------------------
+# targets: processfunction(fn, target=...). CUDA is the only one so far.
+# --------------------------------------------------------------------------
+
+
+@stage("targets: cuda by default, others refused")
+def run_targets():
+    hc = hybridcuda.processfunction(saxpy)
+    if hc.get("target") != "cuda":
+        raise AssertionError("the kernel dict says target %r" % hc.get("target"))
+    named = hybridcuda.processfunction(saxpy, target="cuda")
+    if named["cuda"] != hc["cuda"] or named["target"] != "cuda":
+        raise AssertionError("target=\"cuda\" generated something else than the default")
+    if hybridcuda.processfunction(function=saxpy)["cuda"] != hc["cuda"]:
+        raise AssertionError("the function passed by keyword generated something else")
+
+    try:
+        hybridcuda.processfunction(saxpy, target="hip")
+    except ValueError as exc:
+        if "unknown target 'hip'" not in str(exc) or "cuda" not in str(exc):
+            raise AssertionError("the refusal does not name the target and what is known: %s" % exc)
+    else:
+        raise AssertionError("an unknown target was accepted")
+    try:
+        hybridcuda.processfunction(saxpy, target=3)
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("a target that is not a str was accepted")
+
+    # Refused before anything is transcoded. processlambda itself answers
+    # "not implemented" on this Python -- it still reads bytecode -- so that
+    # is all of it a test can reach today.
+    double = lambda x: 2.0 * x  # noqa: E731 -- a lambda is what is being tested
+    try:
+        hybridcuda.processlambda(double, target="metal")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("an unknown target was accepted for a lambda")
+    return "the kernel dict says \"cuda\"; hip, metal and 3 refused"
+
+
 def main():
     print("python     ", sys.version.split()[0])
     print("numpy      ", numpy.__version__)
@@ -1248,6 +1291,7 @@ def main():
     run_indices()
     run_array_modes()
     run_typed_arrays()
+    run_targets()
 
     km = build_mandelbrot()
     if km is not None:

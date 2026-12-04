@@ -82,6 +82,7 @@ state of a compiled kernel.
 
 | Key | Set by | Holds |
 |---|---|---|
+| `target` | `processfunction` | The GPU language the source is written in: `"cuda"`, the only one so far (`processfunction(fn, target="cuda")`) |
 | `kernelname` | `processfunction` | The function's name, which is the entry point's |
 | `argtypes` | `processfunction` | The C++ type of each parameter: `int`, `double`, `hybpython::thing`, or `hybpython::nparray<float>` for an array annotated with its element type |
 | `cuda` | `processfunction` | The generated CUDA source |

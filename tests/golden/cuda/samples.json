@@ -9,7 +9,8 @@
   "kernelname": "histogram",
   "label": "histogram/histogram",
   "raises": [],
-  "slug": "histogram-histogram"
+  "slug": "histogram-histogram",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -20,7 +21,8 @@
   "kernelname": "block_sums",
   "label": "reduction/block_sums",
   "raises": [],
-  "slug": "reduction-block-sums"
+  "slug": "reduction-block-sums",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -32,7 +34,8 @@
   "kernelname": "vector_add",
   "label": "vector_add/vector_add",
   "raises": [],
-  "slug": "vector-add-vector-add"
+  "slug": "vector-add-vector-add",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -45,7 +48,8 @@
   "kernelname": "box_blur",
   "label": "box_blur/box_blur",
   "raises": [],
-  "slug": "box-blur-box-blur"
+  "slug": "box-blur-box-blur",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -59,7 +63,8 @@
   "kernelname": "mandelbrot",
   "label": "mandelbrot/mandelbrot",
   "raises": [],
-  "slug": "mandelbrot-mandelbrot"
+  "slug": "mandelbrot-mandelbrot",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -71,7 +76,8 @@
   "kernelname": "matmul",
   "label": "matrix_multiply/matmul",
   "raises": [],
-  "slug": "matrix-multiply-matmul"
+  "slug": "matrix-multiply-matmul",
+  "target": "cuda"
  },
  {
   "argtypes": [
@@ -87,6 +93,7 @@
   "kernelname": "black_scholes",
   "label": "black_scholes/black_scholes",
   "raises": [],
-  "slug": "black-scholes-black-scholes"
+  "slug": "black-scholes-black-scholes",
+  "target": "cuda"
  }
 ]

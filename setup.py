@@ -200,6 +200,7 @@ hybridcuda = Extension(
         "Transcoder/CUDAKernel.cpp",
         "Transcoder/CUDAKernelWriter.cpp",
         "Transcoder/HybridPythonWriter.cpp",
+        "Transcoder/TargetDialect.cpp",
         "CUDAJIT.cpp",
     ],
 )

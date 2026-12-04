@@ -1027,8 +1027,8 @@ TypedExpression Hybridizer::ExpressSharedBinding(const std::string& name,
 	const std::string cellsname = name + "__cells";
 	const std::string viewname = name + "__view";
 
-	::snprintf(buffer, 2048, "__shared__ %s %s [ %lld ] ;",
-		cell->cppname, cellsname.c_str(), cells);
+	::snprintf(buffer, 2048, "%s %s %s [ %lld ] ;",
+		_dialect->sharedQualifier, cell->cppname, cellsname.c_str(), cells);
 	cb(_handle, buffer);
 
 	::snprintf(buffer, 2048,

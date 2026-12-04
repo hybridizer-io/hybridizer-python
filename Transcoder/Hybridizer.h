@@ -5,6 +5,7 @@
 #include "HybType.h"
 #include "InferrenceKind.h"
 #include "HybridPythonResult.h"
+#include "TargetDialect.h"
 
 /*
 typedef enum _operator { Add=1, Sub=2, Mult=3, MatMult=4, Div=5, Mod=6, Pow=7,
@@ -956,6 +957,9 @@ struct Hybridizer
 {
 	// client-side handle
 	void* _handle;
+
+	// The GPU language being written; set by the writer that owns this.
+	const TargetDialect* _dialect = DefaultDialect();
 
 	// callbacks
 	LinePrinterCallback _funcDeclPrinterCallback;

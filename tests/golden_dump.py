@@ -204,6 +204,7 @@ def transcode(label, fn):
     source = normalise(hc["cuda"], pointers)
     return {
         "label": label,
+        "target": hc.get("target"),
         "kernelname": hc.get("kernelname"),
         "argtypes": list(hc.get("argtypes", ())),
         "raises": raises,

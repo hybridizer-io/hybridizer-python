@@ -135,25 +135,46 @@ static PyObject* hybridcuda_version(PyObject * self, PyObject *args)
 	return PyLong_FromLong(res);
 }
 
-/*
-
-import inspect
-import hybridcuda
-import hello_cudapython
-hybridcuda.processfunction(hello_cudapython.kernel)
-
-*/
-static PyObject* hybridcuda_processfunction(PyObject* self, PyObject* args)
+// The dialect a `target` keyword names, CUDA when there is none. Null, with
+// the Python exception set, for a name this build does not know: refused here,
+// before anything is transcoded, rather than as a compile error later.
+static const TargetDialect* DialectArgument(PyObject* target)
 {
+	if (target == nullptr || target == Py_None)
+		return DefaultDialect();
+	if (!PyUnicode_Check(target))
+	{
+		PyErr_SetString(PyExc_TypeError, "target must be a str, such as \"cuda\"");
+		return nullptr;
+	}
+	const char* name = PyUnicode_AsUTF8(target);
+	if (name == nullptr)
+		return nullptr;
+	const TargetDialect* dialect = DialectNamed(name);
+	if (dialect == nullptr)
+		PyErr_Format(PyExc_ValueError, "unknown target '%s'; this build knows: %s",
+			name, KnownDialectNames().c_str());
+	return dialect;
+}
+
+// processfunction(function, target="cuda")
+static PyObject* hybridcuda_processfunction(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+	static const char* keywords[] = { "function", "target", nullptr };
 	PyObject* method;
-	if (!PyArg_ParseTuple(args, "O", &method))
+	PyObject* target = nullptr;
+	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|O:processfunction",
+			const_cast<char**>(keywords), &method, &target))
+		return nullptr;
+	const TargetDialect* dialect = DialectArgument(target);
+	if (dialect == nullptr)
 		return nullptr;
 
 	try
 	{
 		// The kernel's names resolve against its own module, not the caller's.
 		KernelGlobalsScope scope(method);
-		PyObject* kernel = CUDAKernelWriter::BuildModule(method);
+		PyObject* kernel = CUDAKernelWriter::BuildModule(method, dialect);
 
 		return kernel;
 	}
@@ -173,20 +194,23 @@ static PyObject* hybridcuda_processfunction(PyObject* self, PyObject* args)
 		*/
 }
 
-static PyObject* hybridcuda_processlambda(PyObject* self, PyObject* args)
+// processlambda(function, target="cuda")
+static PyObject* hybridcuda_processlambda(PyObject* self, PyObject* args, PyObject* kwargs)
 {
-	HybArena* arena = nullptr;
-	PyObject* result = nullptr;
-	CUDAKernelWriter* kw = nullptr;
-
+	static const char* keywords[] = { "function", "target", nullptr };
 	PyObject* method;
-	if (!PyArg_ParseTuple(args, "O", &method))
+	PyObject* target = nullptr;
+	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|O:processlambda",
+			const_cast<char**>(keywords), &method, &target))
+		return nullptr;
+	const TargetDialect* dialect = DialectArgument(target);
+	if (dialect == nullptr)
 		return nullptr;
 
 	try
 	{
 		KernelGlobalsScope scope(method);
-		PyObject* result = CUDAKernelWriter::BuildLambda(method);
+		PyObject* result = CUDAKernelWriter::BuildLambda(method, dialect);
 
 		return result;
 	}
@@ -236,7 +260,7 @@ static PyObject* hybridcuda_processfunctionsource(PyObject* self, PyObject* args
 	if (!PyArg_ParseTuple(args, "Os", &method, &methodsource))
 		return nullptr;
 
-	PyObject* kernel = CUDAKernelWriter::BuildModule(method);// , methodsource);
+	PyObject* kernel = CUDAKernelWriter::BuildModule(method, DefaultDialect());// , methodsource);
 	/*
 	PyObject* globals = PyFunction_GetGlobals(method);
 	if (PyDict_Check(globals) == 0)
@@ -1442,11 +1466,31 @@ struct Marshaller
 		return (void*)d_ar;
 	}
 
+	// A lambda keeps what it was transcoded to on itself, under
+	// __hybrid_cuda__. That copy is only good for the target this launcher
+	// runs -- CUDA -- so one transcoded for another target, or before the
+	// dict said which, is transcoded again.
+	static bool LambdaTranscodedFor(PyObject* item, const TargetDialect* dialect)
+	{
+		PyObject* cached = PyObject_GetAttrString(item, "__hybrid_cuda__");
+		if (cached == nullptr)
+		{
+			PyErr_Clear();
+			return false;
+		}
+		PyObject* target = PyDict_Check(cached) ? PyDict_GetItemString(cached, "target") : nullptr;
+		const char* name = (target != nullptr && PyUnicode_Check(target)) ? PyUnicode_AsUTF8(target) : nullptr;
+		const bool same = (name != nullptr) && (::strcmp(name, dialect->name) == 0);
+		Py_DECREF(cached);
+		PyErr_Clear();
+		return same;
+	}
+
 	std::string GetFunctionOrLambdaDeviceName(PyObject* item)
 	{
-		if (PyObject_HasAttrString(item, "__hybrid_cuda__") != 1)
+		if (!LambdaTranscodedFor(item, DefaultDialect()))
 		{
-			CUDAKernelWriter::BuildLambda(item);
+			CUDAKernelWriter::BuildLambda(item, DefaultDialect());
 		}
 		PyObject* hybridcudadict = PyObject_GetAttrString(item, "__hybrid_cuda__");
 		if (hybridcudadict == nullptr)
@@ -2176,8 +2220,10 @@ static PyObject* hybridcuda_inspect(PyObject* self, PyObject* args)
 static PyMethodDef HybridCUDAMethods[] = {
 	// ...
 	{"version",  hybridcuda_version, METH_VARARGS, "Return version."},
-	{"processfunction",  hybridcuda_processfunction, METH_VARARGS, "Process a function."},
-	{"processlambda",  hybridcuda_processlambda, METH_VARARGS, "Process a lambda."},
+	{"processfunction", (PyCFunction)(void(*)(void))hybridcuda_processfunction, METH_VARARGS | METH_KEYWORDS,
+		"processfunction(function, target=\"cuda\"): transcode a Python function to a kernel."},
+	{"processlambda", (PyCFunction)(void(*)(void))hybridcuda_processlambda, METH_VARARGS | METH_KEYWORDS,
+		"processlambda(function, target=\"cuda\"): transcode a lambda to a device function."},
 	{"processfunctionsource",  hybridcuda_processfunctionsource, METH_VARARGS, "Process a function source code."},
 	{"initcuda", hybridcuda_initcuda, METH_VARARGS, "Initialize CUDA context." },
 	{"cudajitcode", hybridcuda_cudajitcode, METH_VARARGS, "JIT cuda source code." },
