@@ -1,0 +1,103 @@
+// (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
+#pragma once
+
+// What the extension asks of a GPU runtime: a context, a compiler, modules,
+// memory, a launch, and the cell a raising thread writes to. CUDA is the only
+// implementation so far (Backends/Cuda); HIP and Metal will be the next ones
+// (docs/plan-backends.md).
+//
+// The scope is the calls the extension actually makes, not a GPU API: no
+// streams beyond the one launch is handed, no events, no peer access.
+//
+// Directive: nothing outside Backends/ may include a vendor header or call a
+// vendor function. A capability the core needs becomes a method here.
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+struct TargetDialect;
+
+namespace hybpy
+{
+	// A device address. CUdeviceptr under CUDA.
+	typedef uint64_t devptr;
+
+	// The outcome of a call, in the backend's terms, and which of the few
+	// situations the caller words differently it is.
+	struct Status
+	{
+		enum Kind
+		{
+			Ok = 0,
+			NoContext,      // nothing initialised on this thread
+			InvalidValue,   // a parameter the runtime would not take
+			Trapped,        // a thread of the kernel stopped the device
+			Failed,         // anything else
+		};
+
+		Kind kind = Ok;
+		int code = 0;       // the backend's own code: a CUresult under CUDA
+		std::string name;   // and its name: "CUDA_ERROR_LAUNCH_FAILED"
+
+		bool ok() const { return kind == Ok; }
+	};
+
+	class Module;   // a loaded image, owned by the backend that loaded it
+	class Kernel;   // an entry point in a Module
+
+	class Backend
+	{
+	public:
+		virtual ~Backend() {}
+
+		virtual const char* name() const = 0;              // "cuda"
+		virtual const char* codeLabel() const = 0;         // "CUresult", for messages
+		virtual const TargetDialect* dialect() const = 0;
+
+		// A context on the first device, current on this thread.
+		virtual Status init() = 0;
+		// The current context: 0 for none, and a different value after every
+		// init. A module is only usable under the id it was loaded with.
+		virtual uint64_t contextId() = 0;
+
+		// Source to the intermediate form, for the current device. Empty
+		// `intermediate` means failure, and `log` says why.
+		virtual void compile(const std::string& source,
+			const std::map<std::string, std::string>& headers,
+			const std::vector<std::string>& defines,
+			std::string* intermediate, std::string* log) = 0;
+		// Intermediate form to a loadable image. Empty `image` means
+		// failure, and `errorlog` says why.
+		virtual void link(const std::string& intermediate, std::string* image,
+			std::string* infolog, std::string* errorlog) = 0;
+
+		virtual Status loadModule(const void* image, Module** out) = 0;
+		virtual void unloadModule(Module* module) = 0;
+		virtual Status kernel(Module* module, const char* name, Kernel** out) = 0;
+		// The device-side pointer a lambda argument's symbol holds.
+		virtual Status functionPointer(Module* module, const char* symbol, void** out) = 0;
+
+		virtual Status alloc(size_t bytes, devptr* out) = 0;
+		virtual void release(devptr p) = 0;
+		virtual Status toDevice(devptr dst, const void* src, size_t bytes) = 0;
+		virtual Status toHost(void* dst, devptr src, size_t bytes) = 0;
+		// Page-locks a host range and answers the device address it is
+		// mapped at, or 0. A range overlapping one already mapped is not a
+		// failure: two arguments can be views of one array.
+		virtual devptr mapHost(void* host, size_t bytes) = 0;
+		virtual void unmapHost(void* host) = 0;
+
+		virtual Status launch(Kernel* kernel, const unsigned grid[3], const unsigned block[3],
+			unsigned sharedBytes, void* stream, void** args) = 0;
+		virtual Status synchronize() = 0;
+		// The code the first raising thread left in `module`, 0 for none;
+		// cleared once read, because the module stays loaded.
+		virtual int takeRaised(Module* module) = 0;
+	};
+
+	// The backend the entry points use. CUDA, the only one so far.
+	Backend& ActiveBackend();
+}

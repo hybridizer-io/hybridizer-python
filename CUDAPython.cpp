@@ -10,7 +10,7 @@
 
 #include "Transcoder/HybridPythonResult.h"
 
-#include <cuda.h> // cuda driver
+#include "Runtime/Backend.h"
 
 // The marshaller assembles a variable-rank numpyndarray as bytes.
 #include <algorithm>
@@ -78,19 +78,19 @@ static bool SetDictString(PyObject* dict, const char* key, const std::string& va
 
 // "what failed: CUDA_ERROR_NAME (CUresult n)". Every driver failure used to be
 // reported as a fixed sentence with the code thrown away.
-static PyObject* SetCudaError(const char* what, CUresult cures, const char* hint = nullptr)
+static PyObject* SetBackendError(const char* what, const hybpy::Status& status,
+	const char* hint = nullptr)
 {
-	const char* name = nullptr;
-	if ((::cuGetErrorName(cures, &name) != CUDA_SUCCESS) || (name == nullptr))
-		name = "unknown error";
-	if ((hint == nullptr) && ((cures == CUDA_ERROR_INVALID_CONTEXT) ||
-		(cures == CUDA_ERROR_NOT_INITIALIZED)))
+	const char* label = hybpy::ActiveBackend().codeLabel();
+	if ((hint == nullptr) && (status.kind == hybpy::Status::NoContext))
 		hint = "there is no CUDA context on this thread -- call hybridcuda.initcuda() first, "
 			"and launch from the thread that called it";
 	if (hint != nullptr)
-		PyErr_Format(PyExc_RuntimeError, "%s: %s (CUresult %d); %s", what, name, (int)cures, hint);
+		PyErr_Format(PyExc_RuntimeError, "%s: %s (%s %d); %s", what, status.name.c_str(),
+			label, status.code, hint);
 	else
-		PyErr_Format(PyExc_RuntimeError, "%s: %s (CUresult %d)", what, name, (int)cures);
+		PyErr_Format(PyExc_RuntimeError, "%s: %s (%s %d)", what, status.name.c_str(),
+			label, status.code);
 	return nullptr;
 }
 
@@ -388,8 +388,6 @@ static std::string RuntimeHeaderDirectory()
 	throw HybridPythonResult::NOT_IMPLEMENTED;
 }
 
-#include "CUDAJIT.h"
-
 std::map<std::string, std::string> GetHybPythonHeaders()
 {
 	const std::string dir = RuntimeHeaderDirectory();
@@ -479,17 +477,17 @@ static PyObject* hybridcuda_cudajitcode(PyObject* self, PyObject* args)
 			return nullptr;
 
 		// compile it
-		std::pair < std::string, std::string> ptxlog = GeneratePTX(cudasource, headers,
-			KernelDefines(kernel));
+		std::string ptx, nvrtclog;
+		hybpy::ActiveBackend().compile(cudasource, headers, KernelDefines(kernel), &ptx, &nvrtclog);
 
-		if (!SetDictString(dict, "ptx", ptxlog.first) ||
-			!SetDictString(dict, "nvrtclog", ptxlog.second))
+		if (!SetDictString(dict, "ptx", ptx) ||
+			!SetDictString(dict, "nvrtclog", nvrtclog))
 			return nullptr;
 
-		if (ptxlog.first.size() == 0)
+		if (ptx.size() == 0)
 		{
 			std::string report("ERROR in cuda JIT :\n");
-			report.append(ptxlog.second);
+			report.append(nvrtclog);
 
 			PyErr_SetString(PyExc_RuntimeError, report.c_str());
 			return nullptr;
@@ -507,9 +505,6 @@ static PyObject* hybridcuda_cudajitcode(PyObject* self, PyObject* args)
 	}
 	HYB_CATCH_ALL("cudajitcode")
 }
-
-#include "nvrtc.h" // runtime compilation of C++
-#include <cuda.h> // cuda driver 
 
 /*
 
@@ -548,13 +543,13 @@ static PyObject* hybridcuda_ptxlinkcode(PyObject* self, PyObject* args)
 		// get the ptx source code
 		std::string ptxsource = CUDAKernelWriter::TO_STRING(ptxString);
 
-		std::string image;
-		std::pair<std::string,std::string> log = GenerateModule(ptxsource, &image);
+		std::string image, infolog, errorlog;
+		hybpy::ActiveBackend().link(ptxsource, &image, &infolog, &errorlog);
 
 		if (image.empty())
 		{
 			std::string report("ERROR in module generation :\n");
-			report.append(log.second);
+			report.append(errorlog);
 
 			PyErr_SetString(PyExc_RuntimeError, report.c_str());
 			return nullptr;
@@ -567,7 +562,7 @@ static PyObject* hybridcuda_ptxlinkcode(PyObject* self, PyObject* args)
 			return nullptr;
 		const int stored = PyDict_SetItemString(dict, "cubin", cubin);
 		Py_DECREF(cubin);
-		if ((stored != 0) || !SetDictString(dict, "linkerinfo", log.first))
+		if ((stored != 0) || !SetDictString(dict, "linkerinfo", infolog))
 			return nullptr;
 
 		// since we reuse kernel, increase ref
@@ -592,34 +587,28 @@ static PyObject* hybridcuda_ptxlinkcode(PyObject* self, PyObject* args)
 // kernel dict now, in a capsule whose destructor unloads it, so the kernel
 // owns it and it goes when the kernel goes.
 //
-// A module belongs to the context it was loaded in. Three things say whether
-// a cached one may still be used:
-//  - the generation, which initcuda advances: a second initcuda pushes a new
-//    context and everything loaded before it belongs to the one underneath;
-//  - the context itself, compared with the current one, which is what makes
-//    a launch from another thread reload rather than use a foreign handle;
+// A module belongs to the context it was loaded in. Two things say whether a
+// cached one may still be used:
+//  - the backend's id of the current context, which a second initcuda
+//    changes -- its context sits on top of the first, and everything loaded
+//    before belongs to the one underneath -- and which is what makes a launch
+//    from another thread reload rather than use a foreign handle;
 //  - what it was loaded from: the image object by identity, held so that its
 //    address cannot be reused, or -- for a kernel given lambdas, which is
 //    compiled at launch -- the source it was compiled from.
-static unsigned long long sg_contextGeneration = 0;
-
 static const char* const CACHED_MODULE_CAPSULE = "hybridcuda.module";
 
 struct CachedModule
 {
-	CUmodule handle;
-	CUcontext context;
-	unsigned long long generation;
+	hybpy::Module* handle;
+	uint64_t context;     // the backend's contextId() when it was loaded
 	PyObject* image;      // strong reference, or null on the lambda path
 	std::string source;   // empty unless compiled at launch
 };
 
 static bool CachedModuleIsLive(const CachedModule* cached)
 {
-	CUcontext current = nullptr;
-	return (cached->generation == sg_contextGeneration) &&
-		(::cuCtxGetCurrent(&current) == CUDA_SUCCESS) &&
-		(current != nullptr) && (current == cached->context);
+	return (cached->context != 0) && (cached->context == hybpy::ActiveBackend().contextId());
 }
 
 static void DestroyCachedModule(PyObject* capsule)
@@ -633,14 +622,14 @@ static void DestroyCachedModule(PyObject* capsule)
 	// Only in its own context. Anywhere else the handle means nothing to the
 	// driver, and the module goes with its context when that is destroyed.
 	if ((cached->handle != nullptr) && CachedModuleIsLive(cached))
-		::cuModuleUnload(cached->handle);
+		hybpy::ActiveBackend().unloadModule(cached->handle);
 	Py_XDECREF(cached->image);
 	delete cached;
 }
 
 // The module cached under `key` if it is still the right one, or null -- in
 // which case a stale entry has been dropped, and unloaded if it could be.
-static CUmodule FindCachedModule(PyObject* kernel, const char* key, PyObject* image,
+static hybpy::Module* FindCachedModule(PyObject* kernel, const char* key, PyObject* image,
 	const std::string& source)
 {
 	PyObject* capsule = PyDict_GetItemString(kernel, key);
@@ -662,14 +651,12 @@ static CUmodule FindCachedModule(PyObject* kernel, const char* key, PyObject* im
 
 // Hands `handle` to the kernel dict. On failure it has been unloaded and a
 // Python error is set.
-static bool StoreCachedModule(PyObject* kernel, const char* key, CUmodule handle,
+static bool StoreCachedModule(PyObject* kernel, const char* key, hybpy::Module* handle,
 	PyObject* image, const std::string& source)
 {
 	CachedModule* cached = new CachedModule();
 	cached->handle = handle;
-	cached->context = nullptr;
-	::cuCtxGetCurrent(&(cached->context));
-	cached->generation = sg_contextGeneration;
+	cached->context = hybpy::ActiveBackend().contextId();
 	cached->image = image;
 	Py_XINCREF(image);
 	cached->source = source;
@@ -677,7 +664,7 @@ static bool StoreCachedModule(PyObject* kernel, const char* key, CUmodule handle
 	PyObject* capsule = PyCapsule_New(cached, CACHED_MODULE_CAPSULE, DestroyCachedModule);
 	if (capsule == nullptr)
 	{
-		::cuModuleUnload(handle);
+		hybpy::ActiveBackend().unloadModule(handle);
 		Py_XDECREF(image);
 		delete cached;
 		return false;
@@ -689,35 +676,11 @@ static bool StoreCachedModule(PyObject* kernel, const char* key, CUmodule handle
 	return rc == 0;
 }
 
+// The backend's own status code: 0 when a context is current. A CUresult under
+// CUDA, which is what callers have always compared with.
 static PyObject* hybridcuda_initcuda(PyObject* self, PyObject* args)
 {
-	CUresult cures = ::cuInit(0);
-	CUdevice dev;
-	CUcontext ctx;
-
-	// create context
-	if (cures == CUDA_SUCCESS)
-		// at the moment, only use device zero	
-		cures = ::cuDeviceGet(&dev, 0);
-	if (cures == CUDA_SUCCESS)
-	{
-		// CUDA 13 renamed cuCtxCreate's implementation to _v4 and gave it a
-		// fourth parameter, a CUctxCreateParams* for green contexts. Nothing
-		// Windows-specific: a CUDA 13 toolkit on Linux fails to compile here
-		// just the same, which is why this is version-gated and not
-		// platform-gated.
-#if defined(CUDA_VERSION) && (CUDA_VERSION >= 13000)
-		cures = ::cuCtxCreate(&ctx, NULL,
-			CU_CTX_MAP_HOST | CU_CTX_SCHED_BLOCKING_SYNC, dev);
-#else
-		cures = ::cuCtxCreate(&ctx, CU_CTX_MAP_HOST | CU_CTX_SCHED_BLOCKING_SYNC, dev);
-#endif
-	}
-	// Every module loaded so far belongs to the context this one now sits on
-	// top of; see CachedModule.
-	if (cures == CUDA_SUCCESS)
-		++sg_contextGeneration;
-	return PyLong_FromLong(cures);
+	return PyLong_FromLong(hybpy::ActiveBackend().init().code);
 }
 
 #include "Runtime/Marshaller.h"
@@ -918,7 +881,7 @@ static PyObject* hybridcuda_launch(PyObject* self, PyObject* args, PyObject* kwa
 			handle ? LLONG_MAX : INT_MAX, &fixed[k]))
 			return nullptr;
 	}
-	const CUstream stream = (CUstream)fixed[7];
+	void* const stream = (void*)(intptr_t)fixed[7];
 
 	const Py_ssize_t nparams = PyList_GET_SIZE(arglist);
 	const Py_ssize_t firstParamArgID = FIXED;
@@ -939,16 +902,16 @@ static PyObject* hybridcuda_launch(PyObject* self, PyObject* args, PyObject* kwa
 	// Owned by the kernel dict, not by this call: see CachedModule. It was
 	// loaded on each launch and never unloaded, which is ten megabytes of
 	// device memory per thousand launches, and rather more on the host.
-	CUmodule hmodule = nullptr;
-
-	CUfunction hKernel;
-	CUresult cures;
+	hybpy::Backend& backend = hybpy::ActiveBackend();
+	hybpy::Module* hmodule = nullptr;
+	hybpy::Kernel* hKernel = nullptr;
+	hybpy::Status status;
 
 	try
 	{
 	// prepare parameters. Whatever it still holds on an early return is
 	// released when this block is left.
-	Marshaller marshaller;
+	Marshaller marshaller(backend);
 	marshaller.copyarrays = copyarrays;
 
 	std::vector<thing> kernelparams((size_t)(nparams > 0 ? nparams : 1));
@@ -1011,33 +974,32 @@ static PyObject* hybridcuda_launch(PyObject* self, PyObject* args, PyObject* kwa
 		if (hmodule == nullptr)
 		{
 			// compile it
-			std::pair < std::string, std::string> ptxlog = GeneratePTX(cudasource, headers,
-				KernelDefines(kernel));
-			std::string ptxsource = ptxlog.first;
+			std::string ptxsource, nvrtclog;
+			backend.compile(cudasource, headers, KernelDefines(kernel), &ptxsource, &nvrtclog);
 			if (ptxsource.size() == 0)
 			{
 				std::string report("ERROR in JITing code with lambdas :\n");
-				report.append(ptxlog.second);
+				report.append(nvrtclog);
 				PyErr_SetString(PyExc_RuntimeError, report.c_str());
 				return nullptr;
 			}
 
 			// link it
-			std::string image;
-			std::pair<std::string, std::string> log = GenerateModule(ptxsource, &image);
+			std::string image, infolog, errorlog;
+			backend.link(ptxsource, &image, &infolog, &errorlog);
 			if (image.empty())
 			{
 				std::string report("ERROR in module generation :\n");
-				report.append(log.second);
+				report.append(errorlog);
 
 				PyErr_SetString(PyExc_RuntimeError, report.c_str());
 				return nullptr;
 			}
 
 			// we have our cubin =>  load it
-			cures = cuModuleLoadData(&hmodule, image.data());
-			if (cures != CUDA_SUCCESS)
-				return SetCudaError("launch: loading the module failed", cures);
+			status = backend.loadModule(image.data(), &hmodule);
+			if (!status.ok())
+				return SetBackendError("launch: loading the module failed", status);
 			if (!StoreCachedModule(kernel, "_lambdamodule", hmodule, nullptr, cudasource))
 				return nullptr;
 		}
@@ -1059,10 +1021,10 @@ static PyObject* hybridcuda_launch(PyObject* self, PyObject* args, PyObject* kwa
 				return nullptr;
 			}
 			// The driver copies the image, so the buffer is not needed past this.
-			cures = cuModuleLoadData(&hmodule, image.buf);
+			status = backend.loadModule(image.buf, &hmodule);
 			PyBuffer_Release(&image);
-			if (cures != CUDA_SUCCESS)
-				return SetCudaError("launch: loading the module failed", cures);
+			if (!status.ok())
+				return SetBackendError("launch: loading the module failed", status);
 			if (!StoreCachedModule(kernel, "_module", hmodule, kernelimage, std::string()))
 				return nullptr;
 		}
@@ -1071,30 +1033,18 @@ static PyObject* hybridcuda_launch(PyObject* self, PyObject* args, PyObject* kwa
 	{
 		std::string kernelname = CUDAKernelWriter::TO_STRING(kernelnameobject);
 
-		cures = cuModuleGetFunction(&hKernel, hmodule, kernelname.c_str());
-		if (cures != CUDA_SUCCESS)
-			return SetCudaError("launch: the kernel is not in its module", cures);
+		status = backend.kernel(hmodule, kernelname.c_str(), &hKernel);
+		if (!status.ok())
+			return SetBackendError("launch: the kernel is not in its module", status);
 	}
 
 	// solve device link table -> a.k.a. .reloc ?
 	for (auto iter = marshaller.devicelinktable.begin(); iter != marshaller.devicelinktable.end(); ++iter)
 	{
-		// get device pointer
-		CUdeviceptr funcptrdev;
-		size_t ptrsize;
-		cures = cuModuleGetGlobal(&funcptrdev, &ptrsize, hmodule, iter->first.c_str());
-		if (cures != CUDA_SUCCESS)
-			return SetCudaError("launch: cannot find the symbol of a function argument", cures);
-		if (ptrsize != sizeof(void*))
-		{
-			PyErr_SetString(PyExc_RuntimeError, "CANNOT RECOVER MARSHALLED FUNCTION POINTER");
-			return nullptr;
-		}
-		// this is the pointer to d_func, we want to read from it
-		void* funcptr;
-		cures = cuMemcpyDtoH(&funcptr, funcptrdev, ptrsize);
-		if (cures != CUDA_SUCCESS)
-			return SetCudaError("launch: cannot read a function argument's pointer", cures);
+		void* funcptr = nullptr;
+		status = backend.functionPointer(hmodule, iter->first.c_str(), &funcptr);
+		if (!status.ok())
+			return SetBackendError("launch: cannot read a function argument's pointer", status);
 
 		for (size_t k = 0; k < iter->second.size(); ++k)
 		{
@@ -1103,18 +1053,19 @@ static PyObject* hybridcuda_launch(PyObject* self, PyObject* args, PyObject* kwa
 	}
 
 	// call kernel
-	cures = cuLaunchKernel(hKernel, (unsigned int)fixed[0], (unsigned int)fixed[1], (unsigned int)fixed[2],
-		(unsigned int)fixed[3], (unsigned int)fixed[4], (unsigned int)fixed[5],
-		(unsigned int)fixed[6], stream, &kpaddr[0], nullptr);
-	if (cures != CUDA_SUCCESS)
-		return SetCudaError("launch: cuLaunchKernel refused the launch", cures,
-			(cures == CUDA_ERROR_INVALID_VALUE)
+	{
+		const unsigned grid[3] = { (unsigned)fixed[0], (unsigned)fixed[1], (unsigned)fixed[2] };
+		const unsigned block[3] = { (unsigned)fixed[3], (unsigned)fixed[4], (unsigned)fixed[5] };
+		status = backend.launch(hKernel, grid, block, (unsigned)fixed[6], stream, &kpaddr[0]);
+	}
+	if (!status.ok())
+		return SetBackendError("launch: cuLaunchKernel refused the launch", status,
+			(status.kind == hybpy::Status::InvalidValue)
 				? "check the grid and block dimensions against the device's limits" : nullptr);
-	cures = ::cuCtxSynchronize();
-	if (cures != CUDA_SUCCESS)
-		return SetCudaError("launch: the kernel failed", cures,
-			((cures == CUDA_ERROR_LAUNCH_FAILED) || (cures == CUDA_ERROR_ILLEGAL_INSTRUCTION) ||
-			 (cures == CUDA_ERROR_ILLEGAL_ADDRESS) || (cures == CUDA_ERROR_HARDWARE_STACK_ERROR))
+	status = backend.synchronize();
+	if (!status.ok())
+		return SetBackendError("launch: the kernel failed", status,
+			(status.kind == hybpy::Status::Trapped)
 				? "a thread trapped -- an index outside its array, or a value of the wrong type. "
 				  "The CUDA context does not survive this: restart the process"
 				: nullptr);
@@ -1131,21 +1082,7 @@ static PyObject* hybridcuda_launch(PyObject* self, PyObject* args, PyObject* kwa
 		const bool hasraise = (raises != nullptr) && PyList_Check(raises) &&
 			(PyList_GET_SIZE(raises) > 0);
 		if (hasraise || KernelChecksBounds(kernel))
-		{
-			CUdeviceptr cell = 0;
-			size_t cellsize = 0;
-			if ((cuModuleGetGlobal(&cell, &cellsize, hmodule, "hybpython_raised") == CUDA_SUCCESS) &&
-				(cellsize == sizeof(int)))
-			{
-				if (cuMemcpyDtoH(&raised, cell, sizeof(int)) != CUDA_SUCCESS)
-					raised = 0;
-				else if (raised != 0)
-				{
-					const int none = 0;
-					cuMemcpyHtoD(cell, &none, sizeof(int));
-				}
-			}
-		}
+			raised = backend.takeRaised(hmodule);
 	}
 
 	// arrays="copy": what the kernel wrote comes home, raised or not -- the

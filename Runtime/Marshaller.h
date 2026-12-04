@@ -2,15 +2,14 @@
 #pragma once
 
 // Turns launch's Python arguments into what the kernel's parameters hold on
-// the device, and releases it all afterwards. Moved out of CUDAPython.cpp
-// unchanged; the backend interface is what it talks to next.
+// the device, and releases it all afterwards, through the backend: nothing
+// here knows which GPU runtime it is talking to.
 
 #include "../ImportPython.h"
-#include "../CUDAJIT.h"
+#include "Backend.h"
+#include "Thing.h"
 #include "../Transcoder/CUDAKernelWriter.h"
 #include "../Transcoder/HybridPythonResult.h"
-
-#include <cuda.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -80,6 +79,9 @@ static PyObject* UnboxNumpyScalar(PyObject* item)
 
 struct Marshaller
 {
+	hybpy::Backend& backend;
+
+	explicit Marshaller(hybpy::Backend& b) : backend(b) {}
 
 	// TODO : merge with hybpython.cuh => single source code !!!
 	// Mirrors hybpython::npshape. numpyndarray<dim> is a double* followed by
@@ -195,10 +197,10 @@ struct Marshaller
 
 	static_assert(sizeof(pylist) == 16, "INCONSISTENT SIZEOF pylist");
 
-	std::map<PyObject*, CUdeviceptr> ghosts;
+	std::map<PyObject*, hybpy::devptr> ghosts;
 	std::map<PyObject*, std::vector <void*>> mappeddata;
 	std::map<PyObject*, std::vector<void*>> hostgarbage;
-	std::map<PyObject*, std::vector<CUdeviceptr>> devicegarbage;
+	std::map<PyObject*, std::vector<hybpy::devptr>> devicegarbage;
 
 	// at key address, the pointer to the method named by value should be set.
 	// for each method symbol, 
@@ -226,7 +228,7 @@ struct Marshaller
 
 	struct PendingCopy
 	{
-		CUdeviceptr descriptor;   // where the device-side data pointer goes
+		hybpy::devptr descriptor; // where the device-side data pointer goes
 		char* low;                // the host range the array occupies
 		size_t span;
 		int64_t minoff;           // buf - low is -minoff, see MapNumpyArray
@@ -238,7 +240,7 @@ struct Marshaller
 	{
 		char* low;
 		size_t span;
-		CUdeviceptr device;
+		hybpy::devptr device;
 		bool writeback;
 	};
 	std::vector<CopiedRegion> copiedregions;
@@ -253,16 +255,16 @@ struct Marshaller
 	{
 		for (auto iter = mappeddata.begin(); iter != mappeddata.end(); ++iter)
 			for (size_t k = 0; k < iter->second.size(); ++k)
-				UnMapData(iter->second[k]);
+				backend.unmapHost(iter->second[k]);
 		for (auto iter = hostgarbage.begin(); iter != hostgarbage.end(); ++iter)
 			for (size_t k = 0; k < iter->second.size(); ++k)
 				::free(iter->second[k]);
 		for (auto iter = devicegarbage.begin(); iter != devicegarbage.end(); ++iter)
 			for (size_t k = 0; k < iter->second.size(); ++k)
-				::cuMemFree(iter->second[k]);
+				backend.release(iter->second[k]);
 		// Without the copy back: this is the launch that did not finish.
 		for (size_t k = 0; k < copiedregions.size(); ++k)
-			::cuMemFree(copiedregions[k].device);
+			backend.release(copiedregions[k].device);
 	}
 
 	// Makes the device copies of every array met so far, and tells each
@@ -310,14 +312,14 @@ struct Marshaller
 		for (size_t k = 0; k < copiedregions.size(); ++k)
 		{
 			CopiedRegion& region = copiedregions[k];
-			if (CUDA_SUCCESS != ::cuMemAlloc(&(region.device), region.span))
+			if (!backend.alloc(region.span, &(region.device)).ok())
 			{
 				region.device = 0;
 				CUDAKernelWriter::PushError("Could not allocate " + std::to_string(region.span) +
 					" bytes of device memory for a numpy argument; arrays=\"map\" needs none");
 				throw 1;
 			}
-			if (CUDA_SUCCESS != ::cuMemcpyHtoD(region.device, region.low, region.span))
+			if (!backend.toDevice(region.device, region.low, region.span).ok())
 			{
 				CUDAKernelWriter::PushError("Could not copy a numpy argument to the device");
 				throw 1;
@@ -331,9 +333,9 @@ struct Marshaller
 			// The descriptor begins with the data pointer, which is the
 			// device address matching buf -- inside the range, not at its
 			// start, for a view with a negative stride.
-			const CUdeviceptr cells = region.device + (CUdeviceptr)(p.low - region.low) -
-				(CUdeviceptr)p.minoff;
-			if (CUDA_SUCCESS != ::cuMemcpyHtoD(p.descriptor, &cells, sizeof(void*)))
+			const hybpy::devptr cells = region.device + (hybpy::devptr)(p.low - region.low) -
+				(hybpy::devptr)p.minoff;
+			if (!backend.toDevice(p.descriptor, &cells, sizeof(void*)).ok())
 			{
 				CUDAKernelWriter::PushError("Could not copy a numpy argument's shape to the device");
 				throw 1;
@@ -355,9 +357,9 @@ struct Marshaller
 		{
 			const CopiedRegion& region = copiedregions[k];
 			if (region.writeback &&
-				(CUDA_SUCCESS != ::cuMemcpyDtoH(region.low, region.device, region.span)))
+				!backend.toHost(region.low, region.device, region.span).ok())
 				failed = true;
-			::cuMemFree(region.device);
+			backend.release(region.device);
 		}
 		copiedregions.clear();
 		if (failed)
@@ -371,7 +373,7 @@ struct Marshaller
 	{
 		for (auto iter = mappeddata[item].begin(); iter != mappeddata[item].end(); ++iter)
 		{
-			UnMapData(*iter);
+			backend.unmapHost(*iter);
 		}
 		mappeddata.erase(item);
 		for (auto iter = hostgarbage[item].begin(); iter != hostgarbage[item].end(); ++iter)
@@ -381,7 +383,7 @@ struct Marshaller
 		hostgarbage.erase(item);
 		for (auto iter = devicegarbage[item].begin(); iter != devicegarbage[item].end(); ++iter)
 		{
-			::cuMemFree(*iter);
+			backend.release(*iter);
 		}
 		devicegarbage.erase(item);
 	}
@@ -484,7 +486,7 @@ struct Marshaller
 
 		auto found = ghosts.find(item);
 		if (found != ghosts.end())
-			return (void*)((*found).second);
+			return (void*)(uintptr_t)((*found).second);
 
 		// PyObject_GetBuffer with PyBUF_STRIDES, not the array's .data
 		// attribute. .data builds a memoryview, and a memoryview only exists
@@ -575,7 +577,7 @@ struct Marshaller
 		char* mapped = nullptr;
 		if (!copyarrays)
 		{
-			char* mappedlow = (char*)MapData(low, span);
+			char* mappedlow = (char*)(uintptr_t)backend.mapHost(low, span);
 			if (mappedlow == nullptr)
 			{
 				CUDAKernelWriter::PushError("Could not page-lock a numpy argument's memory");
@@ -596,15 +598,15 @@ struct Marshaller
 			::memcpy(&(ar[sizeof(void*) + (size_t)k * sizeof(npshape)]), &s, sizeof(npshape));
 		}
 
-		CUdeviceptr d_ar;
-		if (CUDA_SUCCESS != ::cuMemAlloc(&d_ar, arsize))
+		hybpy::devptr d_ar;
+		if (!backend.alloc(arsize, &d_ar).ok())
 		{
 			CUDAKernelWriter::PushError("Could not allocate device memory for a numpy argument's shape");
 			throw 1;
 		}
 		// no host garbage as we do ZeroCopy.
 		devicegarbage[item].push_back(d_ar);
-		if (CUDA_SUCCESS != ::cuMemcpyHtoD(d_ar, &(ar[0]), arsize))
+		if (!backend.toDevice(d_ar, &(ar[0]), arsize).ok())
 		{
 			CUDAKernelWriter::PushError("Could not copy a numpy argument's shape to the device");
 			throw 1;
@@ -622,7 +624,7 @@ struct Marshaller
 		}
 
 		ghosts[item] = d_ar;
-		return (void*)d_ar;
+		return (void*)(uintptr_t)d_ar;
 	}
 
 	void UnMapList(PyObject* item)
@@ -670,13 +672,13 @@ struct Marshaller
 	{
 		auto found = ghosts.find(item);
 		if (found != ghosts.end())
-			return (void*)((*found).second);
+			return (void*)(uintptr_t)((*found).second);
 
 		if (!PyList_Check(item))
 			throw HybridPythonResult::INVALID_ARGUMENT;
 
-		CUdeviceptr d_ar;
-		if (CUDA_SUCCESS != ::cuMemAlloc(&d_ar, sizeof(pylist)))
+		hybpy::devptr d_ar;
+		if (!backend.alloc(sizeof(pylist), &d_ar).ok())
 			throw HybridPythonResult::MARSHALLING_ERROR;
 		ghosts[item] = d_ar; // a list may hold itself ?
 		devicegarbage[item].push_back(d_ar);
@@ -699,7 +701,7 @@ struct Marshaller
 		// first entry is the size
 		res._size = len;
 		// second entry is an array of thing
-		res.data = (thing*)MapData(data, (size_t)(len > 0 ? len : 1) * sizeof(thing));
+		res.data = (thing*)(uintptr_t)backend.mapHost(data, (size_t)(len > 0 ? len : 1) * sizeof(thing));
 		if (res.data == nullptr)
 		{
 			CUDAKernelWriter::PushError("Could not page-lock a list or tuple argument's memory");
@@ -707,10 +709,10 @@ struct Marshaller
 		}
 		mappeddata[item].push_back(data);
 
-		if (CUDA_SUCCESS != ::cuMemcpyHtoD(d_ar, &res, 2 * sizeof(int64_t)))
+		if (!backend.toDevice(d_ar, &res, 2 * sizeof(int64_t)).ok())
 			throw HybridPythonResult::MARSHALLING_ERROR;
 
-		return (void*)d_ar;
+		return (void*)(uintptr_t)d_ar;
 	}
 
 	void UnMapTuple(PyObject* item)
@@ -722,13 +724,13 @@ struct Marshaller
 	{
 		auto found = ghosts.find(item);
 		if (found != ghosts.end())
-			return (void*)((*found).second);
+			return (void*)(uintptr_t)((*found).second);
 
 		if (!PyTuple_Check(item))
 			throw HybridPythonResult::INVALID_ARGUMENT;
 
-		CUdeviceptr d_ar;
-		if (CUDA_SUCCESS != ::cuMemAlloc(&d_ar, sizeof(pylist)))
+		hybpy::devptr d_ar;
+		if (!backend.alloc(sizeof(pylist), &d_ar).ok())
 			throw HybridPythonResult::MARSHALLING_ERROR;
 		ghosts[item] = d_ar; // a list may hold itself ?
 		devicegarbage[item].push_back(d_ar);
@@ -751,7 +753,7 @@ struct Marshaller
 		// first entry is the size
 		res._size = len;
 		// second entry is an array of thing
-		res.data = (thing*)MapData(data, (size_t)(len > 0 ? len : 1) * sizeof(thing));
+		res.data = (thing*)(uintptr_t)backend.mapHost(data, (size_t)(len > 0 ? len : 1) * sizeof(thing));
 		if (res.data == nullptr)
 		{
 			CUDAKernelWriter::PushError("Could not page-lock a list or tuple argument's memory");
@@ -759,16 +761,16 @@ struct Marshaller
 		}
 		mappeddata[item].push_back(data);
 
-		if (CUDA_SUCCESS != ::cuMemcpyHtoD(d_ar, &res, 2 * sizeof(int64_t)))
+		if (!backend.toDevice(d_ar, &res, 2 * sizeof(int64_t)).ok())
 			throw HybridPythonResult::MARSHALLING_ERROR;
 
-		return (void*)d_ar;
+		return (void*)(uintptr_t)d_ar;
 	}
 
 	// A lambda keeps what it was transcoded to on itself, under
-	// __hybrid_cuda__. That copy is only good for the target this launcher
-	// runs -- CUDA -- so one transcoded for another target, or before the
-	// dict said which, is transcoded again.
+	// __hybrid_cuda__. That copy is only good for the target the backend
+	// compiles, so one transcoded for another target, or before the dict said
+	// which, is transcoded again.
 	static bool LambdaTranscodedFor(PyObject* item, const TargetDialect* dialect)
 	{
 		PyObject* cached = PyObject_GetAttrString(item, "__hybrid_cuda__");
@@ -787,9 +789,9 @@ struct Marshaller
 
 	std::string GetFunctionOrLambdaDeviceName(PyObject* item)
 	{
-		if (!LambdaTranscodedFor(item, DefaultDialect()))
+		if (!LambdaTranscodedFor(item, backend.dialect()))
 		{
-			CUDAKernelWriter::BuildLambda(item, DefaultDialect());
+			CUDAKernelWriter::BuildLambda(item, backend.dialect());
 		}
 		PyObject* hybridcudadict = PyObject_GetAttrString(item, "__hybrid_cuda__");
 		if (hybridcudadict == nullptr)

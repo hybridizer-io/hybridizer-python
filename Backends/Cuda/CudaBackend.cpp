@@ -1,12 +1,17 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
+//
+// The CUDA backend: the driver API and NVRTC behind Runtime/Backend.h. The
+// only file of the extension that names either.
 
 #include "nvrtc.h" // runtime compilation of C++
 #include <cuda.h> // cuda driver 
 
-#include "CUDAJIT.h"
+#include "../../Runtime/Backend.h"
+#include "../../Transcoder/TargetDialect.h"
 
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -75,8 +80,8 @@ static std::string TargetArchOption()
 	return "--gpu-architecture=compute_" + std::to_string(want);
 }
 
-std::pair<std::string, std::string> GeneratePTX(std::string cuda, std::map<std::string, std::string> headers,
-	const std::vector<std::string>& defines)
+static std::pair<std::string, std::string> GeneratePTX(const std::string& cuda,
+	const std::map<std::string, std::string>& headers, const std::vector<std::string>& defines)
 {
 	nvrtcResult nvres;
 
@@ -172,7 +177,7 @@ std::pair<std::string, std::string> GeneratePTX(std::string cuda, std::map<std::
 // destroying the state frees that buffer -- so every link leaked a linker, and
 // with a lambda argument that was every launch. `cubin` comes back empty when
 // the link failed, and the second string of the pair says why.
-std::pair<std::string, std::string> GenerateModule(std::string ptx, std::string* cubin)
+static std::pair<std::string, std::string> GenerateModule(const std::string& ptx, std::string* cubin)
 {
 	CUresult cures;
 	CUlinkState lState = nullptr;
@@ -251,7 +256,7 @@ std::pair<std::string, std::string> GenerateModule(std::string ptx, std::string*
 // the same array, and the second registration of an overlapping range reports
 // CUDA_ERROR_HOST_MEMORY_ALREADY_REGISTERED while the mapping it needs is
 // already there. Only the device pointer settles it.
-void* MapData(void* source, size_t nbytes)
+static void* MapData(void* source, size_t nbytes)
 {
 	const CUresult reg = cuMemHostRegister(source, nbytes, CU_MEMHOSTREGISTER_DEVICEMAP);
 	if ((reg != CUDA_SUCCESS) && (reg != CUDA_ERROR_HOST_MEMORY_ALREADY_REGISTERED))
@@ -262,7 +267,224 @@ void* MapData(void* source, size_t nbytes)
 	return (void*)ptr;
 }
 
-void UnMapData(void* source)
+static void UnMapData(void* source)
 {
 	cuMemHostUnregister(source);
+}
+namespace hybpy
+{
+	// Opaque to the core: a CUmodule and a CUfunction, cast.
+	static CUmodule AsCu(Module* m) { return reinterpret_cast<CUmodule>(m); }
+	static CUfunction AsCu(Kernel* k) { return reinterpret_cast<CUfunction>(k); }
+
+	class CudaBackend : public Backend
+	{
+		// One id per context this backend created, so that a module loaded
+		// in one is never used in another: after a second init, whose context
+		// sits on top of the first, and on a thread where another is current.
+		std::map<CUcontext, uint64_t> _ids;
+		uint64_t _lastId = 0;
+
+		static Status Check(CUresult cures)
+		{
+			Status s;
+			if (cures == CUDA_SUCCESS)
+				return s;
+			s.code = (int)cures;
+			const char* name = nullptr;
+			if ((::cuGetErrorName(cures, &name) != CUDA_SUCCESS) || (name == nullptr))
+				name = "unknown error";
+			s.name = name;
+			switch (cures)
+			{
+			case CUDA_ERROR_INVALID_CONTEXT:
+			case CUDA_ERROR_NOT_INITIALIZED:
+				s.kind = Status::NoContext;
+				break;
+			case CUDA_ERROR_INVALID_VALUE:
+				s.kind = Status::InvalidValue;
+				break;
+			case CUDA_ERROR_LAUNCH_FAILED:
+			case CUDA_ERROR_ILLEGAL_INSTRUCTION:
+			case CUDA_ERROR_ILLEGAL_ADDRESS:
+			case CUDA_ERROR_HARDWARE_STACK_ERROR:
+				s.kind = Status::Trapped;
+				break;
+			default:
+				s.kind = Status::Failed;
+				break;
+			}
+			return s;
+		}
+
+	public:
+		const char* name() const override { return "cuda"; }
+		const char* codeLabel() const override { return "CUresult"; }
+		const TargetDialect* dialect() const override { return DialectNamed("cuda"); }
+
+		Status init() override
+		{
+			CUresult cures = ::cuInit(0);
+			CUdevice dev;
+			CUcontext ctx = nullptr;
+
+			// create context
+			if (cures == CUDA_SUCCESS)
+				// at the moment, only use device zero
+				cures = ::cuDeviceGet(&dev, 0);
+			if (cures == CUDA_SUCCESS)
+			{
+				// CUDA 13 renamed cuCtxCreate's implementation to _v4 and gave it a
+				// fourth parameter, a CUctxCreateParams* for green contexts. Nothing
+				// Windows-specific: a CUDA 13 toolkit on Linux fails to compile here
+				// just the same, which is why this is version-gated and not
+				// platform-gated.
+#if defined(CUDA_VERSION) && (CUDA_VERSION >= 13000)
+				cures = ::cuCtxCreate(&ctx, NULL,
+					CU_CTX_MAP_HOST | CU_CTX_SCHED_BLOCKING_SYNC, dev);
+#else
+				cures = ::cuCtxCreate(&ctx, CU_CTX_MAP_HOST | CU_CTX_SCHED_BLOCKING_SYNC, dev);
+#endif
+			}
+			// Every module loaded so far belongs to the context this one now
+			// sits on top of.
+			if (cures == CUDA_SUCCESS)
+				_ids[ctx] = ++_lastId;
+			return Check(cures);
+		}
+
+		uint64_t contextId() override
+		{
+			CUcontext current = nullptr;
+			if ((::cuCtxGetCurrent(&current) != CUDA_SUCCESS) || (current == nullptr))
+				return 0;
+			auto found = _ids.find(current);
+			return (found == _ids.end()) ? 0 : found->second;
+		}
+
+		void compile(const std::string& source, const std::map<std::string, std::string>& headers,
+			const std::vector<std::string>& defines, std::string* intermediate, std::string* log) override
+		{
+			std::pair<std::string, std::string> ptxlog = GeneratePTX(source, headers, defines);
+			*intermediate = ptxlog.first;
+			*log = ptxlog.second;
+		}
+
+		void link(const std::string& intermediate, std::string* image,
+			std::string* infolog, std::string* errorlog) override
+		{
+			std::pair<std::string, std::string> logs = GenerateModule(intermediate, image);
+			*infolog = logs.first;
+			*errorlog = logs.second;
+		}
+
+		Status loadModule(const void* image, Module** out) override
+		{
+			CUmodule module = nullptr;
+			const Status s = Check(::cuModuleLoadData(&module, image));
+			*out = s.ok() ? reinterpret_cast<Module*>(module) : nullptr;
+			return s;
+		}
+
+		void unloadModule(Module* module) override
+		{
+			if (module != nullptr)
+				::cuModuleUnload(AsCu(module));
+		}
+
+		Status kernel(Module* module, const char* name, Kernel** out) override
+		{
+			CUfunction function = nullptr;
+			const Status s = Check(::cuModuleGetFunction(&function, AsCu(module), name));
+			*out = s.ok() ? reinterpret_cast<Kernel*>(function) : nullptr;
+			return s;
+		}
+
+		Status functionPointer(Module* module, const char* symbol, void** out) override
+		{
+			CUdeviceptr funcptrdev;
+			size_t ptrsize = 0;
+			Status s = Check(::cuModuleGetGlobal(&funcptrdev, &ptrsize, AsCu(module), symbol));
+			if (!s.ok())
+				return s;
+			if (ptrsize != sizeof(void*))
+			{
+				s.kind = Status::Failed;
+				s.name = "a function argument's symbol is not pointer-sized";
+				return s;
+			}
+			// this is the pointer to d_func, we want to read from it
+			return Check(::cuMemcpyDtoH(out, funcptrdev, ptrsize));
+		}
+
+		Status alloc(size_t bytes, devptr* out) override
+		{
+			CUdeviceptr p = 0;
+			const Status s = Check(::cuMemAlloc(&p, bytes));
+			*out = s.ok() ? (devptr)p : 0;
+			return s;
+		}
+
+		void release(devptr p) override
+		{
+			::cuMemFree((CUdeviceptr)p);
+		}
+
+		Status toDevice(devptr dst, const void* src, size_t bytes) override
+		{
+			return Check(::cuMemcpyHtoD((CUdeviceptr)dst, src, bytes));
+		}
+
+		Status toHost(void* dst, devptr src, size_t bytes) override
+		{
+			return Check(::cuMemcpyDtoH(dst, (CUdeviceptr)src, bytes));
+		}
+
+		devptr mapHost(void* host, size_t bytes) override
+		{
+			return (devptr)(uintptr_t)MapData(host, bytes);
+		}
+
+		void unmapHost(void* host) override
+		{
+			UnMapData(host);
+		}
+
+		Status launch(Kernel* kernel, const unsigned grid[3], const unsigned block[3],
+			unsigned sharedBytes, void* stream, void** args) override
+		{
+			return Check(::cuLaunchKernel(AsCu(kernel), grid[0], grid[1], grid[2],
+				block[0], block[1], block[2], sharedBytes, (CUstream)stream, args, nullptr));
+		}
+
+		Status synchronize() override
+		{
+			return Check(::cuCtxSynchronize());
+		}
+
+		int takeRaised(Module* module) override
+		{
+			int raised = 0;
+			CUdeviceptr cell = 0;
+			size_t cellsize = 0;
+			if ((::cuModuleGetGlobal(&cell, &cellsize, AsCu(module), "hybpython_raised") == CUDA_SUCCESS) &&
+				(cellsize == sizeof(int)))
+			{
+				if (::cuMemcpyDtoH(&raised, cell, sizeof(int)) != CUDA_SUCCESS)
+					raised = 0;
+				else if (raised != 0)
+				{
+					const int none = 0;
+					::cuMemcpyHtoD(cell, &none, sizeof(int));
+				}
+			}
+			return raised;
+		}
+	};
+
+	Backend& ActiveBackend()
+	{
+		static CudaBackend cuda;
+		return cuda;
+	}
 }
