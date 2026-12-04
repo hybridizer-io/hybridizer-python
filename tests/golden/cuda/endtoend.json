@@ -277,5 +277,18 @@
   "raises": [],
   "slug": "through-a-function",
   "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "add_one_to_both",
+  "label": "add_one_to_both",
+  "raises": [],
+  "slug": "add-one-to-both",
+  "target": "cuda"
  }
 ]

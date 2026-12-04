@@ -1244,6 +1244,49 @@ def run_targets():
     return "the kernel dict says \"cuda\"; hip, metal and 3 refused"
 
 
+# --------------------------------------------------------------------------
+# overlapping views: two arguments sharing memory, the second reaching pages
+# past the end of the first.
+# --------------------------------------------------------------------------
+
+
+def add_one_to_both(n1, a, n2, b):
+    i = threadIdx.x + blockIdx.x * blockDim.x
+    while i < n1:
+        a[i] = a[i] + 1.0
+        i += blockDim.x * gridDim.x
+    syncthreads()
+    i = threadIdx.x + blockIdx.x * blockDim.x
+    while i < n2:
+        b[i] = b[i] + 1.0
+        i += blockDim.x * gridDim.x
+
+
+@stage("arrays: overlapping views, one past the other")
+def run_overlapping_views():
+    # Mapped, each argument is page-locked on its own, and the second
+    # registration of memory that overlaps the first is refused by the
+    # driver as already registered -- which says nothing about the pages the
+    # second reaches beyond the first.
+    k = hybridkernel(add_one_to_both)
+    cells = 4096 // 8
+    done = []
+    for mode in ("map", "copy"):
+        base = numpy.zeros(8 * cells)
+        first = base[: 2 * cells]
+        second = base[cells: 5 * cells]
+        want = numpy.zeros(8 * cells)
+        want[: 5 * cells] = 1.0
+        want[cells: 2 * cells] = 2.0
+        k.launch((1, 1), (256, 1), first.size, first, second.size, second, arrays=mode)
+        if not numpy.array_equal(base, want):
+            wrong = numpy.flatnonzero(base != want)
+            raise AssertionError("arrays=%r: %d cells wrong, from %d to %d"
+                                 % (mode, wrong.size, wrong[0], wrong[-1]))
+        done.append(mode)
+    return "both modes: %s" % ", ".join(done)
+
+
 def main():
     print("python     ", sys.version.split()[0])
     print("numpy      ", numpy.__version__)
@@ -1292,6 +1335,7 @@ def main():
     run_array_modes()
     run_typed_arrays()
     run_targets()
+    run_overlapping_views()
 
     km = build_mandelbrot()
     if km is not None:
