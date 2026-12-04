@@ -1,0 +1,64 @@
+# hybridizer-python-gpu
+
+Run ordinary Python functions on a GPU. You write a kernel as a Python
+function; the extension transcodes it to C++, compiles it at run time for the
+GPU in the machine, and launches it on numpy arrays.
+
+```python
+import numpy
+import hybridcuda
+from hybcuda import blockDim, blockIdx, gridDim, threadIdx
+
+def saxpy(n: int, a: float, x, y):
+    i = threadIdx.x + blockIdx.x * blockDim.x
+    while i < n:
+        y[i] = a * x[i] + y[i]
+        i += blockDim.x * gridDim.x
+
+hybridcuda.initcuda()
+hc = hybridcuda.ptxlinkcode(hybridcuda.cudajitcode(hybridcuda.processfunction(saxpy)))
+
+n = 1 << 20
+x, y = numpy.random.rand(n), numpy.random.rand(n)
+hybridcuda.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
+```
+
+Today the only backend is NVIDIA CUDA. HIP (AMD) and Metal (Apple Silicon)
+are planned, together with a backend-neutral API under the `hybridizer`
+package name: see [docs/plan-backends.md](docs/plan-backends.md). Until then
+the package and its modules keep their current names, `hybridcuda` and
+`hybcuda`.
+
+## Where to read next
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) -- how a Python function becomes a
+  kernel: the pipeline, typing, marshalling, errors on the device, costs.
+- [samples/README.md](samples/README.md) -- runnable, self-checking samples,
+  and what a kernel may contain.
+- [PYPI.md](PYPI.md) -- the package description for PyPI.
+
+## Building
+
+With a CUDA toolkit (13.0) and a C++ compiler, from the root of the
+repository:
+
+```
+python setup.py build_ext --inplace
+```
+
+## Testing
+
+| Command | Needs |
+|---|---|
+| `./tests/run.sh [python]` | A Python with its headers. No CUDA, no GPU. |
+| `python tests/verify.py --skip-gpu` | A CUDA toolkit |
+| `python tests/verify.py` | A CUDA toolkit and an NVIDIA GPU |
+| `python samples/run_all.py` | An NVIDIA GPU |
+
+`tests/coverage.py` is the reference for what the language support is: a
+construct is supported when it has a case there that runs.
+
+## License
+
+MIT, see [LICENSE](LICENSE). `json.hpp` is nlohmann/json 3.7.0, also MIT,
+with its notice in the file.

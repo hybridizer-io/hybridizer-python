@@ -1,0 +1,27 @@
+# What a source distribution has to carry beyond setup.py's own lists.
+#
+# setuptools puts the files named in ext_modules into an sdist and nothing they
+# #include, so without this the archive shipped twenty-six entries and not one
+# header: installing it died on "fatal error: CUDAJIT.h: No such file or
+# directory", on Linux and on Windows alike. An sdist that cannot compile is
+# not a source distribution.
+include *.h *.hpp
+recursive-include Transcoder *.h
+
+# The runtime header the extension compiles kernels against. package_data
+# already carries it; this line says so out loud.
+include hybridcuda/hybpython.cuh
+
+# And the one file that must not travel. setup.py writes it from the machine
+# that built, so a copy in an archive describes somebody else's toolkit. It is
+# regenerated at install, which is why nobody noticed it leaving.
+exclude hybridcuda/_build_info.py
+
+# The verification suite, so that `python tests/verify.py` works from an
+# unpacked archive. The point of putting the sweep in the repository was that
+# another machine could run it; an sdist without it defeats that.
+recursive-include tests *.py *.cpp *.cu *.sh
+
+# setup.py reads it for the PyPI page; an sdist without it builds a package
+# with an empty description.
+include PYPI.md

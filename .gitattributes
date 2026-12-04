@@ -1,0 +1,8 @@
+# The shell scripts must be checked out with LF, whatever the platform: with
+# CRLF the shebang becomes "/bin/bash\r" and bash fails with "bad interpreter".
+# `setup.py sdist` copies the working tree, so this also keeps an archive built
+# on Windows usable on Linux.
+*.sh text eol=lf
+
+# hybpython.cuh is CRLF with a few bare-LF lines; leave its bytes alone.
+*.cuh -text

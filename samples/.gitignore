@@ -1,0 +1,5 @@
+# Written by 2.Imaging/mandelbrot.py into the working directory.
+*.pgm
+__pycache__/
+# The virtual environment the README creates.
+.venv/

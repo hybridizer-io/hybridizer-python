@@ -1,0 +1,31 @@
+name: CI
+
+# What needs no GPU and no CUDA toolkit: the Python -> JSON -> C++ AST round
+# trip, against the oldest and the newest Python the package supports, on
+# Linux and macOS. GPU tests run on private infrastructure, never on runners
+# attached to this repository: once it is public, a fork's pull request could
+# run code on them.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ast-roundtrip:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.9", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: tests/run.sh
+        run: ./tests/run.sh python
