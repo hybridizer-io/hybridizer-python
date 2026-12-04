@@ -314,8 +314,13 @@ static bool ReadWholeFile(const std::string& path, std::string& out)
 }
 
 // The runtime headers every kernel is compiled against, by the name the
-// generated source and the headers themselves #include them by.
-static const char* const kRuntimeHeaders[] = { "hybpython.cuh" };
+// generated source and the headers themselves #include them by. NVRTC has no
+// file system: it resolves each #include against this list.
+static const char* const kRuntimeHeaders[] = {
+	"hybpython.cuh",       // the switch: the target's prelude, then the core
+	"hybpython.cuda.h",    // the CUDA prelude
+	"hybpython.core.h",    // the Python semantics, shared by every target
+};
 
 // The directory the runtime headers are in: hybridcuda/include, or the
 // directory of HYBRIDCUDA_HYBPYTHON_CUH, which names hybpython.cuh itself.

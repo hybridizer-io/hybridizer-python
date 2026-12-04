@@ -4,8 +4,10 @@
 # on Windows usable on Linux.
 *.sh text eol=lf
 
-# hybpython.cuh is CRLF with a few bare-LF lines; leave its bytes alone.
+# The runtime headers are CRLF, the core with a few bare-LF lines; leave their
+# bytes alone.
 *.cuh -text
+hybridcuda/include/*.h -text
 
 # Recorded generator output, compared byte for byte by tests/golden_dump.py.
 tests/golden/** -text

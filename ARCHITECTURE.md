@@ -265,9 +265,13 @@ the kernel raised.
 
 ## The runtime header
 
-[PythonWrapper/Resources/hybpython.cuh](PythonWrapper/Resources/hybpython.cuh)
-is the Python semantics, written once in C++. It is shipped inside the
-package and handed to NVRTC with every kernel.
+[hybridcuda/include/hybpython.core.h](hybridcuda/include/hybpython.core.h)
+is the Python semantics, written once in C++. Every kernel includes
+`hybpython.cuh`, which includes the target's prelude --
+[hybpython.cuda.h](hybridcuda/include/hybpython.cuda.h) for CUDA, the
+qualifiers, thread indices, atomics, trap and printf as CUDA spells them --
+and then the core. The three are shipped inside the package and handed to
+NVRTC with every kernel.
 
 - **`thing`**: a type tag and a union -- 64-bit integer, double, bool,
   complex, or a pointer to a list or a numpy descriptor. 24 bytes.
