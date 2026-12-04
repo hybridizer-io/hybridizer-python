@@ -1,4 +1,6 @@
-"""The CUDA surface a kernel is written against: thread indices and barriers.
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
+"""The surface a kernel is written against: thread indices, barriers, shared
+memory, atomics. Importable as hybridizer.threadIdx and so on.
 
 A kernel reaches CUDA's own names through intrinsics -- declarations that say
 "this Python name is that C++ name", so the transcoder emits the C++ one
@@ -14,7 +16,7 @@ what it is for -- left the second absent and segfaulted the interpreter at
 transcode. The decorators below set both, which is the whole reason this
 module exists rather than living in everyone's own file.
 
-    from hybcuda import threadIdx, blockDim, blockIdx, syncthreads
+    from hybridizer import threadIdx, blockDim, blockIdx, syncthreads
 
     def kernel(out):
         i = threadIdx.x + blockDim.x * blockIdx.x
@@ -161,7 +163,7 @@ class gridDim(object):
 def shared(dtype, count):
     """A block-wide array of `count` elements of `dtype`, in shared memory.
 
-        from hybcuda import blockDim, shared, syncthreads, threadIdx
+        from hybridizer import blockDim, shared, syncthreads, threadIdx
 
         def reduce(out, a):
             buf = shared(numpy.float64, 256)
@@ -207,7 +209,7 @@ def shared(dtype, count):
 def atomic_add(a, i, v):
     """Add `v` to `a[i]` indivisibly, and answer what `a[i]` was before.
 
-        from hybcuda import atomic_add, blockDim, blockIdx, threadIdx
+        from hybridizer import atomic_add, blockDim, blockIdx, threadIdx
 
         def histogram(counts, values):
             k = threadIdx.x + blockDim.x * blockIdx.x

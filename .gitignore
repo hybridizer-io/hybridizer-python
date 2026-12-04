@@ -4,9 +4,9 @@ build/
 dist/
 wheelhouse/
 *.egg-info/
-hybridcuda/_build_info.py
-hybridcuda/_hybridcuda*.so
-hybridcuda/_hybridcuda*.pyd
+hybridizer/_build_info.py
+hybridizer/_hybridizer*.so
+hybridizer/_hybridizer*.pyd
 __pycache__/
 *.pyc
 .venv/

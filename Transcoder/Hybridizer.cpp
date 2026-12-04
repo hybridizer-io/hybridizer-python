@@ -135,7 +135,7 @@ Hybridizer::IntrinsicKind Hybridizer::IsIntrinsic(const std::string& name, std::
 
 // An intrinsic's attribute is its C++ name, the same for every target, or a
 // dict from target to name with "*" for every target it does not list:
-// hybcuda.intrinsic("atomicAdd", metal="hyb_atomic_add"). A target with no
+// hybridizer.intrinsic("atomicAdd", metal="hyb_atomic_add"). A target with no
 // name is refused here, by name, rather than by the GPU compiler later.
 std::string Hybridizer::IntrinsicSpelling(const std::string& name, PyObject* spelling)
 {
@@ -945,8 +945,8 @@ bool Hybridizer::IsSharedAllocation(expr_ty call)
 	if (callee == nullptr)
 		return false;
 
-	// By identity against hybcuda.shared, not by the name the caller gave it:
-	// `from hybcuda import shared as smem` is the same function, and a local
+	// By identity against hybridizer.shared, not by the name the caller gave it:
+	// `from hybridizer import shared as smem` is the same function, and a local
 	// called shared is not.
 	PyObject* bound = nullptr;
 	if (callee->kind == _expr_kind::Name_kind)
@@ -978,14 +978,14 @@ bool Hybridizer::IsSharedAllocation(expr_ty call)
 	static PyObject* shared = nullptr;
 	if (shared == nullptr)
 	{
-		PyObject* hybcuda = PyImport_ImportModule("hybcuda");
-		if (hybcuda == nullptr)
+		PyObject* hybridizer = PyImport_ImportModule("hybridizer.intrinsics");
+		if (hybridizer == nullptr)
 		{
 			PyErr_Clear();
 			return false;
 		}
-		shared = PyObject_GetAttrString(hybcuda, "shared");
-		Py_DECREF(hybcuda);
+		shared = PyObject_GetAttrString(hybridizer, "shared");
+		Py_DECREF(hybridizer);
 		if (shared == nullptr)
 		{
 			PyErr_Clear();
@@ -1161,7 +1161,7 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::Call_kind >(expr_t
 	// whatever uses it, and the assignment path is the only caller that knows
 	// where the current statement begins -- the same restriction a list
 	// literal and a slice have. Falling through instead would try to
-	// transcode the Python body of hybcuda.shared and fail somewhere that
+	// transcode the Python body of hybridizer.shared and fail somewhere that
 	// explains nothing.
 	//
 	// The position is the point. This sat below the argument loop at first,

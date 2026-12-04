@@ -63,7 +63,7 @@ for path in (SRC, HERE, SAMPLES):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-import hybridcuda  # noqa: E402
+import hybridizer  # noqa: E402
 
 GROUPS = ("coverage", "endtoend", "samples")
 
@@ -90,7 +90,7 @@ def load(path, name):
 def called_with(path, callees):
     """Names passed as the first argument to any of `callees`, in source order.
 
-    A callee is matched by its last name, so hybridcuda.processfunction(f) and
+    A callee is matched by its last name, so hybridizer.processfunction(f) and
     processfunction(f) both count.
     """
     with open(path, "r", encoding="utf-8") as source:
@@ -192,7 +192,7 @@ def transcode(label, fn):
     """(index entry, generated source or None) for one kernel."""
     pointers = {}
     try:
-        hc = hybridcuda.processfunction(fn)
+        hc = hybridizer.processfunction(fn)
     except Exception as exc:  # noqa: BLE001 -- every refusal is recorded
         return {"label": label, "refused": normalise(str(exc), pointers)}, None
     raises = []

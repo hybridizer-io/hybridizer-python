@@ -11,12 +11,12 @@ recursive-include Runtime *.h
 
 # The runtime headers the extension compiles kernels against. package_data
 # already carries it; this line says so out loud.
-recursive-include hybridcuda/include *.cuh *.h
+recursive-include hybridizer/include *.cuh *.h
 
 # And the one file that must not travel. setup.py writes it from the machine
 # that built, so a copy in an archive describes somebody else's toolkit. It is
 # regenerated at install, which is why nobody noticed it leaving.
-exclude hybridcuda/_build_info.py
+exclude hybridizer/_build_info.py
 
 # The verification suite, so that `python tests/verify.py` works from an
 # unpacked archive. The point of putting the sweep in the repository was that

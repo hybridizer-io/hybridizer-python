@@ -6,8 +6,8 @@ GPU in the machine, and launches it on numpy arrays.
 
 ```python
 import numpy
-import hybridcuda
-from hybcuda import blockDim, blockIdx, gridDim, threadIdx
+import hybridizer
+from hybridizer import blockDim, blockIdx, gridDim, threadIdx
 
 def saxpy(n: int, a: float, x, y):
     i = threadIdx.x + blockIdx.x * blockDim.x
@@ -15,19 +15,22 @@ def saxpy(n: int, a: float, x, y):
         y[i] = a * x[i] + y[i]
         i += blockDim.x * gridDim.x
 
-hybridcuda.initcuda()
-hc = hybridcuda.ptxlinkcode(hybridcuda.cudajitcode(hybridcuda.processfunction(saxpy)))
+hybridizer.init()                                   # the first usable backend
+hc = hybridizer.compile(hybridizer.processfunction(saxpy))
 
 n = 1 << 20
 x, y = numpy.random.rand(n), numpy.random.rand(n)
-hybridcuda.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
+hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
 ```
 
+Install it with `pip install hybridizer-python` (the name `hybridizer` on PyPI
+belongs to an unrelated project); import it as `hybridizer`.
+
 Today the only backend is NVIDIA CUDA. HIP (AMD) and Metal (Apple Silicon)
-are planned, together with a backend-neutral API under the `hybridizer`
-package name: see [docs/plan-backends.md](docs/plan-backends.md). Until then
-the package and its modules keep their current names, `hybridcuda` and
-`hybcuda`.
+are planned: see [docs/plan-backends.md](docs/plan-backends.md).
+`hybridizer.backends()` says which backends this machine can use and why not
+the others. What only CUDA has -- the PTX itself, `initcuda`'s status code --
+is in `hybridizer.cuda`.
 
 ## Where to read next
 
@@ -47,7 +50,7 @@ python setup.py build_ext --inplace
 
 No CUDA toolkit is needed, on any system: the extension loads the NVIDIA
 driver and NVRTC the first time it needs them. Without them, `import
-hybridcuda` and `processfunction` still work, and `initcuda` says what is
+hybridizer` and `processfunction` still work, and `init` says what is
 missing. To run kernels you need the driver and NVRTC (`pip install
 "nvidia-cuda-nvrtc==13.0.*"`, or a CUDA toolkit).
 

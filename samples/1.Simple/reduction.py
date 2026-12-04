@@ -15,7 +15,7 @@ import numpy
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
 from common import Kernel, report, show_cuda  # noqa: E402
 
-from hybcuda import blockDim, blockIdx, gridDim, shared, syncthreads, threadIdx  # noqa: E402
+from hybridizer import blockDim, blockIdx, gridDim, shared, syncthreads, threadIdx  # noqa: E402
 
 
 def block_sums(n, a, partial):

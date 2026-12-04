@@ -7,7 +7,7 @@
 # The runtime headers are CRLF, the core with a few bare-LF lines; leave their
 # bytes alone.
 *.cuh -text
-hybridcuda/include/*.h -text
+hybridizer/include/*.h -text
 
 # Recorded generator output, compared byte for byte by tests/golden_dump.py.
 tests/golden/** -text

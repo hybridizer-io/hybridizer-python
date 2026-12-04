@@ -1267,7 +1267,7 @@
  },
  {
   "label": "an intrinsic missing __hybrid_cuda__func__",
-  "refused": "processfunction: an intrinsic needs a return type annotation: 'half_declared_intrinsic' carries __hybrid_cuda__intrinsic_function__ but not __hybrid_cuda__func__, which is the function whose return annotation gives the type -- use hybcuda.intrinsic, which sets both",
+  "refused": "processfunction: an intrinsic needs a return type annotation: 'half_declared_intrinsic' carries __hybrid_cuda__intrinsic_function__ but not __hybrid_cuda__func__, which is the function whose return annotation gives the type -- use hybridizer.intrinsic, which sets both",
   "slug": "an-intrinsic-missing-hybrid-cuda-func"
  },
  {

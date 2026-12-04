@@ -2,7 +2,7 @@
 #include "stdafx.h"
 
 // Windows-only entry point. On ELF/Mach-O targets the extension module is
-// initialized through PyInit__hybridcuda (CUDAPython.cpp) and this file
+// initialized through PyInit__hybridizer (CUDAPython.cpp) and this file
 // compiles to an empty translation unit.
 #ifdef _WIN32
 

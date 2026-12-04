@@ -1,5 +1,5 @@
 // LINKING ISSUE !! 
-// >>> import hybridcuda
+// >>> import hybridizer
 // Fatal Python error : PyThreadState_Get: no current thread
 
 #include "ImportPython.h"
@@ -83,7 +83,7 @@ static PyObject* SetBackendError(const char* what, const hybpy::Status& status,
 {
 	const char* label = hybpy::ActiveBackend().codeLabel();
 	if ((hint == nullptr) && (status.kind == hybpy::Status::NoContext))
-		hint = "there is no CUDA context on this thread -- call hybridcuda.initcuda() first, "
+		hint = "there is no CUDA context on this thread -- call hybridizer.init() first, "
 			"and launch from the thread that called it";
 	if (hint != nullptr)
 		PyErr_Format(PyExc_RuntimeError, "%s: %s (%s %d); %s", what, status.name.c_str(),
@@ -124,7 +124,7 @@ static PyObject* SetBackendError(const char* what, const hybpy::Status& status,
 	}
 
 // https://docs.python.org/3.6/c-api/arg.html#c.PyArg_ParseTuple
-static PyObject* hybridcuda_version(PyObject * self, PyObject *args)
+static PyObject* hybridizer_version(PyObject * self, PyObject *args)
 {
 	//const char *command;
 	int res = 42;
@@ -158,7 +158,7 @@ static const TargetDialect* DialectArgument(PyObject* target)
 }
 
 // processfunction(function, target="cuda")
-static PyObject* hybridcuda_processfunction(PyObject* self, PyObject* args, PyObject* kwargs)
+static PyObject* hybridizer_processfunction(PyObject* self, PyObject* args, PyObject* kwargs)
 {
 	static const char* keywords[] = { "function", "target", nullptr };
 	PyObject* method;
@@ -195,7 +195,7 @@ static PyObject* hybridcuda_processfunction(PyObject* self, PyObject* args, PyOb
 }
 
 // processlambda(function, target="cuda")
-static PyObject* hybridcuda_processlambda(PyObject* self, PyObject* args, PyObject* kwargs)
+static PyObject* hybridizer_processlambda(PyObject* self, PyObject* args, PyObject* kwargs)
 {
 	static const char* keywords[] = { "function", "target", nullptr };
 	PyObject* method;
@@ -224,7 +224,7 @@ static PyObject* hybridcuda_processlambda(PyObject* self, PyObject* args, PyObje
 	HYB_CATCH_ALL("processlambda")
 }
 
-static PyObject* hybridcuda_disassemble(PyObject* self, PyObject* args)
+static PyObject* hybridizer_disassemble(PyObject* self, PyObject* args)
 {
 	PyObject* method;
 	if (!PyArg_ParseTuple(args, "O", &method))
@@ -247,41 +247,11 @@ static PyObject* hybridcuda_disassemble(PyObject* self, PyObject* args)
 }
 
 
-/*
-
-DEPRECATED
-
-*/
-static PyObject* hybridcuda_processfunctionsource(PyObject* self, PyObject* args)
-{
-	PyObject* method;
-	const char* methodsource;
-
-	if (!PyArg_ParseTuple(args, "Os", &method, &methodsource))
-		return nullptr;
-
-	PyObject* kernel = CUDAKernelWriter::BuildModule(method, DefaultDialect());// , methodsource);
-	/*
-	PyObject* globals = PyFunction_GetGlobals(method);
-	if (PyDict_Check(globals) == 0)
-		return NULL;
-
-	PyObject* max_iter = PyDict_GetItemString(globals, "max_iter");
-	if (PyLong_Check(max_iter) == 0)
-		return NULL;
-
-	int value = PyLong_AsLong(max_iter);
-	*/
-	PyErr_SetString(PyExc_RuntimeError, "DEPRECATED METHOD");
-
-	return nullptr;
-}
-
-// Directory holding the hybridcuda package, so the runtime headers can be
+// Directory holding the hybridizer package, so the runtime headers can be
 // found relative to it rather than at an absolute path.
 static std::string ModuleDirectory()
 {
-	PyObject* mod = PyImport_ImportModule("hybridcuda");
+	PyObject* mod = PyImport_ImportModule("hybridizer");
 	if (mod == nullptr)
 	{
 		PyErr_Clear();
@@ -346,8 +316,8 @@ static const char* const kRuntimeHeaders[] = {
 	"hybpython.core.h",    // the Python semantics, shared by every target
 };
 
-// The directory the runtime headers are in: hybridcuda/include, or the
-// directory of HYBRIDCUDA_HYBPYTHON_CUH, which names hybpython.cuh itself.
+// The directory the runtime headers are in: hybridizer/include, or the
+// directory of HYBRIDIZER_HYBPYTHON_CUH, which names hybpython.cuh itself.
 //
 // This used to fopen an absolute path on the original developer's W: drive and
 // never checked the result, so on any other machine fseek(nullptr) took the
@@ -356,7 +326,7 @@ static std::string RuntimeHeaderDirectory()
 {
 	std::vector<std::string> candidates;
 
-	const char* override_path = ::getenv("HYBRIDCUDA_HYBPYTHON_CUH");
+	const char* override_path = ::getenv("HYBRIDIZER_HYBPYTHON_CUH");
 	if (override_path != nullptr && *override_path != '\0')
 		candidates.push_back(override_path);
 
@@ -384,7 +354,7 @@ static std::string RuntimeHeaderDirectory()
 		tried = " (no candidate path could be formed)";
 
 	CUDAKernelWriter::PushError(
-	    "could not read hybpython.cuh; set HYBRIDCUDA_HYBPYTHON_CUH. Tried:" + tried);
+	    "could not read hybpython.cuh; set HYBRIDIZER_HYBPYTHON_CUH. Tried:" + tried);
 	throw HybridPythonResult::NOT_IMPLEMENTED;
 }
 
@@ -540,7 +510,7 @@ static bool LinkKernel(PyObject* kernel, const char* where)
 
 // cudajitcode(hc, boundscheck=True): the first half of compile, under CUDA's
 // name for it. hybridizer.cuda.cudajitcode.
-static PyObject* hybridcuda_cudajitcode(PyObject* self, PyObject* args)
+static PyObject* hybridizer_cudajitcode(PyObject* self, PyObject* args)
 {
 	PyObject* dict;
 	int boundscheck = 1;
@@ -561,7 +531,7 @@ static PyObject* hybridcuda_cudajitcode(PyObject* self, PyObject* args)
 }
 
 // ptxlinkcode(hc): the second half of compile, under CUDA's name for it.
-static PyObject* hybridcuda_ptxlinkcode(PyObject* self, PyObject* args)
+static PyObject* hybridizer_ptxlinkcode(PyObject* self, PyObject* args)
 {
 	PyObject* dict;
 	if (!PyArg_ParseTuple(args, "O", &dict))
@@ -580,7 +550,7 @@ static PyObject* hybridcuda_ptxlinkcode(PyObject* self, PyObject* args)
 // compile(hc, boundscheck=True): what processfunction returned, made ready to
 // launch by the backend that is initialised. The same dict, completed with
 // "intermediate", "binary" and the logs.
-static PyObject* hybridcuda_compile(PyObject* self, PyObject* args, PyObject* kwargs)
+static PyObject* hybridizer_compile(PyObject* self, PyObject* args, PyObject* kwargs)
 {
 	static const char* keywords[] = { "kernel", "boundscheck", nullptr };
 	PyObject* dict;
@@ -616,7 +586,7 @@ static PyObject* hybridcuda_compile(PyObject* self, PyObject* args, PyObject* kw
 //  - what it was loaded from: the image object by identity, held so that its
 //    address cannot be reused, or -- for a kernel given lambdas, which is
 //    compiled at launch -- the source it was compiled from.
-static const char* const CACHED_MODULE_CAPSULE = "hybridcuda.module";
+static const char* const CACHED_MODULE_CAPSULE = "hybridizer.module";
 
 struct CachedModule
 {
@@ -703,7 +673,7 @@ static bool StoreCachedModule(PyObject* kernel, const char* key, hybpy::Module* 
 // an ImportError, the extension being linked against the driver and NVRTC; they
 // are loaded on first use now, so import works everywhere and this is where
 // their absence shows.
-static PyObject* hybridcuda_initcuda(PyObject* self, PyObject* args)
+static PyObject* hybridizer_initcuda(PyObject* self, PyObject* args)
 {
 	hybpy::Backend& cuda = hybpy::CudaBackendInstance();
 	const hybpy::Status status = cuda.init();
@@ -723,7 +693,7 @@ static PyObject* hybridcuda_initcuda(PyObject* self, PyObject* args)
 // The backend is the one named, else the one HYBRIDIZER_BACKEND names, else
 // the first whose libraries are on this machine. Raises, saying why each one
 // could not be used, rather than answering a status code as initcuda does.
-static PyObject* hybridcuda_init(PyObject* self, PyObject* args, PyObject* kwargs)
+static PyObject* hybridizer_init(PyObject* self, PyObject* args, PyObject* kwargs)
 {
 	static const char* keywords[] = { "backend", nullptr };
 	const char* requested = nullptr;
@@ -778,7 +748,7 @@ static PyObject* hybridcuda_init(PyObject* self, PyObject* args, PyObject* kwarg
 
 // backends(): [(name, usable, detail)] for every backend this build has --
 // the versions found for a usable one, what is missing for the others.
-static PyObject* hybridcuda_backends(PyObject* self, PyObject* args)
+static PyObject* hybridizer_backends(PyObject* self, PyObject* args)
 {
 	PyObject* list = PyList_New(0);
 	if (list == nullptr)
@@ -804,18 +774,18 @@ static PyObject* hybridcuda_backends(PyObject* self, PyObject* args)
 /*
 
 import inspect
-import hybridcuda
+import hybridizer
 import hello_cudapython
-cures = hybridcuda.initcuda()
-hc = hybridcuda.processfunction(hello_cudapython.kernel)
-hc = hybridcuda.cudajitcode(hc)
-hc = hybridcuda.ptxlinkcode(hc)
+cures = hybridizer.cuda.initcuda()
+hc = hybridizer.processfunction(hello_cudapython.kernel)
+hc = hybridizer.cuda.cudajitcode(hc)
+hc = hybridizer.cuda.ptxlinkcode(hc)
 
 import numpy as np
 a = np.ones(10)
 b = np.ones(10)
 c = np.zeros(10)
-hc = hybridcuda.launch(hc, 1,1,1, 1,1,1, 0,0,  10, a,b,c)
+hc = hybridizer.launch(hc, 1,1,1, 1,1,1, 0,0,  10, a,b,c)
 
 */
 // The Python exception a kernel raised, from the code the device left behind.
@@ -925,7 +895,7 @@ static bool LaunchInteger(PyObject* args, Py_ssize_t index, const char* name,
 	return true;
 }
 
-static PyObject* hybridcuda_launch(PyObject* self, PyObject* args, PyObject* kwargs)
+static PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwargs)
 {
 	// Nothing here was checked: a missing argument, a first argument that was
 	// not a kernel, a kernel that had not been linked -- each read through a
@@ -1243,13 +1213,13 @@ static PyObject* hybridcuda_launch(PyObject* self, PyObject* args, PyObject* kwa
 
 /*
 
-import hybridcuda
+import hybridizer
 import numpy as np
 a = np.zeros(5)
-hybridcuda.inspect(a)
+hybridizer._hybridizer._inspect(a)
 
 */
-static PyObject* hybridcuda_inspect(PyObject* self, PyObject* args)
+static PyObject* hybridizer_inspect(PyObject* self, PyObject* args)
 {
 	PyObject* param;
 	if (!PyArg_ParseTuple(args, "O", &param))
@@ -1260,22 +1230,21 @@ static PyObject* hybridcuda_inspect(PyObject* self, PyObject* args)
 
 static PyMethodDef HybridCUDAMethods[] = {
 	// ...
-	{"version",  hybridcuda_version, METH_VARARGS, "Return version."},
-	{"processfunction", (PyCFunction)(void(*)(void))hybridcuda_processfunction, METH_VARARGS | METH_KEYWORDS,
+	{"version",  hybridizer_version, METH_VARARGS, "Return version."},
+	{"processfunction", (PyCFunction)(void(*)(void))hybridizer_processfunction, METH_VARARGS | METH_KEYWORDS,
 		"processfunction(function, target=\"cuda\"): transcode a Python function to a kernel."},
-	{"processlambda", (PyCFunction)(void(*)(void))hybridcuda_processlambda, METH_VARARGS | METH_KEYWORDS,
+	{"processlambda", (PyCFunction)(void(*)(void))hybridizer_processlambda, METH_VARARGS | METH_KEYWORDS,
 		"processlambda(function, target=\"cuda\"): transcode a lambda to a device function."},
-	{"processfunctionsource",  hybridcuda_processfunctionsource, METH_VARARGS, "Process a function source code."},
-	{"init", (PyCFunction)(void(*)(void))hybridcuda_init, METH_VARARGS | METH_KEYWORDS,
+	{"init", (PyCFunction)(void(*)(void))hybridizer_init, METH_VARARGS | METH_KEYWORDS,
 		"init(backend=None): a context on the first device; answers the backend's name." },
-	{"backends", hybridcuda_backends, METH_NOARGS,
+	{"backends", hybridizer_backends, METH_NOARGS,
 		"backends(): [(name, usable, detail)] for every backend this build has." },
-	{"compile", (PyCFunction)(void(*)(void))hybridcuda_compile, METH_VARARGS | METH_KEYWORDS,
+	{"compile", (PyCFunction)(void(*)(void))hybridizer_compile, METH_VARARGS | METH_KEYWORDS,
 		"compile(kernel, boundscheck=True): make what processfunction returned ready to launch." },
-	{"initcuda", hybridcuda_initcuda, METH_VARARGS, "Initialize CUDA context." },
-	{"cudajitcode", hybridcuda_cudajitcode, METH_VARARGS, "JIT cuda source code." },
-	{"ptxlinkcode", hybridcuda_ptxlinkcode, METH_VARARGS, "Link ptx code to a module code." },
-	{"launch", (PyCFunction)(void(*)(void))hybridcuda_launch, METH_VARARGS | METH_KEYWORDS,
+	{"initcuda", hybridizer_initcuda, METH_VARARGS, "Initialize CUDA context." },
+	{"cudajitcode", hybridizer_cudajitcode, METH_VARARGS, "JIT cuda source code." },
+	{"ptxlinkcode", hybridizer_ptxlinkcode, METH_VARARGS, "Link ptx code to a module code." },
+	{"launch", (PyCFunction)(void(*)(void))hybridizer_launch, METH_VARARGS | METH_KEYWORDS,
 		"Launch kernel. \n"
 		"usage: \n"
 		"    launch (hc\n"
@@ -1292,21 +1261,21 @@ static PyMethodDef HybridCUDAMethods[] = {
 		"	arrays is \"map\" to page-lock numpy arrays and map them to the device, \n"
 		"	or \"copy\" to copy them there and back; a read-only array is not copied back"
 		""},
-	{"disassemble", hybridcuda_disassemble, METH_VARARGS, "INTERNAL USE ONLY." },
-	{"inspect", hybridcuda_inspect, METH_VARARGS, "INTERNAL USE ONLY." },
+	{"_disassemble", hybridizer_disassemble, METH_VARARGS, "INTERNAL USE ONLY." },
+	{"_inspect", hybridizer_inspect, METH_VARARGS, "INTERNAL USE ONLY." },
 
 	 // ...
     {NULL, NULL, 0, NULL}        /* Sentinel */
 };
 
-// The binary sits inside the hybridcuda package, so it is _hybridcuda and
-// CPython looks for PyInit__hybridcuda -- the last dotted component, with the
+// The binary sits inside the hybridizer package, so it is _hybridizer and
+// CPython looks for PyInit__hybridizer -- the last dotted component, with the
 // package's own name nowhere in it. The package exists because the CUDA DLLs
 // have to be findable before this is loaded, which only Python code running
-// first can arrange; see hybridcuda/__init__.py.
-static struct PyModuleDef hybridcudamodule = {
+// first can arrange; see hybridizer/__init__.py.
+static struct PyModuleDef hybridizermodule = {
 	PyModuleDef_HEAD_INIT,
-	"hybridcuda._hybridcuda",   /* name of module */
+	"hybridizer._hybridizer",   /* name of module */
 	NULL, // spam_doc, /* module documentation, may be NULL */
 	-1,       /* size of per-interpreter state of the module,
 				 or -1 if the module keeps state in global variables. */
@@ -1314,17 +1283,17 @@ static struct PyModuleDef hybridcudamodule = {
 };
 
 PyMODINIT_FUNC
-PyInit__hybridcuda(void)
+PyInit__hybridizer(void)
 {
 	PyObject *m;
 
-	m = PyModule_Create(&hybridcudamodule);
+	m = PyModule_Create(&hybridizermodule);
 	if (m == NULL)
 		return NULL;
 
-	// Left as hybridcuda.error: it is the name a user sees in a traceback, and
-	// the package re-exports it as hybridcuda.error.
-	HybridCUDAError = PyErr_NewException("hybridcuda.error", NULL, NULL);
+	// Left as hybridizer.error: it is the name a user sees in a traceback, and
+	// the package re-exports it as hybridizer.error.
+	HybridCUDAError = PyErr_NewException("hybridizer.error", NULL, NULL);
 	Py_INCREF(HybridCUDAError);
 	PyModule_AddObject(m, "error", HybridCUDAError);
 	return m;

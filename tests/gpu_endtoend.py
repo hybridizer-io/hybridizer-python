@@ -24,9 +24,9 @@ import traceback
 import numpy
 from numpy.typing import NDArray
 
-import hybridcuda
+import hybridizer
 
-from hybcuda import (atomic_add, blockDim, blockIdx, gridDim, shared,
+from hybridizer import (atomic_add, blockDim, blockIdx, gridDim, shared,
                      syncthreads, threadIdx)
 
 FAILURES = []
@@ -54,7 +54,7 @@ def stage(name):
 
 
 # --------------------------------------------------------------------------
-# The intrinsics come from hybcuda, imported above. They used to be written
+# The intrinsics come from hybridizer, imported above. They used to be written
 # out here and again in coverage.py -- two copies of a convention that needs
 # two attributes per name, documented nowhere, and that segfaulted the
 # interpreter when only one of them was set.
@@ -65,14 +65,14 @@ class hybridkernel(object):
     """The decorator from the notebook, minus the __getitem__ sugar."""
 
     def __init__(self, func):
-        self.hc = hybridcuda.processfunction(func)
+        self.hc = hybridizer.processfunction(func)
         self.cuda = self.hc["cuda"]
-        self.hc = hybridcuda.cudajitcode(self.hc)
+        self.hc = hybridizer.cuda.cudajitcode(self.hc)
         self.ptx = self.hc["ptx"]
-        self.hc = hybridcuda.ptxlinkcode(self.hc)
+        self.hc = hybridizer.cuda.ptxlinkcode(self.hc)
 
     def launch(self, grid, block, *args, **launchoptions):
-        self.hc = hybridcuda.launch(
+        self.hc = hybridizer.launch(
             self.hc, grid[0], grid[1], 1, block[0], block[1], 1, 0, 0, *args,
             **launchoptions
         )
@@ -134,7 +134,7 @@ def run_saxpy_elsewhere():
     n = 1 << 12
     x = numpy.arange(n, dtype=numpy.float64)
     y = numpy.ones(n, dtype=numpy.float64)
-    hybridcuda.launch(hc, 8, 1, 1, 128, 1, 1, 0, 0, n, 2.0, x, y)
+    hybridizer.launch(hc, 8, 1, 1, 128, 1, 1, 0, 0, n, 2.0, x, y)
     if not numpy.array_equal(y, 2.0 * x + 1.0):
         raise AssertionError("wrong result")
     return "%d elements" % n
@@ -547,28 +547,28 @@ def run_misuse():
         if i < n:
             out[i] = i
 
-    hc = hybridcuda.processfunction(fill)
+    hc = hybridizer.processfunction(fill)
     out = numpy.zeros(4)
     attempts = [
-        ("ptxlinkcode before cudajitcode", lambda: hybridcuda.ptxlinkcode(dict(hc))),
-        ("cudajitcode of a non-dict", lambda: hybridcuda.cudajitcode(42)),
-        ("cudajitcode of an empty dict", lambda: hybridcuda.cudajitcode({})),
-        ("launch with no arguments", lambda: hybridcuda.launch()),
-        ("launch of a non-kernel", lambda: hybridcuda.launch(42, 1, 1, 1, 1, 1, 1, 0, 0)),
+        ("ptxlinkcode before cudajitcode", lambda: hybridizer.cuda.ptxlinkcode(dict(hc))),
+        ("cudajitcode of a non-dict", lambda: hybridizer.cuda.cudajitcode(42)),
+        ("cudajitcode of an empty dict", lambda: hybridizer.cuda.cudajitcode({})),
+        ("launch with no arguments", lambda: hybridizer.launch()),
+        ("launch of a non-kernel", lambda: hybridizer.launch(42, 1, 1, 1, 1, 1, 1, 0, 0)),
     ]
-    jitted = hybridcuda.cudajitcode(dict(hc))
+    jitted = hybridizer.cuda.cudajitcode(dict(hc))
     attempts.append(("launch before ptxlinkcode",
-                     lambda: hybridcuda.launch(jitted, 1, 1, 1, 4, 1, 1, 0, 0, 4, out)))
-    linked = hybridcuda.ptxlinkcode(dict(jitted))
+                     lambda: hybridizer.launch(jitted, 1, 1, 1, 4, 1, 1, 0, 0, 4, out)))
+    linked = hybridizer.cuda.ptxlinkcode(dict(jitted))
     attempts += [
         ("launch with an argument missing",
-         lambda: hybridcuda.launch(linked, 1, 1, 1, 4, 1, 1, 0, 0, 4)),
+         lambda: hybridizer.launch(linked, 1, 1, 1, 4, 1, 1, 0, 0, 4)),
         ("launch with an argument too many",
-         lambda: hybridcuda.launch(linked, 1, 1, 1, 4, 1, 1, 0, 0, 4, out, 1)),
+         lambda: hybridizer.launch(linked, 1, 1, 1, 4, 1, 1, 0, 0, 4, out, 1)),
         ("launch with a grid that is not a number",
-         lambda: hybridcuda.launch(linked, "a", 1, 1, 4, 1, 1, 0, 0, 4, out)),
+         lambda: hybridizer.launch(linked, "a", 1, 1, 4, 1, 1, 0, 0, 4, out)),
         ("launch with a big-endian array",
-         lambda: hybridcuda.launch(linked, 1, 1, 1, 4, 1, 1, 0, 0, 4,
+         lambda: hybridizer.launch(linked, 1, 1, 1, 4, 1, 1, 0, 0, 4,
                                    numpy.zeros(4, dtype=">f8"))),
     ]
     for name, attempt in attempts:
@@ -579,7 +579,7 @@ def run_misuse():
         raise AssertionError("%s was accepted" % name)
 
     # And the kernel still launches after all of that.
-    hybridcuda.launch(linked, 1, 1, 1, 4, 1, 1, 0, 0, 4, out)
+    hybridizer.launch(linked, 1, 1, 1, 4, 1, 1, 0, 0, 4, out)
     if list(out) != [0.0, 1.0, 2.0, 3.0]:
         raise AssertionError("after the refusals the kernel wrote %s" % (out,))
     return "%d misuses refused" % len(attempts)
@@ -858,13 +858,13 @@ def run_indices():
 
     # Compiled without the check, an index inside still works and a negative
     # one still counts from the end; the flag is recorded in the kernel.
-    hc = hybridcuda.cudajitcode(hybridcuda.processfunction(from_the_end), False)
+    hc = hybridizer.cuda.cudajitcode(hybridizer.processfunction(from_the_end), False)
     if hc.get("boundscheck") is not False:
         raise AssertionError("cudajitcode(hc, False) recorded %r" % (hc.get("boundscheck"),))
-    hc = hybridcuda.ptxlinkcode(hc)
+    hc = hybridizer.cuda.ptxlinkcode(hc)
     a[:] = numpy.arange(float(n))
     out[:] = 0.0
-    hybridcuda.launch(hc, 1, 1, 1, n, 1, 1, 0, 0, n, a, m, [1, 2, 9], out)
+    hybridizer.launch(hc, 1, 1, 1, n, 1, 1, 0, 0, n, a, m, [1, 2, 9], out)
     if list(out) != [7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0]:
         raise AssertionError("without the check a[-(i + 1)] read %s" % (out,))
     if hybridkernel(from_the_end).hc.get("boundscheck") is not True:
@@ -1186,13 +1186,13 @@ def run_module_cache(k):
         raise AssertionError("the module was reloaded between two launches")
 
     # A relinked kernel is a different image and must not run the old one.
-    k.hc = hybridcuda.ptxlinkcode(k.hc)
+    k.hc = hybridizer.cuda.ptxlinkcode(k.hc)
     launch()
     second = k.hc.get("_module")
     if second is first:
         raise AssertionError("a relinked kernel kept the module of its old image")
 
-    status = hybridcuda.initcuda()
+    status = hybridizer.cuda.initcuda()
     if status != 0:
         raise AssertionError("a second initcuda answered %d" % status)
     launch()
@@ -1208,24 +1208,24 @@ def run_module_cache(k):
 
 @stage("targets: cuda by default, others refused")
 def run_targets():
-    hc = hybridcuda.processfunction(saxpy)
+    hc = hybridizer.processfunction(saxpy)
     if hc.get("target") != "cuda":
         raise AssertionError("the kernel dict says target %r" % hc.get("target"))
-    named = hybridcuda.processfunction(saxpy, target="cuda")
+    named = hybridizer.processfunction(saxpy, target="cuda")
     if named["cuda"] != hc["cuda"] or named["target"] != "cuda":
         raise AssertionError("target=\"cuda\" generated something else than the default")
-    if hybridcuda.processfunction(function=saxpy)["cuda"] != hc["cuda"]:
+    if hybridizer.processfunction(function=saxpy)["cuda"] != hc["cuda"]:
         raise AssertionError("the function passed by keyword generated something else")
 
     try:
-        hybridcuda.processfunction(saxpy, target="hip")
+        hybridizer.processfunction(saxpy, target="hip")
     except ValueError as exc:
         if "unknown target 'hip'" not in str(exc) or "cuda" not in str(exc):
             raise AssertionError("the refusal does not name the target and what is known: %s" % exc)
     else:
         raise AssertionError("an unknown target was accepted")
     try:
-        hybridcuda.processfunction(saxpy, target=3)
+        hybridizer.processfunction(saxpy, target=3)
     except TypeError:
         pass
     else:
@@ -1236,7 +1236,7 @@ def run_targets():
     # is all of it a test can reach today.
     double = lambda x: 2.0 * x  # noqa: E731 -- a lambda is what is being tested
     try:
-        hybridcuda.processlambda(double, target="metal")
+        hybridizer.processlambda(double, target="metal")
     except ValueError:
         pass
     else:
@@ -1294,20 +1294,20 @@ def run_overlapping_views():
 
 @stage("neutral API: init, backends, compile")
 def run_neutral_api():
-    listed = {name: (usable, detail) for name, usable, detail in hybridcuda.backends()}
+    listed = {name: (usable, detail) for name, usable, detail in hybridizer.backends()}
     if not listed.get("cuda", (False,))[0]:
         raise AssertionError("backends() does not list cuda as usable: %r" % (listed,))
-    if hybridcuda.init() != "cuda" or hybridcuda.init("cuda") != "cuda":
+    if hybridizer.init() != "cuda" or hybridizer.init("cuda") != "cuda":
         raise AssertionError("init() did not answer cuda")
     try:
-        hybridcuda.init("hip")
+        hybridizer.init("hip")
     except ValueError as exc:
         if "unknown backend 'hip'" not in str(exc):
             raise AssertionError("the refusal does not name the backend: %s" % exc)
     else:
         raise AssertionError("an unknown backend was accepted")
 
-    hc = hybridcuda.compile(hybridcuda.processfunction(saxpy))
+    hc = hybridizer.compile(hybridizer.processfunction(saxpy))
     for key in ("source", "intermediate", "binary", "log", "linklog"):
         if key not in hc:
             raise AssertionError("compile left no %r in the kernel dict" % key)
@@ -1317,13 +1317,13 @@ def run_neutral_api():
     n = 1000
     x = numpy.arange(n, dtype=numpy.float64)
     y = numpy.ones(n)
-    hybridcuda.launch(hc, 4, 1, 1, 128, 1, 1, 0, 0, n, 2.0, x, y)
+    hybridizer.launch(hc, 4, 1, 1, 128, 1, 1, 0, 0, n, 2.0, x, y)
     if not numpy.array_equal(y, 2.0 * numpy.arange(n) + 1.0):
         raise AssertionError("saxpy compiled by compile() computed something else")
     # A kernel holding only the neutral keys launches as well.
     bare = {k: v for k, v in hc.items() if k not in ("cuda", "ptx", "cubin", "nvrtclog", "linkerinfo")}
     y[:] = 1.0
-    hybridcuda.launch(bare, 4, 1, 1, 128, 1, 1, 0, 0, n, 2.0, x, y)
+    hybridizer.launch(bare, 4, 1, 1, 128, 1, 1, 0, 0, n, 2.0, x, y)
     if not numpy.array_equal(y, 2.0 * numpy.arange(n) + 1.0):
         raise AssertionError("a kernel with only the neutral keys computed something else")
     return "%s; saxpy through compile(), with and without the CUDA keys" % listed["cuda"][1]
@@ -1332,8 +1332,8 @@ def run_neutral_api():
 def main():
     print("python     ", sys.version.split()[0])
     print("numpy      ", numpy.__version__)
-    print("hybridcuda ", hybridcuda.version())
-    print("initcuda   ", hybridcuda.initcuda())
+    print("hybridizer ", hybridizer.version())
+    print("initcuda   ", hybridizer.cuda.initcuda())
     print()
 
     kernels = []

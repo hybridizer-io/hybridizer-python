@@ -330,7 +330,7 @@ int main(int argc, char **argv)
 {
     Py_Initialize();
 
-    // hybridcuda_ast.py sits next to the extension sources.
+    // hybridizer_ast.py sits next to the extension sources.
     const char *dir = (argc > 1) ? argv[1] : ".";
     std::string bootstrap = "import sys; sys.path.insert(0, r'''";
     bootstrap += dir;

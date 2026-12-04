@@ -27,11 +27,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import golden_dump  # noqa: E402
-import hybridcuda   # noqa: E402
+import hybridizer   # noqa: E402
 
 
 def fingerprints():
-    status = hybridcuda.initcuda()
+    status = hybridizer.cuda.initcuda()
     if status != 0:
         raise SystemExit("initcuda returned %r; a CUDA device is needed" % status)
     found, _ = golden_dump.kernels()
@@ -40,11 +40,11 @@ def fingerprints():
     for group, label, fn in found:
         key = "%s/%s" % (group, golden_dump.slug(label, taken[group]))
         try:
-            hc = hybridcuda.processfunction(fn)
+            hc = hybridizer.processfunction(fn)
         except Exception:  # noqa: BLE001 -- golden_dump records refusals
             continue
         try:
-            hc = hybridcuda.cudajitcode(hc)
+            hc = hybridizer.cuda.cudajitcode(hc)
             payload, kind = hc["ptx"], "ptx"
         except Exception as exc:  # noqa: BLE001
             payload, kind = golden_dump.normalise(str(exc), {}), "nvrtc-error"

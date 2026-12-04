@@ -1,7 +1,7 @@
-# What the samples need. hybridcuda brings nvidia-cuda-nvrtc with it, so the
+# What the samples need. hybridizer-python brings nvidia-cuda-nvrtc with it, so the
 # NVIDIA driver is the only thing to install by hand.
 #
-# Each release of these samples pins hybridcuda to the version published with
+# Each release of these samples pins hybridizer-python to the version published with
 # it, which is the one the samples were tested against.
-hybridcuda
+hybridizer-python
 numpy

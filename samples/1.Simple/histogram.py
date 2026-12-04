@@ -26,7 +26,7 @@ import numpy
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
 from common import Kernel, report, show_cuda  # noqa: E402
 
-from hybcuda import atomic_add, blockDim, blockIdx, gridDim, threadIdx  # noqa: E402
+from hybridizer import atomic_add, blockDim, blockIdx, gridDim, threadIdx  # noqa: E402
 
 BINS = 256
 

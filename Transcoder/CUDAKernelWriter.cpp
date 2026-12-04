@@ -2043,7 +2043,7 @@ const char* CUDAKernelWriter::GetFunctionReturnType(const char* symbol, int argc
 			// first lookup returned null and the second dereferenced it. A
 			// segmentation fault, from the obvious way to use the documented
 			// attribute. The convention needs two attributes and said so
-			// nowhere, which is also why hybcuda.py now ships a decorator that
+			// nowhere, which is also why hybridizer/intrinsics.py now ships a decorator that
 			// sets both.
 			PyObject* funcObject = PyObject_GetAttrString(func, HYBRID_CUDA_FUNC_ATTR_NAME);
 			if (funcObject == nullptr)
@@ -2054,7 +2054,7 @@ const char* CUDAKernelWriter::GetFunctionReturnType(const char* symbol, int argc
 					std::string("'") + symbol + "' carries " +
 					HYBRID_CUDA_INTRINSIC_FUNCTION_ATTR_NAME + " but not " +
 					HYBRID_CUDA_FUNC_ATTR_NAME + ", which is the function whose "
-					"return annotation gives the type -- use hybcuda.intrinsic, "
+					"return annotation gives the type -- use hybridizer.intrinsic, "
 					"which sets both");
 			}
 

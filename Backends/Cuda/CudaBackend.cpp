@@ -243,7 +243,7 @@ static std::pair<std::string, std::string> GenerateModule(const std::string& ptx
 			::snprintf(error_log, sizeof(error_log),
 				"the CUDA linker failed with CUresult %d%s", (int)cures,
 				(cures == CUDA_ERROR_INVALID_CONTEXT || cures == CUDA_ERROR_NOT_INITIALIZED)
-					? " -- call hybridcuda.initcuda() first" : "");
+					? " -- call hybridizer.init() first" : "");
 		if (lState != nullptr)
 			cuLinkDestroy(lState);
 		return std::pair<std::string, std::string>(info_log, error_log);

@@ -1006,7 +1006,7 @@ struct Hybridizer
 	TypedExpression ExpressSharedBinding(const std::string& name,
 		expr_ty call, LinePrinterCallback cb);
 
-	/// True when the call is hybcuda.shared, by identity against the shipped
+	/// True when the call is hybridizer.shared, by identity against the shipped
 	/// module rather than by name.
 	bool IsSharedAllocation(expr_ty call);
 

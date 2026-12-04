@@ -1,8 +1,8 @@
 # (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 #
-# hybridcuda_ast -- exports a Python AST as the JSON that hybast.cpp reads.
+# hybridizer_ast -- exports a Python AST as the JSON that hybast.cpp reads.
 #
-# Deliberately NOT inside the hybridcuda package. The round-trip test exercises
+# Deliberately NOT inside the hybridizer package. The round-trip test exercises
 # the front half of the pipeline -- source to JSON to C++ AST -- on a machine
 # with no GPU and no CUDA toolkit, and it imports this module. A submodule
 # cannot be imported without running the package __init__, and that __init__
@@ -70,7 +70,7 @@ def _constant(value):
         # One code point per byte; the reader folds it back to raw bytes.
         return {"_t": "bytes", "v": value.decode("latin-1")}
     raise TypeError(
-        "hybridcuda_ast: unsupported constant of type %r" % type(value).__name__
+        "hybridizer_ast: unsupported constant of type %r" % type(value).__name__
     )
 
 
@@ -87,7 +87,7 @@ def _constant_node_kind(value):
     if isinstance(value, bytes):
         return "Bytes"
     raise TypeError(
-        "hybridcuda_ast: unsupported constant of type %r" % type(value).__name__
+        "hybridizer_ast: unsupported constant of type %r" % type(value).__name__
     )
 
 
@@ -123,7 +123,7 @@ def _convert(node):
     if isinstance(node, (str, int, float, bool)):
         return node
     if not isinstance(node, ast.AST):
-        raise TypeError("hybridcuda_ast: cannot convert %r" % type(node).__name__)
+        raise TypeError("hybridizer_ast: cannot convert %r" % type(node).__name__)
 
     kind = type(node).__name__
 

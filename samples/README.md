@@ -2,7 +2,7 @@
 
 Write a GPU kernel as an ordinary Python function, and run it on an NVIDIA GPU.
 
-[hybridcuda](https://pypi.org/project/hybridcuda/), the Python side of
+[hybridizer](https://pypi.org/project/hybridizer/), the Python side of
 [Hybridizer](https://docs.hybridizer.io/), transcodes the function to CUDA,
 compiles it with NVRTC for the GPU in your machine, and launches it on numpy
 arrays. These samples show how, from a vector add to a tiled matrix multiply.
@@ -59,9 +59,9 @@ something is missing. `run_all.py` runs every sample and ends with
 
 What you do **not** need:
 
-- **A CUDA toolkit.** NVRTC, the CUDA compiler hybridcuda uses at run time,
+- **A CUDA toolkit.** NVRTC, the CUDA compiler hybridizer uses at run time,
   comes from the `nvidia-cuda-nvrtc` package that pip installs along with
-  hybridcuda. If a CUDA 13 toolkit is installed, it is used as a fallback.
+  hybridizer. If a CUDA 13 toolkit is installed, it is used as a fallback.
 - **A C++ compiler or Visual Studio.** The wheels on PyPI are prebuilt.
 
 ### Getting the driver
@@ -77,20 +77,20 @@ What you do **not** need:
   on the host and run the container with `--gpus all`.
 - **Cloud:** any NVIDIA GPU instance with a current driver image.
 
-## Installing hybridcuda
+## Installing hybridizer
 
-`requirements.txt` pins the hybridcuda release these samples were published
+`requirements.txt` pins the hybridizer release these samples were published
 with:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-That installs `hybridcuda`, `numpy` and `nvidia-cuda-nvrtc`. To use hybridcuda
+That installs `hybridizer`, `numpy` and `nvidia-cuda-nvrtc`. To use hybridizer
 in a project of your own:
 
 ```bash
-pip install hybridcuda numpy
+pip install hybridizer-python numpy
 ```
 
 Wheels are published for Windows x64 and Linux x86_64. Anywhere else pip falls
@@ -119,7 +119,7 @@ python 1.Simple/vector_add.py
 vector_add               ok      1048576 elements in 8.1 ms (incl. transfers)
 ```
 
-Add `--cuda` to also print the CUDA source hybridcuda generated from the
+Add `--cuda` to also print the CUDA source hybridizer generated from the
 Python function:
 
 ```bash
@@ -154,8 +154,8 @@ A complete program; save it anywhere and run it:
 
 ```python
 import numpy
-import hybridcuda
-from hybcuda import blockDim, blockIdx, gridDim, threadIdx
+import hybridizer
+from hybridizer import blockDim, blockIdx, gridDim, threadIdx
 
 
 def saxpy(n: int, a: float, x, y):
@@ -165,15 +165,14 @@ def saxpy(n: int, a: float, x, y):
         i += blockDim.x * gridDim.x
 
 
-hybridcuda.initcuda()                         # once per process
-hc = hybridcuda.processfunction(saxpy)        # Python -> CUDA source
-hc = hybridcuda.cudajitcode(hc)               # CUDA -> PTX, with NVRTC
-hc = hybridcuda.ptxlinkcode(hc)               # PTX -> a module on the GPU
+hybridizer.init()                                  # once per process
+hc = hybridizer.processfunction(saxpy)             # Python -> CUDA source
+hc = hybridizer.compile(hc)                        # -> a module for this GPU, with NVRTC
 
 n = 1 << 20
 x, y = numpy.random.rand(n), numpy.random.rand(n)
 expected = 2.0 * x + y
-hybridcuda.launch(hc,
+hybridizer.launch(hc,
                   128, 1, 1,      # grid:  blocks in x, y, z
                   256, 1, 1,      # block: threads in x, y, z
                   0, 0,           # dynamic shared memory in bytes, stream
@@ -186,7 +185,7 @@ numpy arrays are mapped into the GPU's address space for the launch, so the
 result is simply in `y` when `launch` returns. Passing `arrays="copy"` to
 `launch` copies them to the GPU and back instead, which is faster for a kernel
 that reads its arrays at random or returns to the same cells from far away.
-`print(hc["cuda"])` after `processfunction` shows the CUDA that was generated.
+`print(hc["source"])` after `processfunction` shows the CUDA that was generated.
 
 The samples wrap those calls in a small helper, `Kernel`, in
 [`common.py`](common.py), which you are welcome to copy:
@@ -199,7 +198,7 @@ seconds = k.launch(grid=(128, 1), block=(256, 1), args=(n, 2.0, x, y))
 ### What a kernel can use
 
 - **Thread coordinates**: `threadIdx`, `blockIdx`, `blockDim`, `gridDim`
-  (`.x`, `.y`, `.z`), imported from `hybcuda`.
+  (`.x`, `.y`, `.z`), imported from `hybridizer`.
 - **numpy arrays** of `float64`, `float32`, `int64`, `int32`, `int16`, `int8`,
   `uint32`, `uint8` and `bool`, with any number of axes (`a[i, j]`), and views
   that are not contiguous: `a[::2]`, `a.T`, `a[:, j]`, `a[::-1]`. `len(a)`
@@ -229,7 +228,7 @@ seconds = k.launch(grid=(128, 1), block=(256, 1), args=(n, 2.0, x, y))
 - **Indices are Python's.** `a[-1]` is the last element, on every axis and on
   lists and tuples. An index outside the array raises `IndexError` from
   `launch`, naming the axis and the kernel, and nothing is written. The check
-  costs a comparison per axis; `hybridcuda.cudajitcode(hc, False)` compiles a
+  costs a comparison per axis; `hybridizer.compile(hc, boundscheck=False)` compiles a
   kernel without it once its indices are known good.
 - **`assert` and `raise`** reach Python: `launch` raises the exception the
   kernel named, with its message and the line it was written on, and the GPU
@@ -280,13 +279,13 @@ fix. The usual cases:
 | Symptom | Cause and fix |
 |---|---|
 | `nvidia-smi` not found, or no GPU reported | No NVIDIA driver, or no GPU visible. Install the driver; in Docker add `--gpus all`; in WSL install the driver on Windows |
-| `initcuda failed with CUresult 100` | No CUDA device is visible to this process; check `CUDA_VISIBLE_DEVICES` |
-| `initcuda failed with CUresult 999` or `3` | The driver needs a reboot after an update, or the GPU is in a bad state |
-| `unsupported toolchain`, or error `222`, at `ptxlinkcode` | The driver is older than the NVRTC that compiled the kernel. Update the driver to R580 or newer |
-| `ImportError` mentioning `nvrtc` | NVRTC was not found: run `pip install -r requirements.txt` again, in the environment you run from |
-| `ImportError` mentioning `nvcuda.dll` or `libcuda.so.1` | The driver's own library was not found: install the NVIDIA driver |
-| `hybridcuda is not installed` | `pip install -r requirements.txt`, in the virtual environment you run from |
-| pip tries to *build* hybridcuda, and fails | There is no wheel for your platform or Python: use Windows x64 or Linux x86_64 with CPython 3.9 to 3.14 |
+| `init` raises with `CUresult 100` | No CUDA device is visible to this process; check `CUDA_VISIBLE_DEVICES` |
+| `init` raises with `CUresult 999` or `3` | The driver needs a reboot after an update, or the GPU is in a bad state |
+| `unsupported toolchain`, or error `222`, at `compile` | The driver is older than the NVRTC that compiled the kernel. Update the driver to R580 or newer |
+| `compile` says NVRTC could not be loaded | Run `pip install -r requirements.txt` again, in the environment you run from |
+| `init` says the CUDA driver could not be loaded | The driver's own library (`nvcuda.dll`, `libcuda.so.1`) was not found: install the NVIDIA driver |
+| `hybridizer is not installed` | `pip install -r requirements.txt`, in the virtual environment you run from |
+| pip tries to *build* hybridizer, and fails | There is no wheel for your platform or Python: use Windows x64 or Linux x86_64 with CPython 3.9 to 3.14 |
 | `not implemented: ...` or `invalid argument: ...` from `processfunction` | A construct the transcoder does not take. The message names it; see "Things worth knowing" |
 | `launch: the kernel failed: CUDA_ERROR_LAUNCH_FAILED (CUresult 719)` | The kernel stopped on the GPU: a float index whose type was only known at run time, a value of the wrong type, or an index out of bounds in a kernel compiled without the check. Restart Python: the GPU context does not survive it |
 
@@ -295,7 +294,7 @@ fix. The usual cases:
 To try the samples non-interactively, from a fresh clone of this repository:
 
 1. Create and activate a virtual environment (commands in "Quick start"), then
-   run `pip install -r requirements.txt`. `hybridcuda`, `numpy` and
+   run `pip install -r requirements.txt`. `hybridizer`, `numpy` and
    `nvidia-cuda-nvrtc` install from wheels; no compiler is involved.
 2. Run `python doctor.py`. Exit code 0 and a last line starting with `Ready.`
    mean the machine works. Otherwise the `[FAIL]` line and the `To fix:` text
@@ -306,7 +305,7 @@ To try the samples non-interactively, from a fresh clone of this repository:
    followed by its last lines of output.
 4. To write a kernel, start from the program in "Writing your own kernel" and
    follow "Things worth knowing": annotate scalars, use integer indices, give
-   shared memory a literal size. `print(hc["cuda"])` after `processfunction`
+   shared memory a literal size. `print(hc["source"])` after `processfunction`
    shows the generated CUDA, which is the quickest way to understand an error.
 
 ## About these samples

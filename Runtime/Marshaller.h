@@ -793,15 +793,15 @@ struct Marshaller
 		{
 			CUDAKernelWriter::BuildLambda(item, backend.dialect());
 		}
-		PyObject* hybridcudadict = PyObject_GetAttrString(item, "__hybrid_cuda__");
-		if (hybridcudadict == nullptr)
+		PyObject* hybridizerdict = PyObject_GetAttrString(item, "__hybrid_cuda__");
+		if (hybridizerdict == nullptr)
 			throw HybridPythonResult::INTERNAL_ERROR_PROCESSING_LAMBDA;
 		// add source code 
-		PyObject* cudasourcecodepython = PyDict_GetItemString(hybridcudadict, "cuda");
+		PyObject* cudasourcecodepython = PyDict_GetItemString(hybridizerdict, "cuda");
 		std::string cudasourcestring = CUDAKernelWriter::TO_STRING(cudasourcecodepython);
 		functioncudacode[item] = cudasourcestring;
 		
-		PyObject* lambdapointername = PyDict_GetItemString(hybridcudadict, "lambdapointername");
+		PyObject* lambdapointername = PyDict_GetItemString(hybridizerdict, "lambdapointername");
 		if (lambdapointername == nullptr)
 		{
 			throw HybridPythonResult::CANNOT_FIND_LAMBDA_POINTER_NAME;

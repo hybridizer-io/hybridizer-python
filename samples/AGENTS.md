@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-These samples run Python functions as CUDA kernels through `hybridcuda`. They
+These samples run Python functions as CUDA kernels through `hybridizer`. They
 need an NVIDIA GPU and driver (R580+); nothing else has to be installed by
 hand.
 
@@ -42,12 +42,12 @@ knowing". The rules that matter most:
   an `if` that depends on the thread index.
 - A kernel returns nothing and writes into numpy arrays.
 
-Compile errors come from `hybridcuda.processfunction` and name the construct;
-`print(hc["cuda"])` after it shows the generated CUDA.
+Compile errors come from `hybridizer.processfunction` and name the construct;
+`print(hc["source"])` after it shows the generated CUDA.
 
 ## Do not
 
-- Do not work around a hybridcuda bug inside a sample: fix it in the
+- Do not work around a hybridizer bug inside a sample: fix it in the
   package, one directory up, with a test in `tests/`.
 - Do not install a CUDA toolkit to fix an import error before trying
   `pip install -r requirements.txt` again; NVRTC comes from pip.

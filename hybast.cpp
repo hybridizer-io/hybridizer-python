@@ -194,7 +194,7 @@ class Reader
 };
 
 // A float payload: a JSON number, or one of the three strings the exporter
-// writes for what JSON has no number for. See _float in hybridcuda_ast.py.
+// writes for what JSON has no number for. See _float in hybridizer_ast.py.
 static double FloatPayload(const json &v)
 {
     if (!v.is_string())
@@ -913,15 +913,15 @@ mod_ty HybAst_ParseSource(HybArena *arena, const char *sourcecode)
     if (arena == nullptr || sourcecode == nullptr)
         return nullptr;
 
-    // Top level, not hybridcuda.ast_reader. A submodule cannot be imported
+    // Top level, not hybridizer.ast_reader. A submodule cannot be imported
     // without running the package __init__, and that loads the extension
     // binary -- which would make the round-trip test, the one stage that needs
     // neither a GPU nor a toolkit, depend on both.
-    PyObject *module = PyImport_ImportModule("hybridcuda_ast");
+    PyObject *module = PyImport_ImportModule("hybridizer_ast");
     if (module == nullptr)
     {
         PyErr_Clear();
-        Fail("could not import the hybridcuda_ast helper module; it must sit "
+        Fail("could not import the hybridizer_ast helper module; it must sit "
              "next to the extension on sys.path");
     }
 
@@ -947,20 +947,20 @@ mod_ty HybAst_ParseSource(HybArena *arena, const char *sourcecode)
         Py_XDECREF(type);
         Py_XDECREF(value);
         Py_XDECREF(tb);
-        Fail("hybridcuda_ast.dump_source failed: " + detail);
+        Fail("hybridizer_ast.dump_source failed: " + detail);
     }
 
     if (!PyUnicode_Check(result))
     {
         Py_DECREF(result);
-        Fail("hybridcuda_ast.dump_source did not return a string");
+        Fail("hybridizer_ast.dump_source did not return a string");
     }
 
     const char *jsontext = PyUnicode_AsUTF8(result);
     if (jsontext == nullptr)
     {
         Py_DECREF(result);
-        Fail("hybridcuda_ast.dump_source returned un-decodable text");
+        Fail("hybridizer_ast.dump_source returned un-decodable text");
     }
 
     mod_ty m = nullptr;

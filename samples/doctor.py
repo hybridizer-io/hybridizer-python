@@ -17,7 +17,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# The driver CUDA 13.0 needs; the hybridcuda wheels are built with CUDA 13.0.
+# The driver CUDA 13.0 needs; the hybridizer wheels are built with CUDA 13.0.
 MIN_DRIVER = 580
 
 
@@ -41,7 +41,7 @@ def check_python():
     system = platform.system()
     if system not in ("Windows", "Linux"):
         fail("Python", "%s on %s" % (version, system),
-             "hybridcuda runs on Windows and Linux with an NVIDIA GPU; "
+             "hybridizer runs on Windows and Linux with an NVIDIA GPU; "
              "macOS has no CUDA.")
     ok("Python", "%s, %s %s" % (version, system, platform.machine()))
 
@@ -91,25 +91,25 @@ def check_import():
     # In a checkout of the repository, its in-place build counts too, as it
     # does for common.py -- appended, so an installed package still wins.
     source_tree = os.path.dirname(HERE)
-    if os.path.isfile(os.path.join(source_tree, "hybridcuda", "__init__.py")):
+    if os.path.isfile(os.path.join(source_tree, "hybridizer", "__init__.py")):
         sys.path.append(source_tree)
     try:
-        import hybridcuda
+        import hybridizer
     except ImportError as exc:
-        if getattr(exc, "name", None) == "hybridcuda":
-            fail("hybridcuda", "not installed", "pip install -r requirements.txt")
-        fail("hybridcuda", "installed, but would not load",
+        if getattr(exc, "name", None) == "hybridizer":
+            fail("hybridizer", "not installed", "pip install -r requirements.txt")
+        fail("hybridizer", "installed, but would not load",
              "read the message below; it says which library is missing.\n\n"
              + str(exc))
-    where = os.path.dirname(hybridcuda.__file__)
-    nvrtc = getattr(hybridcuda, "_PIP_NVRTC_DIRECTORY", None)
-    ok("hybridcuda", "%s (NVRTC from %s)" % (
+    where = os.path.dirname(hybridizer.__file__)
+    nvrtc = getattr(hybridizer, "_PIP_NVRTC_DIRECTORY", None)
+    ok("hybridizer", "%s (NVRTC from %s)" % (
         where, "the nvidia-cuda-nvrtc package" if nvrtc else "a CUDA toolkit"))
-    return hybridcuda
+    return hybridizer
 
 
-def check_context(hybridcuda):
-    status = hybridcuda.initcuda()
+def check_context(hybridizer):
+    status = hybridizer.cuda.initcuda()
     if status != 0:
         fail("CUDA context", "initcuda returned CUresult %d" % status,
              "the driver is there but refused to create a context. 100 means "
@@ -125,26 +125,24 @@ def doctor_kernel(n: int, out):
         out[i] = 2.0 * i
 
 
-def check_kernel(hybridcuda, device_target):
+def check_kernel(hybridizer, device_target):
     import numpy
 
     # A kernel sees the names of the module it is written in, not the locals
     # of whatever function defined or compiled it -- an import inside this
-    # function would be invisible to doctor_kernel. hybcuda cannot be imported
-    # at the top of this file either, since it comes with hybridcuda and the
-    # checks above must run without it. So its names are put in this module's
-    # globals now, which is where a kernel looks.
-    import hybcuda
+    # function would be invisible to doctor_kernel. The intrinsics cannot be
+    # imported at the top of this file either, since they come with hybridizer
+    # and the checks above must run without it. So their names are put in this
+    # module's globals now, which is where a kernel looks.
+    import hybridizer
     for name in ("threadIdx", "blockIdx", "blockDim"):
-        globals()[name] = getattr(hybcuda, name)
+        globals()[name] = getattr(hybridizer, name)
 
     try:
-        hc = hybridcuda.processfunction(doctor_kernel)
-        hc = hybridcuda.cudajitcode(hc)
-        hc = hybridcuda.ptxlinkcode(hc)
+        hc = hybridizer.compile(hybridizer.processfunction(doctor_kernel))
         n = 1000
         out = numpy.zeros(n)
-        hybridcuda.launch(hc, 4, 1, 1, 256, 1, 1, 0, 0, n, out)
+        hybridizer.launch(hc, 4, 1, 1, 256, 1, 1, 0, 0, n, out)
     except Exception as exc:  # noqa: BLE001 -- reported, with its message
         fail("kernel", "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0]),
              "this is the message of the step that failed. If it mentions "
@@ -164,13 +162,13 @@ def check_kernel(hybridcuda, device_target):
 
 
 def main():
-    print("Checking this machine for the hybridcuda samples:\n")
+    print("Checking this machine for the hybridizer samples:\n")
     check_python()
     check_numpy()
     device_target = check_gpu()
-    hybridcuda = check_import()
-    check_context(hybridcuda)
-    check_kernel(hybridcuda, device_target)
+    hybridizer = check_import()
+    check_context(hybridizer)
+    check_kernel(hybridizer, device_target)
     print("\nReady. Run every sample with:  python run_all.py")
 
 

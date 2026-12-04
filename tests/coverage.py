@@ -32,9 +32,9 @@ import numpy as np
 import numpy.typing as npt
 from numpy.typing import NDArray
 
-import hybridcuda
+import hybridizer
 
-from hybcuda import atomic_add, intrinsic, intrinsic_type, shared, syncthreads, threadIdx
+from hybridizer import atomic_add, intrinsic, intrinsic_type, shared, syncthreads, threadIdx
 
 # Device functions written in modules of their own. See _device_functions.py
 # and _device_inner.py: what matters is the names those modules have and this
@@ -60,7 +60,7 @@ from _device_inner import scale
 #
 # Four intrinsic classes used to be written out here, byte for byte the same
 # as the four in gpu_endtoend.py, and not one case ever used them. They come
-# from hybcuda now, which is the module a user imports.
+# from hybridizer now, which is the module a user imports.
 
 
 # A user's own intrinsic, declared through the shipped decorator rather than by
@@ -2061,7 +2061,7 @@ def k_typed_wrong_dtype(out: NDArray[numpy.float64]):
 
 
 # ---------------------------------------------------------------------------
-# intrinsics spelled per target: hybcuda.intrinsic(name, **{target: name}).
+# intrinsics spelled per target: hybridizer.intrinsic(name, **{target: name}).
 # Down here so that adding them moved no line the golden files record.
 # ---------------------------------------------------------------------------
 
@@ -2132,18 +2132,18 @@ def dump_wanted(label):
 def run_case(label, fn, expected, shape, dtype, view):
     stage = "transcode"
     try:
-        hc = hybridcuda.processfunction(fn)
+        hc = hybridizer.processfunction(fn)
         if dump_wanted(label):
             print("\n----- %s -----\n%s" % (label, hc["cuda"]))
         stage = "nvrtc"
-        hc = hybridcuda.cudajitcode(hc)
+        hc = hybridizer.cuda.cudajitcode(hc)
         stage = "link"
-        hc = hybridcuda.ptxlinkcode(hc)
+        hc = hybridizer.cuda.ptxlinkcode(hc)
         stage = "launch"
         dt = numpy.float64 if dtype is None else dtype
         base = numpy.full(N if shape is None else shape, fill_for(dt), dtype=dt)
         out = base if view is None else view(base)
-        hybridcuda.launch(hc, 1, 1, 1, 1, 1, 1, 0, 0, out)
+        hybridizer.launch(hc, 1, 1, 1, 1, 1, 1, 0, 0, out)
         stage = "verify"
         # ravel and not reshape: a non-contiguous view has to be copied to be
         # read flat, and ravel says so where reshape(-1) only implies it.
@@ -2159,7 +2159,7 @@ def run_case(label, fn, expected, shape, dtype, view):
 
 
 def main():
-    print("hybridcuda", hybridcuda.version(), " initcuda", hybridcuda.initcuda())
+    print("hybridizer", hybridizer.version(), " initcuda", hybridizer.cuda.initcuda())
     print()
 
     rows = []

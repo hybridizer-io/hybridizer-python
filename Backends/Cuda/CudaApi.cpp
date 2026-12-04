@@ -66,7 +66,7 @@ namespace cudrv
 		{
 			// The default directories plus every os.add_dll_directory the
 			// package made, which is where the pip NVRTC and the toolkit's
-			// bin directory are put (hybridcuda/__init__.py).
+			// bin directory are put (hybridizer/__init__.py).
 			Library lib = ::LoadLibraryExA(name.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
 			if (lib == nullptr)
 				*error = "Windows error " + std::to_string((unsigned long)::GetLastError());

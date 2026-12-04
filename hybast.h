@@ -709,7 +709,7 @@ int HybArena_AddPyObject(HybArena *arena, PyObject *obj);
 mod_ty HybAst_FromJSON(HybArena *arena, const char *jsontext);
 
 // Convenience path used by the transcoder: hands the source text to the Python
-// side (hybridcuda_ast.dump_source), which parses it with ast.parse and returns
+// side (hybridizer_ast.dump_source), which parses it with ast.parse and returns
 // the JSON this reader consumes. Keeps the old call shape, so the three
 // GetFunctionStatementFromSource call sites did not have to change.
 mod_ty HybAst_ParseSource(HybArena *arena, const char *sourcecode);

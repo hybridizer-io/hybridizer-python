@@ -1,14 +1,14 @@
 # HybridPython
 
 HybridPython runs ordinary Python functions on an NVIDIA GPU. You write a
-kernel as a Python function, and the `hybridcuda` module transcodes it to CUDA
+kernel as a Python function, and the `hybridizer` module transcodes it to CUDA
 C++, compiles it at run time for the GPU in the machine, and launches it on
 numpy arrays.
 
 ```python
 import numpy
-import hybridcuda
-from hybcuda import blockDim, blockIdx, gridDim, threadIdx
+import hybridizer
+from hybridizer import blockDim, blockIdx, gridDim, threadIdx
 
 def saxpy(n: int, a: float, x, y):
     i = threadIdx.x + blockIdx.x * blockDim.x
@@ -16,14 +16,13 @@ def saxpy(n: int, a: float, x, y):
         y[i] = a * x[i] + y[i]
         i += blockDim.x * gridDim.x
 
-hybridcuda.initcuda()                         # once per process
-hc = hybridcuda.processfunction(saxpy)        # Python  -> CUDA source
-hc = hybridcuda.cudajitcode(hc)               # CUDA    -> PTX, with NVRTC
-hc = hybridcuda.ptxlinkcode(hc)               # PTX     -> a module for the GPU
+hybridizer.init()                                  # once per process
+hc = hybridizer.processfunction(saxpy)             # Python  -> CUDA source
+hc = hybridizer.compile(hc)                        # CUDA -> PTX -> a module for the GPU
 
 n = 1 << 20
 x, y = numpy.random.rand(n), numpy.random.rand(n)
-hybridcuda.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
+hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
 ```
 
 This document explains how that works. For how to *use* it -- what a kernel
@@ -64,13 +63,13 @@ runs.
  Python function
       |  processfunction      inspect.getsource -> ast -> JSON -> C++ AST
       v                       -> typed expressions -> CUDA source
- hc["cuda"]
-      |  cudajitcode          NVRTC, with hybpython.cuh, for this GPU's
-      v                       architecture
- hc["ptx"]
-      |  ptxlinkcode          the CUDA driver's linker
-      v
- hc["cubin"]
+ hc["source"]
+      |  compile, 1st half    NVRTC, with the runtime headers, for this GPU's
+      v                       architecture (hybridizer.cuda.cudajitcode alone)
+ hc["intermediate"]
+      |  compile, 2nd half    the CUDA driver's linker
+      v                       (hybridizer.cuda.ptxlinkcode alone)
+ hc["binary"]
       |  launch               load the module (cached), map the arguments,
       v                       run, read errors back, unmap
  results in the numpy arrays
@@ -85,11 +84,11 @@ state of a compiled kernel.
 | `target` | `processfunction` | The GPU language the source is written in: `"cuda"`, the only one so far (`processfunction(fn, target="cuda")`) |
 | `kernelname` | `processfunction` | The function's name, which is the entry point's |
 | `argtypes` | `processfunction` | The C++ type of each parameter: `int`, `double`, `hybpython::thing`, or `hybpython::nparray<float>` for an array annotated with its element type |
-| `cuda` | `processfunction` | The generated CUDA source |
+| `source` | `processfunction` | The generated source; also under `cuda` for the CUDA target |
 | `raises` | `processfunction` | One `(type, message, function, file, line)` per `raise` and `assert` |
-| `boundscheck` | `cudajitcode` | Whether the kernel was compiled with index checking |
-| `ptx`, `nvrtclog` | `cudajitcode` | NVRTC's output and its log |
-| `cubin`, `linkerinfo` | `ptxlinkcode` | The linked image and the linker's log |
+| `boundscheck` | `compile` | Whether the kernel was compiled with index checking |
+| `intermediate`, `log` | `compile` | The compiler's output (PTX) and its log; also `ptx`, `nvrtclog` under CUDA |
+| `binary`, `linklog` | `compile` | The linked image and the linker's log; also `cubin`, `linkerinfo` under CUDA |
 
 `launch` also keeps the loaded module in the dict, so a second launch of the
 same kernel does not load it again.
@@ -98,13 +97,13 @@ same kernel does not load it again.
 
 **Reading the source.** The function's source is read with
 `inspect.getsource` and parsed by Python's own `ast` module.
-[hybridcuda_ast.py](hybridcuda_ast.py) exports that tree as JSON,
+[hybridizer_ast.py](hybridizer_ast.py) exports that tree as JSON,
 and [hybast.cpp](hybast.cpp) rebuilds it as C++ nodes.
 
 The detour through JSON is deliberate. The transcoder was first written
 against CPython's C AST, which stopped being a public API after Python 3.7
 and changes shape between versions. The C++ side now owns its node model, in
-the 3.7 vocabulary, and `hybridcuda_ast.py` is the one place that adapts a
+the 3.7 vocabulary, and `hybridizer_ast.py` is the one place that adapts a
 newer Python's tree to it. Supporting a new Python version is a change to
 that file.
 
@@ -195,22 +194,22 @@ instructions. `x` and `y` are things, so `y[i] = ...` goes through
 `index_helper`, which reads the array's tag. Annotated
 `x: NDArray[numpy.float64]`, the same subscript is written
 `index_helper<hybpython::nparray<double>, int, double>` and is a load.
-`hc["cuda"]` holds this text for any kernel; reading it is the first thing to
+`hc["source"]` holds this text for any kernel; reading it is the first thing to
 do when a kernel misbehaves.
 
-### 2. cudajitcode: CUDA to PTX
+### 2. compile, first half: CUDA to PTX
 
 The source is compiled by NVRTC, NVIDIA's run-time compiler, as C++14, with
 `hybpython.cuh` supplied in memory. The target architecture is the one the
 device in the machine reports, capped at what the toolkit supports.
 
-`cudajitcode(hc, False)` compiles without index checking (see
+`compile(hc, boundscheck=False)` compiles without index checking (see
 [Errors](#errors-on-the-device)).
 
 This is the slow step, because the header is template-heavy: 0.1 to 0.3
 seconds for a small kernel. It is done once per kernel.
 
-### 3. ptxlinkcode: PTX to a module
+### 3. compile, second half: PTX to a module
 
 The CUDA driver's linker turns the PTX into an image for the device. The
 image is stored in the dict as bytes.
@@ -257,7 +256,7 @@ how to say that an array is an input: the copy back is most of what an input
 costs. When mapped, the flag changes nothing.
 
 **The module is cached.** The loaded module is kept in the kernel dict and
-reused while the CUDA context and the image are the same. A new `initcuda`
+reused while the CUDA context and the image are the same. A new `init`
 or a new link invalidates it.
 
 **After the kernel**, `launch` waits for it, reads back the error cell (see
@@ -266,10 +265,10 @@ the kernel raised.
 
 ## The runtime header
 
-[hybridcuda/include/hybpython.core.h](hybridcuda/include/hybpython.core.h)
+[hybridizer/include/hybpython.core.h](hybridizer/include/hybpython.core.h)
 is the Python semantics, written once in C++. Every kernel includes
 `hybpython.cuh`, which includes the target's prelude --
-[hybpython.cuda.h](hybridcuda/include/hybpython.cuda.h) for CUDA, the
+[hybpython.cuda.h](hybridizer/include/hybpython.cuda.h) for CUDA, the
 qualifiers, thread indices, atomics, trap and printf as CUDA spells them --
 and then the core. The three are shipped inside the package and handed to
 NVRTC with every kernel.
@@ -297,7 +296,7 @@ NVRTC with every kernel.
 
 CUDA's own names reach a kernel through *intrinsics*: Python objects that
 declare "this name is that C++ name". The transcoder emits the C++ name
-instead of transcoding a body. [hybcuda.py](hybcuda.py) declares
+instead of transcoding a body. [hybridizer/intrinsics.py](hybridizer/intrinsics.py) declares
 the standard ones: `threadIdx`, `blockIdx`, `blockDim`, `gridDim`,
 `syncthreads()`, `shared(dtype, count)` and `atomic_add(a, i, v)`. Its
 `intrinsic` and `intrinsic_type` decorators declare new ones.
@@ -320,7 +319,7 @@ message, the function and the line of the source file.
 writes a reserved code in the same cell and the access is skipped: nothing is
 written, and a read gives zero. `launch` raises `IndexError`, naming the axis
 and the kernel. The check costs about 2 % on a stencil;
-`cudajitcode(hc, False)` removes it.
+`compile(hc, boundscheck=False)` removes it.
 
 **Typed arrays.** `launch` checks each array against its parameter's
 annotation before anything runs, and refuses another dtype by name. What it
@@ -419,10 +418,11 @@ header.
 | `Transcoder/Hybridizer.*` | Expressions, statements, scopes and types |
 | `Transcoder/CUDAKernelWriter.*` | Functions, device functions, module assembly |
 | `Transcoder/HybType.*` | The transcoder's model of C++ types |
-| `hybast.*`, `hybridcuda_ast.py` | The Python AST, from `ast` through JSON to C++ |
-| `hybridcuda/__init__.py` | The package; finds the CUDA DLLs before loading the binary |
-| `hybcuda.py` | The intrinsics a kernel imports |
-| `hybridcuda/include/` | The runtime headers |
+| `hybast.*`, `hybridizer_ast.py` | The Python AST, from `ast` through JSON to C++ |
+| `hybridizer/__init__.py` | The package; finds the CUDA DLLs before loading the binary |
+| `hybridizer/intrinsics.py` | The intrinsics a kernel imports, re-exported as `hybridizer.threadIdx`... |
+| `hybridizer/cuda.py` | What only the CUDA backend has: `initcuda`, `cudajitcode`, `ptxlinkcode` |
+| `hybridizer/include/` | The runtime headers |
 | `samples` | Runnable samples |
 | `tests` | The test scripts below |
 | `setup.py`, `pyproject.toml` | The build, and the wheels for PyPI |
@@ -462,6 +462,6 @@ is supported when it has a case there that runs.
 - **Module-level numbers are folded in at transcode time.** Rebinding one
   after `processfunction` has no effect on the compiled kernel.
 - **One thread at a time.** A CUDA context belongs to the thread that called
-  `initcuda`; `launch` holds the interpreter lock until the kernel is done.
+  `init`; `launch` holds the interpreter lock until the kernel is done.
 - **Passing a lambda or a function as a launch argument** is not available
   on current Python versions. Lambdas written inside a kernel are.

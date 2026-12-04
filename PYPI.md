@@ -1,13 +1,13 @@
-# hybridcuda
+# hybridizer
 
-Write a GPU kernel as an ordinary Python function; hybridcuda transcodes it to
+Write a GPU kernel as an ordinary Python function; hybridizer transcodes it to
 CUDA, compiles it with NVRTC for the GPU in your machine, and launches it on
 numpy arrays.
 
 ```python
 import numpy
-import hybridcuda
-from hybcuda import blockDim, blockIdx, gridDim, threadIdx
+import hybridizer
+from hybridizer import blockDim, blockIdx, gridDim, threadIdx
 
 def vector_add(n: int, a, b, c):
     i = threadIdx.x + blockIdx.x * blockDim.x
@@ -15,19 +15,19 @@ def vector_add(n: int, a, b, c):
         c[i] = a[i] + b[i]
         i += blockDim.x * gridDim.x
 
-hybridcuda.initcuda()
-hc = hybridcuda.ptxlinkcode(hybridcuda.cudajitcode(hybridcuda.processfunction(vector_add)))
+hybridizer.init()
+hc = hybridizer.compile(hybridizer.processfunction(vector_add))
 
 n = 1 << 20
 a, b, c = numpy.random.rand(n), numpy.random.rand(n), numpy.zeros(n)
-hybridcuda.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, a, b, c)
+hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, a, b, c)
 assert numpy.allclose(c, a + b)
 ```
 
 ## Install
 
 ```
-pip install hybridcuda numpy
+pip install hybridizer-python numpy
 ```
 
 You need an NVIDIA GPU and its driver (R580 or newer, the driver that supports

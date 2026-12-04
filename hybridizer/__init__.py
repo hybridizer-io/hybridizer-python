@@ -1,25 +1,31 @@
-"""Transcodes Python functions to CUDA kernels and JITs them.
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
+"""Run ordinary Python functions on a GPU.
 
-    import hybridcuda
+    import hybridizer
+    from hybridizer import threadIdx
 
-    hc = hybridcuda.processfunction(kernel)
-    hc = hybridcuda.cudajitcode(hc)
-    hc = hybridcuda.ptxlinkcode(hc)
-    hybridcuda.launch(hc, 1, 1, 1, 256, 1, 1, 0, 0, out)
+    hybridizer.init()                              # the first usable backend
+    hc = hybridizer.compile(hybridizer.processfunction(kernel))
+    hybridizer.launch(hc, 1, 1, 1, 256, 1, 1, 0, 0, out)
+
+The intrinsics a kernel is written against -- threadIdx, syncthreads, shared,
+atomic_add... -- are importable from here (they live in
+hybridizer.intrinsics). What only one backend has is in a module named after
+it: hybridizer.cuda.
 
 This used to be the extension module itself. It is a package now for one
 reason: the CUDA libraries have to be findable before the binary asks for
 them, and only Python code running first can arrange that.
 
 The binary does not link against CUDA. It loads the driver and NVRTC the first
-time they are needed -- initcuda, cudajitcode -- so `import hybridcuda` and
+time they are needed -- initcuda, cudajitcode -- so `import hybridizer` and
 processfunction work on any machine, a Mac included, and the absence of CUDA
 is reported by the call that needed it.
 
 Python 3.8 stopped searching PATH for an extension module's dependencies, so
 a %PATH% containing the CUDA toolkit no longer helps -- the loader wants
-os.add_dll_directory. Without it, `import hybridcuda` failed with "DLL load
-failed while importing hybridcuda" and nothing said which DLL. It is nvrtc,
+os.add_dll_directory. Without it, `import hybridizer` failed with "DLL load
+failed while importing hybridizer" and nothing said which DLL. It is nvrtc,
 which CUDA 13 puts in %CUDA_PATH%\\bin\\x64 and earlier toolkits in
 %CUDA_PATH%\\bin. There is nowhere to put that call except ahead of the import,
 and nowhere ahead of the import except here.
@@ -132,16 +138,16 @@ def _binary(where):
 
     The binary is what failed, so its name cannot be asked of it. `where` is
     the package directory, which makes the answer absolute -- the previous
-    version printed "hybridcuda\\_hybridcuda*.pyd", relative to a working
+    version printed "hybridizer\\_hybridizer*.pyd", relative to a working
     directory nobody knows, in a message telling someone to run a command on
     it.
     """
     if where is None:
-        return "the hybridcuda extension"
-    for name in sorted(glob.glob(os.path.join(where, "_hybridcuda*"))):
+        return "the hybridizer extension"
+    for name in sorted(glob.glob(os.path.join(where, "_hybridizer*"))):
         if not name.endswith(".py"):
             return name
-    return os.path.join(where, "_hybridcuda*")
+    return os.path.join(where, "_hybridizer*")
 
 
 def _import_failure_message(exc, variable, root, added, nvrtc=None, cuda=None,
@@ -165,7 +171,7 @@ def _import_failure_message(exc, variable, root, added, nvrtc=None, cuda=None,
     misleading at once.
     """
     lines = [str(exc), "",
-             "hybridcuda links against the CUDA driver API (nvcuda.dll, which "
+             "hybridizer links against the CUDA driver API (nvcuda.dll, which "
              "the NVIDIA driver installs) and NVRTC (from the pip package "
              "nvidia-cuda-nvrtc, or from a CUDA toolkit)."]
     if root is None and not added:
@@ -198,7 +204,7 @@ def _import_failure_message(exc, variable, root, added, nvrtc=None, cuda=None,
                 return "\n".join(lines)
             else:
                 lines.append("None of them contains %s, which this build of "
-                             "hybridcuda needs%s." % (nvrtc, built))
+                             "hybridizer needs%s." % (nvrtc, built))
 
     wanted = "bin\\x64\\nvrtc64_*.dll" if nvrtc is None else ("bin\\x64\\" + nvrtc)
     if cuda is not None:
@@ -235,7 +241,7 @@ _CUDA_PATH_VARIABLE, _CUDA_PATH_ROOT, _CUDA_DLL_DIRECTORIES = \
     _add_cuda_dll_directories(_PIP_NVRTC_DIRECTORY)
 
 try:
-    from . import _hybridcuda
+    from . import _hybridizer
 except ImportError as _exc:                                   # pragma: no cover
     # The message the loader gives on Windows names neither the missing DLL nor
     # the reason, so say what was tried. A raise from here is the first thing a
@@ -249,18 +255,26 @@ except ImportError as _exc:                                   # pragma: no cover
     raise
 
 
-# Re-exported by walking the binary rather than by listing its names.
+from . import cuda, intrinsics                                 # noqa: E402
+
+# Re-exported by walking the binary rather than by listing its names, less
+# what a backend module takes: those are reached as hybridizer.cuda.<name>.
 #
 # Directive: do not replace this with a hand-written list of imports. The
 # extension's method table is the one place its surface is declared, and a
 # second copy here is a second place for it to be out of date -- which is the
 # failure this code base has had more of than any other.
 __all__ = []
-for _name in dir(_hybridcuda):
-    if _name.startswith("_"):
+for _name in dir(_hybridizer):
+    if _name.startswith("_") or _name in cuda.__all__:
         continue
-    globals()[_name] = getattr(_hybridcuda, _name)
+    globals()[_name] = getattr(_hybridizer, _name)
     __all__.append(_name)
+for _name in intrinsics.__all__:
+    if not _name.startswith("_"):
+        globals()[_name] = getattr(intrinsics, _name)
+        __all__.append(_name)
+__all__ += ["cuda", "intrinsics"]
 __all__.sort()
 
 del _name
