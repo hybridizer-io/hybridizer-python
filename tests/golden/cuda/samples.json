@@ -1,0 +1,92 @@
+[
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "histogram",
+  "label": "histogram/histogram",
+  "raises": [],
+  "slug": "histogram-histogram"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "block_sums",
+  "label": "reduction/block_sums",
+  "raises": [],
+  "slug": "reduction-block-sums"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "vector_add",
+  "label": "vector_add/vector_add",
+  "raises": [],
+  "slug": "vector-add-vector-add"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "box_blur",
+  "label": "box_blur/box_blur",
+  "raises": [],
+  "slug": "box-blur-box-blur"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "mandelbrot",
+  "label": "mandelbrot/mandelbrot",
+  "raises": [],
+  "slug": "mandelbrot-mandelbrot"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "matmul",
+  "label": "matrix_multiply/matmul",
+  "raises": [],
+  "slug": "matrix-multiply-matmul"
+ },
+ {
+  "argtypes": [
+   "int",
+   "double",
+   "double",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "black_scholes",
+  "label": "black_scholes/black_scholes",
+  "raises": [],
+  "slug": "black-scholes-black-scholes"
+ }
+]

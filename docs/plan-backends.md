@@ -222,6 +222,8 @@ Chaque phase est une suite de petits commits au format Lore (AGENTS.md). Tailles
 
 ### Phase 0 — Filet de non-régression (aucun changement de code produit)
 
+> **Faite le 2026-12-04.** `tests/golden_dump.py`, `tests/ptx_equiv.py`, `tests/golden/cuda/` (238 kernels : 212 cas de couverture, 19 de `gpu_endtoend.py`, 7 samples ; 208 transcrits, 30 refusés) et le stade 5 de `verify.py`. Sur la 3060 Ti : `--check` vert deux fois, et aussi dans l'ordre inverse (aucun état ne fuit d'un appel à l'autre) ; deux empreintes PTX faites dans des processus séparés donnent 0 écart sur 208, donc NVRTC est déterministe et la garde de la phase 1 tient. La garde attrape bien un changement : un fichier de référence modifié à la main donne 1 écart, le générateur modifié d'un espace en donne 208. Différences avec ce qui suit : une seule paire `.cu` + index JSON par groupe plutôt qu'un `.json` par cas ; quatre kernels de `gpu_endtoend.py` définis dans une fonction ne sont pas atteignables par nom et ne sont pas enregistrés ; aucun kernel enregistré ne passe par le nommage `lambda_%p`.
+
 **Fichiers** : nouveaux `PCAPI/tests/golden_dump.py`, `PCAPI/tests/golden/cuda/*.cu` (+ un `.json` par cas), `PCAPI/tests/ptx_equiv.py` ; `tests/verify.py` gagne un stade.
 
 **Contenu**

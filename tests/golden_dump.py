@@ -1,0 +1,314 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
+"""The CUDA source the transcoder generates, recorded, so a refactor can prove
+it changed nothing.
+
+    python tests/golden_dump.py            # rewrite tests/golden/
+    python tests/golden_dump.py --check    # compare with tests/golden/, exit 1 on a difference
+    python tests/golden_dump.py --check --reverse   # the same, kernels in reverse order
+
+Every kernel the tests and samples transcode goes through processfunction:
+
+  coverage   each case registered in tests/coverage.py
+  endtoend   each module-level function tests/gpu_endtoend.py hands to
+             hybridkernel() or processfunction()
+  samples    each module-level function a sample hands to Kernel()
+
+For a kernel that transcodes, hc["cuda"] goes to golden/cuda/<group>/<slug>.cu
+and kernelname, argtypes and raises to golden/cuda/<group>.json. For one the
+transcoder refuses, the message goes to the index instead: a refusal is
+behaviour too, and a refactor that turns one into a different refusal, or into
+generated code, has changed something.
+
+Nothing is compiled or launched, so this needs the built extension and no GPU.
+It is the guard for the backend refactor (docs/plan-backends.md, phases 1 to
+4): the CUDA source has to stay identical to the byte while the code that
+writes it is reorganised. When a change is meant to alter the generated code,
+rewrite the files in the same commit, and the diff of tests/golden/ is the
+review of what changed.
+
+Two things are normalised, and nothing else:
+  - the pointer a lambda's name and include guard are made from when it has no
+    name of its own (CUDAKernelWriter.cpp, "lambda_%p"), which differs from run
+    to run; each distinct pointer becomes P0, P1... in order of first
+    appearance. No recorded kernel takes that path today;
+  - paths: the file in each raises entry becomes its base name, and the path
+    of this checkout becomes <src> anywhere it appears.
+
+Line numbers are part of the output: they are in each raises entry and in
+some generated names (__hyb_slice_<line>_<n>). Editing tests/coverage.py,
+gpu_endtoend.py or a sample moves them, so rewrite the files in that commit too.
+
+--reverse transcodes the kernels in the opposite order. The output must not
+change: if it does, one call to processfunction is leaking state into the
+next.
+"""
+
+import ast
+import difflib
+import importlib.util
+import json
+import os
+import re
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.dirname(HERE)
+SAMPLES = os.path.join(SRC, "samples")
+GOLDEN = os.path.join(HERE, "golden", "cuda")
+
+# The in-place build, the tests' helper modules (coverage.py imports
+# _device_functions), and the samples' common.py.
+for path in (SRC, HERE, SAMPLES):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+import hybridcuda  # noqa: E402
+
+GROUPS = ("coverage", "endtoend", "samples")
+
+
+# ---------------------------------------------------------------------------
+# finding the kernels
+# ---------------------------------------------------------------------------
+
+
+def load(path, name):
+    """Import a file under a name of our choosing.
+
+    tests/coverage.py would otherwise be shadowed by, or shadow, the coverage
+    package from PyPI. Registered in sys.modules before it runs, because the
+    transcoder finds a function's module, and reads its source, through it.
+    """
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def called_with(path, callees):
+    """Names passed as the first argument to any of `callees`, in source order.
+
+    A callee is matched by its last name, so hybridcuda.processfunction(f) and
+    processfunction(f) both count.
+    """
+    with open(path, "r", encoding="utf-8") as source:
+        tree = ast.parse(source.read(), path)
+    names = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not node.args:
+            continue
+        func = node.func
+        callee = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if callee in callees and isinstance(node.args[0], ast.Name):
+            names.append((node.lineno, node.args[0].id))
+    seen, ordered = set(), []
+    for _, name in sorted(names):
+        if name not in seen:
+            seen.add(name)
+            ordered.append(name)
+    return ordered
+
+
+def module_functions(module, names):
+    """The names that are functions defined at the top level of `module`.
+
+    A function defined inside another one (gpu_endtoend's run_misuse has a
+    few) is not reachable by name and is left out; so is a loop variable.
+    Both are returned, so the caller can say how many were skipped.
+    """
+    found, skipped = [], []
+    for name in names:
+        fn = getattr(module, name, None)
+        if callable(fn) and getattr(fn, "__module__", None) == module.__name__:
+            found.append((name, fn))
+        else:
+            skipped.append(name)
+    return found, skipped
+
+
+def kernels():
+    """(group, label, function) for every kernel, and the names skipped."""
+    out, skipped = [], []
+
+    coverage = load(os.path.join(HERE, "coverage.py"), "_golden_coverage")
+    for entry in coverage.CASES:
+        out.append(("coverage", entry[0], entry[1]))
+
+    path = os.path.join(HERE, "gpu_endtoend.py")
+    endtoend = load(path, "_golden_endtoend")
+    found, missed = module_functions(
+        endtoend, called_with(path, ("hybridkernel", "processfunction")))
+    out += [("endtoend", name, fn) for name, fn in found]
+    skipped += ["gpu_endtoend.py:" + name for name in missed]
+
+    for folder in sorted(os.listdir(SAMPLES)):
+        directory = os.path.join(SAMPLES, folder)
+        if not os.path.isdir(directory) or folder.startswith((".", "_")):
+            continue
+        for filename in sorted(os.listdir(directory)):
+            if not filename.endswith(".py"):
+                continue
+            path = os.path.join(directory, filename)
+            stem = filename[:-3]
+            module = load(path, "_golden_sample_" + re.sub(r"\W", "_", folder + "_" + stem))
+            found, missed = module_functions(module, called_with(path, ("Kernel",)))
+            out += [("samples", "%s/%s" % (stem, name), fn) for name, fn in found]
+            skipped += ["%s/%s:%s" % (folder, filename, name) for name in missed]
+
+    return out, skipped
+
+
+# ---------------------------------------------------------------------------
+# transcoding and normalising
+# ---------------------------------------------------------------------------
+
+_POINTER = re.compile(r"(lambda_|__HYBPYTHON_LAMBDA_GUARD_)((?:0x)?[0-9A-Fa-f]{6,})")
+
+
+def normalise(text, pointers):
+    """Replace lambda pointers and this checkout's path; see the docstring."""
+    def stable(match):
+        address = match.group(2).lower()
+        if address not in pointers:
+            pointers[address] = "P%d" % len(pointers)
+        return match.group(1) + pointers[address]
+    text = _POINTER.sub(stable, text)
+    return text.replace(SRC, "<src>")
+
+
+def slug(label, taken):
+    base = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:60].strip("-") or "kernel"
+    name, n = base, 2
+    while name in taken:
+        name = "%s-%d" % (base, n)
+        n += 1
+    taken.add(name)
+    return name
+
+
+def transcode(label, fn):
+    """(index entry, generated source or None) for one kernel."""
+    pointers = {}
+    try:
+        hc = hybridcuda.processfunction(fn)
+    except Exception as exc:  # noqa: BLE001 -- every refusal is recorded
+        return {"label": label, "refused": normalise(str(exc), pointers)}, None
+    raises = []
+    for entry in hc.get("raises", ()):
+        entry = list(entry)
+        if len(entry) >= 4 and isinstance(entry[3], str):
+            entry[3] = os.path.basename(entry[3])
+        raises.append([normalise(x, pointers) if isinstance(x, str) else x for x in entry])
+    source = normalise(hc["cuda"], pointers)
+    return {
+        "label": label,
+        "kernelname": hc.get("kernelname"),
+        "argtypes": list(hc.get("argtypes", ())),
+        "raises": raises,
+    }, source
+
+
+def generate(reverse=False):
+    """{group: (index, {filename: source})}, and the names skipped."""
+    found, skipped = kernels()
+    order = list(reversed(found)) if reverse else found
+    results = {}
+    for group, label, fn in order:
+        results[(group, label, id(fn))] = transcode(label, fn)
+
+    out = {g: ([], {}) for g in GROUPS}
+    taken = {g: set() for g in GROUPS}
+    for group, label, fn in found:           # always written in source order
+        entry, source = results[(group, label, id(fn))]
+        index, files = out[group]
+        name = slug(label, taken[group])
+        entry = dict(entry, slug=name)
+        if source is not None:
+            files[name + ".cu"] = source
+        index.append(entry)
+    return out, skipped
+
+
+# ---------------------------------------------------------------------------
+# writing and checking
+# ---------------------------------------------------------------------------
+
+
+def index_text(index):
+    return json.dumps(index, indent=1, ensure_ascii=False, sort_keys=True) + "\n"
+
+
+def write(out):
+    for group, (index, files) in out.items():
+        directory = os.path.join(GOLDEN, group)
+        if os.path.isdir(directory):
+            shutil.rmtree(directory)
+        os.makedirs(directory)
+        for name, source in files.items():
+            with open(os.path.join(directory, name), "w", encoding="utf-8", newline="") as f:
+                f.write(source)
+        with open(os.path.join(GOLDEN, group + ".json"), "w", encoding="utf-8", newline="") as f:
+            f.write(index_text(index))
+
+
+def read(path):
+    try:
+        with open(path, "r", encoding="utf-8", newline="") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def check(out, show=3):
+    """The number of differences, each printed; the first `show` as diffs."""
+    problems = []
+    for group, (index, files) in out.items():
+        directory = os.path.join(GOLDEN, group)
+        recorded = read(os.path.join(GOLDEN, group + ".json"))
+        if recorded != index_text(index):
+            problems.append(("%s.json" % group, recorded or "", index_text(index)))
+        on_disk = set(os.listdir(directory)) if os.path.isdir(directory) else set()
+        for name in sorted(on_disk | set(files)):
+            old, new = read(os.path.join(directory, name)), files.get(name)
+            if old != new:
+                problems.append(("%s/%s" % (group, name), old or "", new or ""))
+
+    for n, (name, old, new) in enumerate(problems):
+        if n < show:
+            print("--- differs: %s" % name)
+            diff = difflib.unified_diff(old.splitlines(), new.splitlines(),
+                                        "recorded", "generated", lineterm="", n=2)
+            for line in list(diff)[:40]:
+                print("    " + line)
+        else:
+            print("--- differs: %s" % name)
+    return len(problems)
+
+
+def main(argv):
+    out, skipped = generate(reverse="--reverse" in argv)
+    total = sum(len(index) for index, _ in out.values())
+    refused = sum(1 for index, _ in out.values() for e in index if "refused" in e)
+    summary = ", ".join("%s %d" % (g, len(out[g][0])) for g in GROUPS)
+    print("%d kernels (%s): %d transcoded, %d refused" % (total, summary, total - refused, refused))
+    if skipped:
+        print("not reachable by name, so not recorded: %s" % ", ".join(skipped))
+
+    if "--check" in argv:
+        n = check(out)
+        if n:
+            print("%d file(s) differ from tests/golden/cuda; if the change is "
+                  "intended, run tests/golden_dump.py and commit the result" % n)
+            return 1
+        print("generated source matches tests/golden/cuda")
+        return 0
+
+    write(out)
+    print("wrote %s" % os.path.relpath(GOLDEN, SRC))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

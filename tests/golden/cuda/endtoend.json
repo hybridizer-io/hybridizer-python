@@ -1,0 +1,262 @@
+[
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "saxpy",
+  "label": "saxpy",
+  "raises": [],
+  "slug": "saxpy"
+ },
+ {
+  "argtypes": [
+   "int",
+   "double",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "saxpy_typed",
+  "label": "saxpy_typed",
+  "raises": [],
+  "slug": "saxpy-typed"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "reverse_in_block",
+  "label": "reverse_in_block",
+  "raises": [],
+  "slug": "reverse-in-block"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "block_sum",
+  "label": "block_sum",
+  "raises": [],
+  "slug": "block-sum"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "mandelbrot",
+  "label": "mandelbrot",
+  "raises": [],
+  "slug": "mandelbrot"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "histogram",
+  "label": "histogram",
+  "raises": [],
+  "slug": "histogram"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "claim_a_slot",
+  "label": "claim_a_slot",
+  "raises": [],
+  "slug": "claim-a-slot"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "wide_add",
+  "label": "wide_add",
+  "raises": [],
+  "slug": "wide-add"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "wide_literals",
+  "label": "wide_literals",
+  "raises": [],
+  "slug": "wide-literals"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "scaled_fill",
+  "label": "scaled_fill",
+  "raises": [],
+  "slug": "scaled-fill"
+ },
+ {
+  "argtypes": [
+   "int",
+   "double",
+   "hybpython::thing"
+  ],
+  "kernelname": "scaled_fill_typed",
+  "label": "scaled_fill_typed",
+  "raises": [],
+  "slug": "scaled-fill-typed"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "raising",
+  "label": "raising",
+  "raises": [
+   [
+    "IndexError",
+    "thread three",
+    "raising",
+    "gpu_endtoend.py",
+    697
+   ],
+   [
+    "AssertionError",
+    "too many threads",
+    "raising",
+    "gpu_endtoend.py",
+    699
+   ],
+   [
+    "HomeMadeError",
+    "mine",
+    "raising",
+    "gpu_endtoend.py",
+    704
+   ],
+   [
+    "KeyError",
+    "",
+    "raising",
+    "gpu_endtoend.py",
+    707
+   ],
+   [
+    "ValueError",
+    "negative",
+    "checked_half",
+    "gpu_endtoend.py",
+    689
+   ]
+  ],
+  "slug": "raising"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "from_the_end",
+  "label": "from_the_end",
+  "raises": [],
+  "slug": "from-the-end"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "outside",
+  "label": "outside",
+  "raises": [],
+  "slug": "outside"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "write_both",
+  "label": "write_both",
+  "raises": [],
+  "slug": "write-both"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "add_into",
+  "label": "add_into",
+  "raises": [],
+  "slug": "add-into"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing"
+  ],
+  "kernelname": "raise_after_writing",
+  "label": "raise_after_writing",
+  "raises": [
+   [
+    "ValueError",
+    "five",
+    "raise_after_writing",
+    "gpu_endtoend.py",
+    912
+   ]
+  ],
+  "slug": "raise-after-writing"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<int16_t>"
+  ],
+  "kernelname": "stencil_typed",
+  "label": "stencil_typed",
+  "raises": [],
+  "slug": "stencil-typed"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "through_a_function",
+  "label": "through_a_function",
+  "raises": [],
+  "slug": "through-a-function"
+ }
+]

@@ -54,6 +54,15 @@ python setup.py build_ext --inplace
 | `python tests/verify.py --skip-gpu` | A CUDA toolkit |
 | `python tests/verify.py` | A CUDA toolkit and an NVIDIA GPU |
 | `python samples/run_all.py` | An NVIDIA GPU |
+| `python tests/golden_dump.py --check` | The built extension; nothing is compiled or launched |
+| `python tests/ptx_equiv.py --out a.json` | A CUDA toolkit and an NVIDIA GPU |
+
+`golden_dump.py` compares the CUDA generated for every kernel of the tests
+and samples with `tests/golden/cuda`. A change that is meant to alter the
+generated code rewrites those files in the same commit (`python
+tests/golden_dump.py`), and their diff is the review of what changed.
+`ptx_equiv.py` fingerprints the PTX of the same kernels, to compare two trees
+on one machine when the runtime header changes.
 
 `tests/coverage.py` is the reference for what the language support is: a
 construct is supported when it has a case there that runs.

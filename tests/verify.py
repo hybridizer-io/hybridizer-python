@@ -1,10 +1,10 @@
 """The whole verification sweep, in one command, on Linux or Windows.
 
-    python tests/verify.py                 # all four stages
+    python tests/verify.py                 # all five stages
     python tests/verify.py --skip-gpu      # only the two that need no device
     python tests/verify.py --arch sm_89    # override the compute capability
 
-Four stages, in the order that puts the cheapest first:
+Five stages, in the order that puts the cheapest first:
 
   1  hybast round-trip     Python -> JSON -> C++ AST, 80 checks. No CUDA.
   2  offline nvcc          hybpython.cuh compiled host+device by nvcc, which
@@ -15,6 +15,8 @@ Four stages, in the order that puts the cheapest first:
                            CPU reference.
   4  coverage matrix       one small kernel per language feature, each result
                            compared with a value computed by this interpreter.
+  5  golden source         the CUDA generated for every kernel above, compared
+                           with tests/golden/cuda (golden_dump.py --check).
 
 Exit code is the number of failed stages, so zero means everything the machine
 could run, ran.
@@ -228,6 +230,14 @@ def check_coverage():
     return code == 0, "" if code == 0 else "see above"
 
 
+@stage(5, "golden source")
+def check_golden():
+    code, out = run([sys.executable, os.path.join(HERE, "golden_dump.py"), "--check"],
+                    cwd=SRC, env={"PYTHONPATH": SRC})
+    print(indent("\n".join(l for l in out.splitlines() if l.strip())[-4000:]))
+    return code == 0, "" if code == 0 else "see above"
+
+
 # ---------------------------------------------------------------------------
 
 
@@ -275,12 +285,13 @@ def main():
     check_roundtrip()
     check_offline(arch)
     if skip_gpu:
-        print("############ 3, 4. device stages ############")
+        print("############ 3-5. device stages ############")
         print("  SKIPPED: --skip-gpu")
         print()
     else:
         check_endtoend()
         check_coverage()
+        check_golden()
 
     print("############ summary ############")
     failed = [n for n, v in RESULTS if v is False]

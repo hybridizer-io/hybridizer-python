@@ -21,6 +21,9 @@ exclude hybridcuda/_build_info.py
 # unpacked archive. The point of putting the sweep in the repository was that
 # another machine could run it; an sdist without it defeats that.
 recursive-include tests *.py *.cpp *.cu *.sh
+# And the recorded generator output that tests/golden_dump.py --check compares
+# against, which is .json as well as .cu.
+recursive-include tests/golden *
 
 # setup.py reads it for the PyPI page; an sdist without it builds a package
 # with an empty description.
