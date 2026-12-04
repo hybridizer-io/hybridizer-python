@@ -414,6 +414,7 @@ header.
 | `Runtime/Backend.h` | What the extension asks of a GPU runtime; nothing else names one |
 | `Runtime/Marshaller.h` | Python arguments to device parameters, and back |
 | `Backends/Cuda/CudaBackend.cpp` | The CUDA backend: the driver API and NVRTC |
+| `Backends/Cuda/CudaApi.*` | The driver and NVRTC calls, declared here and loaded at run time |
 | `Transcoder/TargetDialect.*` | What the generated source spells differently per GPU language |
 | `Transcoder/Hybridizer.*` | Expressions, statements, scopes and types |
 | `Transcoder/CUDAKernelWriter.*` | Functions, device functions, module assembly |
@@ -428,8 +429,8 @@ header.
 
 ## Building and testing
 
-Build the extension in place, from the root of the repository, with a CUDA toolkit and a
-C++ compiler:
+Build the extension in place, from the root of the repository, with a C++
+compiler -- no CUDA toolkit, see the README:
 
 ```
 python setup.py build_ext --inplace

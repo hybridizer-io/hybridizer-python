@@ -678,9 +678,20 @@ static bool StoreCachedModule(PyObject* kernel, const char* key, hybpy::Module* 
 
 // The backend's own status code: 0 when a context is current. A CUresult under
 // CUDA, which is what callers have always compared with.
+//
+// Raises instead when the runtime is not on the machine at all. That used to be
+// an ImportError, the extension being linked against the driver and NVRTC; they
+// are loaded on first use now, so import works everywhere and this is where
+// their absence shows.
 static PyObject* hybridcuda_initcuda(PyObject* self, PyObject* args)
 {
-	return PyLong_FromLong(hybpy::ActiveBackend().init().code);
+	const hybpy::Status status = hybpy::ActiveBackend().init();
+	if (status.kind == hybpy::Status::Unavailable)
+	{
+		PyErr_Format(PyExc_RuntimeError, "initcuda: %s", status.name.c_str());
+		return nullptr;
+	}
+	return PyLong_FromLong(status.code);
 }
 
 #include "Runtime/Marshaller.h"

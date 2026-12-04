@@ -7,10 +7,11 @@
 # $CUDA_PATH/lib/x64. Flags are now selected per toolchain, and distutils has
 # been replaced by setuptools (distutils was removed from the stdlib in 3.12).
 #
-# Constraint: NVRTC and the CUDA driver API are required to build; there is no
-# CPU fallback in this extension. On a host without a CUDA toolkit you can
-# still exercise the front half of the pipeline with tests/run.sh, which builds
-# only hybast.cpp and needs nothing but Python headers.
+# No CUDA toolkit is needed to build: the extension loads the driver and NVRTC
+# at run time (Backends/Cuda/CudaApi.cpp), so it builds and imports anywhere,
+# and processfunction works on a machine with no GPU at all. A toolkit, when
+# there is one, only says which NVRTC to depend on (nvrtc_requirement) and what
+# _build_info.py records.
 
 import glob
 import os
@@ -23,48 +24,29 @@ from setuptools import Extension, setup
 IS_WINDOWS = sys.platform == "win32"
 
 
-def cuda_paths():
+def cuda_root():
+    """The CUDA toolkit on this machine, or None: it is optional."""
     root = os.environ.get("CUDA_PATH") or os.environ.get("CUDA_HOME")
     if not root:
         for candidate in ("/usr/local/cuda", "/opt/cuda"):
             if os.path.isdir(candidate):
                 root = candidate
                 break
-    if not root:
-        raise SystemExit(
-            "set CUDA_PATH (or CUDA_HOME) to a CUDA toolkit; hybridcuda links "
-            "against the CUDA driver API and NVRTC"
-        )
-
-    include = os.path.join(root, "include")
-    if IS_WINDOWS:
-        libdirs = [os.path.join(root, "lib", "x64")]
-    else:
-        # lib64 on most distributions, lib on others; keep both.
-        libdirs = [
-            d
-            for d in (os.path.join(root, "lib64"), os.path.join(root, "lib"))
-            if os.path.isdir(d)
-        ]
-        # A build machine without a GPU driver -- the manylinux container the
-        # wheels are built in -- has no libcuda.so; the toolkit ships a stub
-        # to link against instead. Linked only: it is not added to the rpath,
-        # because at run time the real one comes from the driver.
-        libdirs += [os.path.join(d, "stubs") for d in libdirs
-                    if os.path.isfile(os.path.join(d, "stubs", "libcuda.so"))]
-    return root, include, libdirs
+    return root
 
 
-CUDA_ROOT, CUDA_INCLUDE, CUDA_LIBDIRS = cuda_paths()
+CUDA_ROOT = cuda_root()
+CUDA_INCLUDE = os.path.join(CUDA_ROOT, "include") if CUDA_ROOT else None
 
 
 def cuda_version():
-    """The CUDA_VERSION the extension will compile against, or None.
+    """The toolkit's CUDA_VERSION, or None when there is no toolkit.
 
-    Read from the toolkit's own cuda.h, which is the same number the C++ sees
-    -- hybridcuda_initcuda switches on it, because CUDA 13 gave cuCtxCreate a
-    fourth parameter.
+    Read from its cuda.h. Only the NVRTC dependency and _build_info.py use it:
+    the extension itself compiles the same without one.
     """
+    if CUDA_INCLUDE is None:
+        return None
     try:
         with open(os.path.join(CUDA_INCLUDE, "cuda.h"), "r",
                   encoding="utf-8", errors="replace") as header:
@@ -87,7 +69,7 @@ def nvrtc_dll():
     release nobody here has seen. The file that is there is the file the binary
     will ask for, because it is the toolkit being linked against.
     """
-    if not IS_WINDOWS:
+    if not IS_WINDOWS or CUDA_ROOT is None:
         return None
     # Matched by shape rather than by excluding suffixes. CUDA 13.0's bin\x64
     # holds nvrtc64_130_0.dll, nvrtc64_130_0.alt.dll and
@@ -175,21 +157,19 @@ def long_description():
 
 if IS_WINDOWS:
     extra_compile_args = ["/EHsc"]
-    extra_link_args = []
 else:
     extra_compile_args = ["-std=c++14", "-fexceptions"]
-    extra_link_args = ["-Wl,-rpath," + d for d in CUDA_LIBDIRS
-                       if os.path.basename(d) != "stubs"]
+
+# dlopen is in libc from glibc 2.34; the manylinux_2_28 image is older.
+libraries = ["dl"] if sys.platform.startswith("linux") else []
 
 hybridcuda = Extension(
     "hybridcuda._hybridcuda",
     language="c++",
     define_macros=[("PYTHONCAPI_EXPORTS", None), ("NDEBUG", None)],
-    include_dirs=[".", CUDA_INCLUDE],
-    library_dirs=CUDA_LIBDIRS,
-    libraries=["cuda", "nvrtc"],
+    include_dirs=["."],
+    libraries=libraries,
     extra_compile_args=extra_compile_args,
-    extra_link_args=extra_link_args,
     sources=[
         "dllmain.cpp",  # empty translation unit off Windows
         "CUDAPython.cpp",
@@ -202,6 +182,7 @@ hybridcuda = Extension(
         "Transcoder/HybridPythonWriter.cpp",
         "Transcoder/TargetDialect.cpp",
         "Backends/Cuda/CudaBackend.cpp",
+        "Backends/Cuda/CudaApi.cpp",
     ],
 )
 

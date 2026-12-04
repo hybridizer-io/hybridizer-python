@@ -1,10 +1,10 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 //
-// The CUDA backend: the driver API and NVRTC behind Runtime/Backend.h. The
-// only file of the extension that names either.
+// The CUDA backend: the driver API and NVRTC behind Runtime/Backend.h. With
+// CudaApi.{h,cpp}, the only files of the extension that name either. Both are
+// loaded at run time, on first use; nothing here links against them.
 
-#include "nvrtc.h" // runtime compilation of C++
-#include <cuda.h> // cuda driver 
+#include "CudaApi.h"
 
 #include "../../Runtime/Backend.h"
 #include "../../Transcoder/TargetDialect.h"
@@ -14,6 +14,8 @@
 #include <map>
 #include <string>
 #include <vector>
+
+using namespace cudrv;
 
 // Which architecture to compile a generated kernel for.
 //
@@ -39,12 +41,15 @@
 // forward from there, which is exactly what it was already doing from sm_52.
 static std::string TargetArchOption()
 {
+	std::string nodriver;
+	if (!LoadDriver(&nodriver))
+		return std::string();
 	CUdevice dev;
 	int major = 0, minor = 0;
-	if ((::cuCtxGetDevice(&dev) != CUDA_SUCCESS) ||
-		(::cuDeviceGetAttribute(&major,
+	if ((cuCtxGetDevice(&dev) != CUDA_SUCCESS) ||
+		(cuDeviceGetAttribute(&major,
 			CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR, dev) != CUDA_SUCCESS) ||
-		(::cuDeviceGetAttribute(&minor,
+		(cuDeviceGetAttribute(&minor,
 			CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR, dev) != CUDA_SUCCESS) ||
 		(major <= 0))
 		// No context yet, or a driver that would not say. NVRTC's default is
@@ -53,15 +58,15 @@ static std::string TargetArchOption()
 
 	int want = major * 10 + minor;
 
-#if defined(CUDA_VERSION) && (CUDA_VERSION >= 11020)
 	// nvrtcGetSupportedArchs arrived in 11.2. Without it, ask for the device's
 	// own and let a compile failure say so, which is the older behaviour for a
 	// card the toolkit has never heard of.
 	int count = 0;
-	if ((::nvrtcGetNumSupportedArchs(&count) == NVRTC_SUCCESS) && (count > 0))
+	if ((nvrtcGetNumSupportedArchs != nullptr) && (nvrtcGetSupportedArchs != nullptr) &&
+		(nvrtcGetNumSupportedArchs(&count) == NVRTC_SUCCESS) && (count > 0))
 	{
 		std::vector<int> archs((size_t)count, 0);
-		if (::nvrtcGetSupportedArchs(&archs[0]) == NVRTC_SUCCESS)
+		if (nvrtcGetSupportedArchs(&archs[0]) == NVRTC_SUCCESS)
 		{
 			// The list is ascending. The highest one this device can run, or
 			// -- for a device older than anything the toolkit supports, which
@@ -75,7 +80,6 @@ static std::string TargetArchOption()
 			want = best;
 		}
 	}
-#endif
 
 	return "--gpu-architecture=compute_" + std::to_string(want);
 }
@@ -98,21 +102,22 @@ static std::pair<std::string, std::string> GeneratePTX(const std::string& cuda,
 	nvrtcProgram prog;
 	// Named, so NVRTC diagnostics say "jitted.cu" instead of
 	// "default_program".
-	nvres = ::nvrtcCreateProgram(&prog, cuda.c_str(), "jitted.cu", (int)headers.size(), contents, names);
+	nvres = nvrtcCreateProgram(&prog, cuda.c_str(), "jitted.cu", (int)headers.size(), contents, names);
 
 	// A vector rather than an array, because the architecture is a string
 	// built at run time and the option is left out entirely when there is no
 	// context to ask.
 	std::vector<const char*> opts;
 	opts.push_back("--std=c++14");
-#if defined(CUDA_VERSION) && CUDA_VERSION >= 11040
 	// hybpython.cuh is full of MSVC #pragma region/endregion markers.
 	// NVRTC warns on each one (diagnostic 161); that is ~5kB of noise in
 	// front of whatever actually went wrong. --diag-suppress is only
 	// documented from CUDA 11.4 on, and NVRTC rejects an option it does
-	// not know outright, so an older toolkit keeps the noise instead.
-	opts.push_back("--diag-suppress=161");
-#endif
+	// not know outright, so an older NVRTC keeps the noise instead.
+	int nvmajor = 0, nvminor = 0;
+	if ((nvrtcVersion(&nvmajor, &nvminor) == NVRTC_SUCCESS) &&
+		((nvmajor > 11) || ((nvmajor == 11) && (nvminor >= 4))))
+		opts.push_back("--diag-suppress=161");
 	const std::string arch = TargetArchOption();
 	if (!arch.empty())
 		opts.push_back(arch.c_str());
@@ -124,7 +129,7 @@ static std::pair<std::string, std::string> GeneratePTX(const std::string& cuda,
 	for (const std::string& d : defineopts)
 		opts.push_back(d.c_str());
 
-	nvres = ::nvrtcCompileProgram(prog, (int)(opts.size()), &opts[0]);
+	nvres = nvrtcCompileProgram(prog, (int)(opts.size()), &opts[0]);
 
 	// Careful with the sizes here: a failed compile leaves ptxSize at zero,
 	// and nvrtcGetPTXSize does not touch it on error, so neither buffer can
@@ -133,10 +138,10 @@ static std::pair<std::string, std::string> GeneratePTX(const std::string& cuda,
 	std::string resLog;
 	{
 		size_t logSize = 0;
-		if (::nvrtcGetProgramLogSize(prog, &logSize) == NVRTC_SUCCESS && logSize > 1)
+		if (nvrtcGetProgramLogSize(prog, &logSize) == NVRTC_SUCCESS && logSize > 1)
 		{
 			resLog.resize(logSize);
-			if (::nvrtcGetProgramLog(prog, &resLog[0]) != NVRTC_SUCCESS)
+			if (nvrtcGetProgramLog(prog, &resLog[0]) != NVRTC_SUCCESS)
 				resLog.clear();
 			else
 				resLog.resize(::strlen(resLog.c_str()));
@@ -144,16 +149,16 @@ static std::pair<std::string, std::string> GeneratePTX(const std::string& cuda,
 
 		size_t ptxSize = 0;
 		if (nvres == NVRTC_SUCCESS &&
-			::nvrtcGetPTXSize(prog, &ptxSize) == NVRTC_SUCCESS && ptxSize > 1)
+			nvrtcGetPTXSize(prog, &ptxSize) == NVRTC_SUCCESS && ptxSize > 1)
 		{
 			resPtx.resize(ptxSize);
-			if (::nvrtcGetPTX(prog, &resPtx[0]) != NVRTC_SUCCESS)
+			if (nvrtcGetPTX(prog, &resPtx[0]) != NVRTC_SUCCESS)
 				resPtx.clear();
 			else
 				resPtx.resize(::strlen(resPtx.c_str()));
 		}
 
-		::nvrtcDestroyProgram(&prog);
+		nvrtcDestroyProgram(&prog);
 	}
 
 	if (nvres != NVRTC_SUCCESS)
@@ -161,7 +166,7 @@ static std::pair<std::string, std::string> GeneratePTX(const std::string& cuda,
 		// The caller decides a compile failed by getting no PTX back, so the
 		// reason has to travel in the log.
 		resPtx.clear();
-		resLog.insert(0, std::string("nvrtc: ") + ::nvrtcGetErrorString(nvres) + "\n");
+		resLog.insert(0, std::string("nvrtc: ") + nvrtcGetErrorString(nvres) + "\n");
 	}
 
 	delete[] contents;
@@ -240,7 +245,7 @@ static std::pair<std::string, std::string> GenerateModule(const std::string& ptx
 				(cures == CUDA_ERROR_INVALID_CONTEXT || cures == CUDA_ERROR_NOT_INITIALIZED)
 					? " -- call hybridcuda.initcuda() first" : "");
 		if (lState != nullptr)
-			::cuLinkDestroy(lState);
+			cuLinkDestroy(lState);
 		return std::pair<std::string, std::string>(info_log, error_log);
 	}
 }
@@ -277,6 +282,19 @@ namespace hybpy
 	static CUmodule AsCu(Module* m) { return reinterpret_cast<CUmodule>(m); }
 	static CUfunction AsCu(Kernel* k) { return reinterpret_cast<CUfunction>(k); }
 
+	// The driver, loaded on first use. False, with `s` saying what was looked
+	// for and where, when it is not on this machine.
+	static bool Driver(Status* s)
+	{
+		std::string why;
+		if (LoadDriver(&why))
+			return true;
+		s->kind = Status::Unavailable;
+		s->code = -1;
+		s->name = why;
+		return false;
+	}
+
 	class CudaBackend : public Backend
 	{
 		// One id per context this backend created, so that a module loaded
@@ -292,7 +310,7 @@ namespace hybpy
 				return s;
 			s.code = (int)cures;
 			const char* name = nullptr;
-			if ((::cuGetErrorName(cures, &name) != CUDA_SUCCESS) || (name == nullptr))
+			if ((cuGetErrorName(cures, &name) != CUDA_SUCCESS) || (name == nullptr))
 				name = "unknown error";
 			s.name = name;
 			switch (cures)
@@ -324,27 +342,27 @@ namespace hybpy
 
 		Status init() override
 		{
-			CUresult cures = ::cuInit(0);
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return unavailable;
+			CUresult cures = cuInit(0);
 			CUdevice dev;
 			CUcontext ctx = nullptr;
 
 			// create context
 			if (cures == CUDA_SUCCESS)
 				// at the moment, only use device zero
-				cures = ::cuDeviceGet(&dev, 0);
+				cures = cuDeviceGet(&dev, 0);
 			if (cures == CUDA_SUCCESS)
 			{
 				// CUDA 13 renamed cuCtxCreate's implementation to _v4 and gave it a
-				// fourth parameter, a CUctxCreateParams* for green contexts. Nothing
-				// Windows-specific: a CUDA 13 toolkit on Linux fails to compile here
-				// just the same, which is why this is version-gated and not
-				// platform-gated.
-#if defined(CUDA_VERSION) && (CUDA_VERSION >= 13000)
-				cures = ::cuCtxCreate(&ctx, NULL,
-					CU_CTX_MAP_HOST | CU_CTX_SCHED_BLOCKING_SYNC, dev);
-#else
-				cures = ::cuCtxCreate(&ctx, CU_CTX_MAP_HOST | CU_CTX_SCHED_BLOCKING_SYNC, dev);
-#endif
+				// fourth parameter, a CUctxCreateParams* for green contexts.
+				// Whichever the driver has; CudaApi.cpp binds one of the two.
+				if (cuCtxCreate_v4 != nullptr)
+					cures = cuCtxCreate_v4(&ctx, nullptr,
+						CU_CTX_MAP_HOST | CU_CTX_SCHED_BLOCKING_SYNC, dev);
+				else
+					cures = cuCtxCreate_v2(&ctx, CU_CTX_MAP_HOST | CU_CTX_SCHED_BLOCKING_SYNC, dev);
 			}
 			// Every module loaded so far belongs to the context this one now
 			// sits on top of.
@@ -355,8 +373,11 @@ namespace hybpy
 
 		uint64_t contextId() override
 		{
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return 0;
 			CUcontext current = nullptr;
-			if ((::cuCtxGetCurrent(&current) != CUDA_SUCCESS) || (current == nullptr))
+			if ((cuCtxGetCurrent(&current) != CUDA_SUCCESS) || (current == nullptr))
 				return 0;
 			auto found = _ids.find(current);
 			return (found == _ids.end()) ? 0 : found->second;
@@ -365,6 +386,13 @@ namespace hybpy
 		void compile(const std::string& source, const std::map<std::string, std::string>& headers,
 			const std::vector<std::string>& defines, std::string* intermediate, std::string* log) override
 		{
+			std::string why;
+			if (!LoadNvrtc(&why))
+			{
+				intermediate->clear();
+				*log = why;
+				return;
+			}
 			std::pair<std::string, std::string> ptxlog = GeneratePTX(source, headers, defines);
 			*intermediate = ptxlog.first;
 			*log = ptxlog.second;
@@ -373,6 +401,14 @@ namespace hybpy
 		void link(const std::string& intermediate, std::string* image,
 			std::string* infolog, std::string* errorlog) override
 		{
+			Status unavailable;
+			if (!Driver(&unavailable))
+			{
+				image->clear();
+				infolog->clear();
+				*errorlog = unavailable.name;
+				return;
+			}
 			std::pair<std::string, std::string> logs = GenerateModule(intermediate, image);
 			*infolog = logs.first;
 			*errorlog = logs.second;
@@ -380,31 +416,43 @@ namespace hybpy
 
 		Status loadModule(const void* image, Module** out) override
 		{
+			*out = nullptr;
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return unavailable;
 			CUmodule module = nullptr;
-			const Status s = Check(::cuModuleLoadData(&module, image));
+			const Status s = Check(cuModuleLoadData(&module, image));
 			*out = s.ok() ? reinterpret_cast<Module*>(module) : nullptr;
 			return s;
 		}
 
 		void unloadModule(Module* module) override
 		{
-			if (module != nullptr)
-				::cuModuleUnload(AsCu(module));
+			Status unavailable;
+			if ((module != nullptr) && Driver(&unavailable))
+				cuModuleUnload(AsCu(module));
 		}
 
 		Status kernel(Module* module, const char* name, Kernel** out) override
 		{
+			*out = nullptr;
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return unavailable;
 			CUfunction function = nullptr;
-			const Status s = Check(::cuModuleGetFunction(&function, AsCu(module), name));
+			const Status s = Check(cuModuleGetFunction(&function, AsCu(module), name));
 			*out = s.ok() ? reinterpret_cast<Kernel*>(function) : nullptr;
 			return s;
 		}
 
 		Status functionPointer(Module* module, const char* symbol, void** out) override
 		{
+			Status s;
+			if (!Driver(&s))
+				return s;
 			CUdeviceptr funcptrdev;
 			size_t ptrsize = 0;
-			Status s = Check(::cuModuleGetGlobal(&funcptrdev, &ptrsize, AsCu(module), symbol));
+			s = Check(cuModuleGetGlobal(&funcptrdev, &ptrsize, AsCu(module), symbol));
 			if (!s.ok())
 				return s;
 			if (ptrsize != sizeof(void*))
@@ -414,68 +462,94 @@ namespace hybpy
 				return s;
 			}
 			// this is the pointer to d_func, we want to read from it
-			return Check(::cuMemcpyDtoH(out, funcptrdev, ptrsize));
+			return Check(cuMemcpyDtoH(out, funcptrdev, ptrsize));
 		}
 
 		Status alloc(size_t bytes, devptr* out) override
 		{
+			*out = 0;
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return unavailable;
 			CUdeviceptr p = 0;
-			const Status s = Check(::cuMemAlloc(&p, bytes));
+			const Status s = Check(cuMemAlloc(&p, bytes));
 			*out = s.ok() ? (devptr)p : 0;
 			return s;
 		}
 
 		void release(devptr p) override
 		{
-			::cuMemFree((CUdeviceptr)p);
+			Status unavailable;
+			if (Driver(&unavailable))
+				cuMemFree((CUdeviceptr)p);
 		}
 
 		Status toDevice(devptr dst, const void* src, size_t bytes) override
 		{
-			return Check(::cuMemcpyHtoD((CUdeviceptr)dst, src, bytes));
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return unavailable;
+			return Check(cuMemcpyHtoD((CUdeviceptr)dst, src, bytes));
 		}
 
 		Status toHost(void* dst, devptr src, size_t bytes) override
 		{
-			return Check(::cuMemcpyDtoH(dst, (CUdeviceptr)src, bytes));
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return unavailable;
+			return Check(cuMemcpyDtoH(dst, (CUdeviceptr)src, bytes));
 		}
 
 		devptr mapHost(void* host, size_t bytes) override
 		{
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return 0;
 			return (devptr)(uintptr_t)MapData(host, bytes);
 		}
 
 		void unmapHost(void* host) override
 		{
-			UnMapData(host);
+			Status unavailable;
+			if (Driver(&unavailable))
+				UnMapData(host);
 		}
 
 		Status launch(Kernel* kernel, const unsigned grid[3], const unsigned block[3],
 			unsigned sharedBytes, void* stream, void** args) override
 		{
-			return Check(::cuLaunchKernel(AsCu(kernel), grid[0], grid[1], grid[2],
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return unavailable;
+			return Check(cuLaunchKernel(AsCu(kernel), grid[0], grid[1], grid[2],
 				block[0], block[1], block[2], sharedBytes, (CUstream)stream, args, nullptr));
 		}
 
 		Status synchronize() override
 		{
-			return Check(::cuCtxSynchronize());
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return unavailable;
+			return Check(cuCtxSynchronize());
 		}
 
 		int takeRaised(Module* module) override
 		{
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return 0;
 			int raised = 0;
 			CUdeviceptr cell = 0;
 			size_t cellsize = 0;
-			if ((::cuModuleGetGlobal(&cell, &cellsize, AsCu(module), "hybpython_raised") == CUDA_SUCCESS) &&
+			if ((cuModuleGetGlobal(&cell, &cellsize, AsCu(module), "hybpython_raised") == CUDA_SUCCESS) &&
 				(cellsize == sizeof(int)))
 			{
-				if (::cuMemcpyDtoH(&raised, cell, sizeof(int)) != CUDA_SUCCESS)
+				if (cuMemcpyDtoH(&raised, cell, sizeof(int)) != CUDA_SUCCESS)
 					raised = 0;
 				else if (raised != 0)
 				{
 					const int none = 0;
-					::cuMemcpyHtoD(cell, &none, sizeof(int));
+					cuMemcpyHtoD(cell, &none, sizeof(int));
 				}
 			}
 			return raised;

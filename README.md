@@ -39,12 +39,17 @@ the package and its modules keep their current names, `hybridcuda` and
 
 ## Building
 
-With a CUDA toolkit (13.0) and a C++ compiler, from the root of the
-repository:
+With a C++ compiler, from the root of the repository:
 
 ```
 python setup.py build_ext --inplace
 ```
+
+No CUDA toolkit is needed, on any system: the extension loads the NVIDIA
+driver and NVRTC the first time it needs them. Without them, `import
+hybridcuda` and `processfunction` still work, and `initcuda` says what is
+missing. To run kernels you need the driver and NVRTC (`pip install
+"nvidia-cuda-nvrtc==13.0.*"`, or a CUDA toolkit).
 
 ## Testing
 
@@ -54,7 +59,7 @@ python setup.py build_ext --inplace
 | `python tests/verify.py --skip-gpu` | A CUDA toolkit |
 | `python tests/verify.py` | A CUDA toolkit and an NVIDIA GPU |
 | `python samples/run_all.py` | An NVIDIA GPU |
-| `python tests/golden_dump.py --check` | The built extension; nothing is compiled or launched |
+| `python tests/golden_dump.py --check` | The built extension, on any system; nothing is compiled or launched |
 | `python tests/ptx_equiv.py --out a.json` | A CUDA toolkit and an NVIDIA GPU |
 
 `golden_dump.py` compares the CUDA generated for every kernel of the tests

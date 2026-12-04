@@ -32,6 +32,7 @@ namespace hybpy
 		enum Kind
 		{
 			Ok = 0,
+			Unavailable,    // the runtime's libraries are not on this machine
 			NoContext,      // nothing initialised on this thread
 			InvalidValue,   // a parameter the runtime would not take
 			Trapped,        // a thread of the kernel stopped the device
@@ -40,7 +41,8 @@ namespace hybpy
 
 		Kind kind = Ok;
 		int code = 0;       // the backend's own code: a CUresult under CUDA
-		std::string name;   // and its name: "CUDA_ERROR_LAUNCH_FAILED"
+		std::string name;   // and its name: "CUDA_ERROR_LAUNCH_FAILED", or for
+		                    // Unavailable, what was looked for and where
 
 		bool ok() const { return kind == Ok; }
 	};

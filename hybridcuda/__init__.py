@@ -8,8 +8,13 @@
     hybridcuda.launch(hc, 1, 1, 1, 256, 1, 1, 0, 0, out)
 
 This used to be the extension module itself. It is a package now for one
-reason: on Windows the CUDA DLLs have to be findable *before* the binary is
-loaded, and only Python code running first can arrange that.
+reason: the CUDA libraries have to be findable before the binary asks for
+them, and only Python code running first can arrange that.
+
+The binary does not link against CUDA. It loads the driver and NVRTC the first
+time they are needed -- initcuda, cudajitcode -- so `import hybridcuda` and
+processfunction work on any machine, a Mac included, and the absence of CUDA
+is reported by the call that needed it.
 
 Python 3.8 stopped searching PATH for an extension module's dependencies, so
 a %PATH% containing the CUDA toolkit no longer helps -- the loader wants
@@ -19,8 +24,8 @@ which CUDA 13 puts in %CUDA_PATH%\\bin\\x64 and earlier toolkits in
 %CUDA_PATH%\\bin. There is nowhere to put that call except ahead of the import,
 and nowhere ahead of the import except here.
 
-On Linux the binary's rpath points at the toolkit it was built against, which
-setup.py sets.
+On Linux the loader's own search applies, then CUDA_PATH, CUDA_HOME and
+/usr/local/cuda (Backends/Cuda/CudaApi.cpp).
 
 A wheel from PyPI is built on a machine whose toolkit the user does not have,
 so it depends on the pip package nvidia-cuda-nvrtc instead, and NVRTC is looked
@@ -34,33 +39,36 @@ import sys
 
 
 def _pip_nvrtc_directory(cuda_version):
-    """Where nvidia-cuda-nvrtc put NVRTC for this CUDA major, or None.
+    """Where nvidia-cuda-nvrtc put NVRTC, and for which CUDA major.
 
     `nvidia` is a namespace package that several NVIDIA wheels share, so it is
     asked for its search locations rather than imported for a __file__ it does
-    not have. The major comes from the build: a cu12 NVRTC beside a cu13
-    binary is not the library it imports.
+    not have. The major comes from the build when it had a toolkit: that is
+    the NVRTC the package depends on. A build without one takes the newest
+    major installed.
+
+    Returns (directory, major), or (None, None).
     """
-    if cuda_version is None:
-        return None
+    majors = [cuda_version // 1000] if cuda_version else [13, 12]
     try:
         import importlib.util
         spec = importlib.util.find_spec("nvidia")
     except (ImportError, ValueError):
-        return None
+        return None, None
     if spec is None or not spec.submodule_search_locations:
-        return None
+        return None, None
     sub = os.path.join("bin", "x86_64") if sys.platform == "win32" else "lib"
-    for location in spec.submodule_search_locations:
-        directory = os.path.join(location, "cu%d" % (cuda_version // 1000), sub)
-        if os.path.isdir(directory):
-            return directory
-    return None
+    for major in majors:
+        for location in spec.submodule_search_locations:
+            directory = os.path.join(location, "cu%d" % major, sub)
+            if os.path.isdir(directory):
+                return directory, major
+    return None, None
 
 
-def _preload_pip_nvrtc(directory, cuda_version):
-    """Load the pip NVRTC on Linux, so the extension's libnvrtc.so.<major>
-    resolves to it.
+def _preload_pip_nvrtc(directory, major):
+    """Load the pip NVRTC on Linux, so the extension's dlopen of
+    libnvrtc.so.<major> resolves to it.
 
     The loader matches a needed library against the sonames already loaded
     before it searches any path, which is what makes this enough. Nothing
@@ -69,7 +77,7 @@ def _preload_pip_nvrtc(directory, cuda_version):
     """
     if directory is None or sys.platform == "win32":
         return
-    path = os.path.join(directory, "libnvrtc.so.%d" % (cuda_version // 1000))
+    path = os.path.join(directory, "libnvrtc.so.%d" % major)
     if os.path.isfile(path):
         import ctypes
         ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL)
@@ -212,8 +220,8 @@ except ImportError:                                           # pragma: no cover
 
 # Read before the DLL directories are set up, because the build's CUDA major
 # says which of nvidia-cuda-nvrtc's directories is the one to use.
-_PIP_NVRTC_DIRECTORY = _pip_nvrtc_directory(_CUDA_VERSION)
-_preload_pip_nvrtc(_PIP_NVRTC_DIRECTORY, _CUDA_VERSION)
+_PIP_NVRTC_DIRECTORY, _PIP_NVRTC_MAJOR = _pip_nvrtc_directory(_CUDA_VERSION)
+_preload_pip_nvrtc(_PIP_NVRTC_DIRECTORY, _PIP_NVRTC_MAJOR)
 
 _CUDA_PATH_VARIABLE, _CUDA_PATH_ROOT, _CUDA_DLL_DIRECTORIES = \
     _add_cuda_dll_directories(_PIP_NVRTC_DIRECTORY)
