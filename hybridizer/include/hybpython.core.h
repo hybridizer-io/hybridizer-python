@@ -25,11 +25,11 @@
 // and thing::get_attribute below both take one.
 // ---------------------------------------------------------------------------
 class conststr {
-	const char* p;
+	hyb_literal const char* p;
 	size_t sz;
 public:
 	template<size_t N>
-	hyb_hd constexpr conststr(const char(&a)[N]) : p(a), sz(N - 1) {}
+	hyb_hd constexpr conststr(hyb_literal const char(&a)[N]) : p(a), sz(N - 1) {}
 
 	hyb_hd constexpr char operator[](size_t n) const
 	{
@@ -112,8 +112,10 @@ namespace hybridizer
 		template<> struct is_integral<unsigned int> { enum { value = true }; };
 		template<> struct is_integral<long> { enum { value = true }; };
 		template<> struct is_integral<unsigned long> { enum { value = true }; };
+		#if HYBPY_HAS_LONG_LONG
 		template<> struct is_integral<long long> { enum { value = true }; };
 		template<> struct is_integral<unsigned long long> { enum { value = true }; };
+		#endif
 		#pragma endregion
 		#pragma region is_orderable
 		template<typename T> struct is_orderable { enum { value = false }; };
@@ -125,8 +127,10 @@ namespace hybridizer
 		template<> struct is_orderable<unsigned int> { enum { value = true }; };
 		template<> struct is_orderable<long> { enum { value = true }; };
 		template<> struct is_orderable<unsigned long> { enum { value = true }; };
+		#if HYBPY_HAS_LONG_LONG
 		template<> struct is_orderable<long long> { enum { value = true }; };
 		template<> struct is_orderable<unsigned long long> { enum { value = true }; };
+		#endif
 		template<> struct is_orderable<float> { enum { value = true }; };
 		template<> struct is_orderable<double> { enum { value = true }; };
 		#pragma endregion
@@ -175,8 +179,11 @@ namespace hybridizer
 		// launcher knows them by value: -(axis + 1) is an index outside
 		// that axis of an array, raised_list_index the same for a list or
 		// a tuple. raised_array_type is an array that is not of the dtype and
-		// rank its annotation says -- see np_typed_is.
-		enum { raised_array_index = -1, raised_list_index = -64, raised_array_type = -65 };
+		// rank its annotation says -- see np_typed_is. raised_trap is what
+		// TRAP() leaves on a target that cannot trap, raised_atomic64 an
+		// atomic add on a 64-bit cell where the target has no 64-bit atomics.
+		enum { raised_array_index = -1, raised_list_index = -64, raised_array_type = -65,
+			raised_trap = -66, raised_atomic64 = -67 };
 
 		// Python's rule for one index into n cells: a negative one counts
 		// from the end, and what is still outside is an IndexError.
@@ -206,6 +213,7 @@ namespace hybridizer
 			return true;
 		}
 
+		#if HYBPY_HAS_TRAP
 		[[noreturn]] hyb_hd void TRAP()
 		{
 			#if HYBPY_ON_DEVICE
@@ -217,86 +225,16 @@ namespace hybridizer
 			throw 1;
 			#endif
 		}
-
-		#pragma region RANGES
-
-		/* USE THIS to avoid __hybrid_range ? => CANNOT because of "break" and "continue" clauses
-		template < typename lambda_t, typename range_t, typename iter_t = typename range_t::iter_t >
-		hyb_inline hyb_device void for_iterator(range_t range, lambda_t lambda)
+		#else
+		// A target with no trap (Metal) records a code, as a raise does, and
+		// returns: the launcher turns it into a RuntimeError. That is why every
+		// TRAP() in a function that returns a value is followed by a return,
+		// dead code where TRAP is [[noreturn]].
+		hyb_inline hyb_hd void TRAP()
 		{
-			for (iter_t i = range.begin(); range.cont(i); i = range.next(i))
-			{
-				lambda(i);
-			}
+			raise_error(raised_trap);
 		}
-		*/
-
-		struct cudagridrange1D
-		{
-			typedef int iter_t;
-
-			int _start;
-			int _N;
-
-			hyb_inline hyb_hd cudagridrange1D(int N)
-			{
-				_start = 0;
-				_N = N;
-			}
-
-			hyb_inline hyb_hd cudagridrange1D(int start, int N)
-			{
-				_start = start;
-				_N = N;
-			}
-
-			hyb_inline hyb_hd int begin() { return _start + hybpy_thread_x() + hybpy_block_x() * hybpy_block_dim_x(); }
-			hyb_inline hyb_hd int end() { return _N; }
-			hyb_inline hyb_hd bool cont(int i) { return (i < _N); }
-			hyb_inline hyb_hd int next(int i) { return i + hybpy_block_dim_x() * hybpy_grid_dim_x(); }
-		};
-
-
-		struct range
-		{
-			typedef int iter_t;
-
-			int _start;
-			int _N;
-
-			hyb_inline hyb_hd range(int N)
-			{
-				_start = 0;
-				_N = N;
-			}
-
-			hyb_inline hyb_hd range(int start, int N)
-			{
-				_start = start;
-				_N = N;
-			}
-
-			hyb_inline hyb_hd int begin() { return _start; }
-			hyb_inline hyb_hd int end() { return _N; }
-			hyb_inline hyb_hd bool cont(int i) { return (i < _N); }
-			hyb_inline hyb_hd int next(int i) { return ++i; }
-		};
-
-		/* SAMPLE USAGE
-		__global__ void addKernel(int N, int *c, const int *a, const int *b)
-		{
-			// LAMBDA WITH CAPTURE :
-			//for_iterator<>(defaultgridrange(N), [=](auto i) { c[i] = a[i] + b[i]; });
-			// "OLD" SCHOOL
-			auto __hybrid_range = defaultgridrange(N);
-			for (auto i = __hybrid_range.begin(); __hybrid_range.cont(i); i = __hybrid_range.next(i))
-			{
-				c[i] = a[i] + b[i];
-			}
-		}
-		*/
-
-		#pragma endregion
+		#endif
 
 		struct thing;
 
@@ -339,6 +277,7 @@ namespace hybridizer
 				else if (attr.equals("imag")) return T(im);
 				else
 					TRAP();
+				return T(re);
 			}
 		};
 
@@ -397,14 +336,14 @@ namespace hybridizer
 		template <> hyb_inline hyb_hd int floor<int>(const int& a) { return a; }
 		template <> hyb_inline hyb_hd int64_t floor<int64_t>(const int64_t& a) { return a; }
 		template <> hyb_inline hyb_hd double floor<double>(const double& a) { return ::floor(a); }
-		template <> hyb_inline hyb_hd complex floor<complex>(const complex& a) { TRAP(); }
+		template <> hyb_inline hyb_hd complex floor<complex>(const complex& a) { TRAP(); return a; }
 
 		template <typename T> hyb_inline hyb_hd T fmod(const T& a, const T& b);
 
 		template <> hyb_inline hyb_hd int fmod<int>(const int& a, const int& b) { return a % b; }
 		template <> hyb_inline hyb_hd int64_t fmod<int64_t>(const int64_t& a, const int64_t& b) { return a % b; }
 		template <> hyb_inline hyb_hd double fmod<double>(const double& a, const double& b) { return ::fmod(a,b); }
-		template <> hyb_inline hyb_hd complex fmod<complex>(const complex& a, const complex& b) { TRAP(); }
+		template <> hyb_inline hyb_hd complex fmod<complex>(const complex& a, const complex& b) { TRAP(); return a; }
 
 		#pragma endregion
 
@@ -520,7 +459,7 @@ namespace hybridizer
 		struct pylambda
 		{
 			void* ptr;
-			pylist* capture;
+			hyb_global pylist* capture;
 		};
 
 		template <typename index_t, typename value_t>
@@ -534,7 +473,7 @@ namespace hybridizer
 		struct pylist
 		{
 			int64_t _size;
-			thing* data;
+			hyb_global thing* data;
 
 			template <typename index_t, typename value_t>
 			hyb_hd void set(index_t i, value_t v)
@@ -579,7 +518,7 @@ namespace hybridizer
 		// assumed float64.
 		struct numpyndarraybase
 		{
-			char* data;
+			hyb_global char* data;
 		};
 
 		struct npshape
@@ -594,12 +533,23 @@ namespace hybridizer
 		// pack and so has one definition for every rank -- the one-axis case
 		// included, where offset() was a second copy of the same arithmetic
 		// with the float64 assumption baked in.
+		//
+		// It starts with the same pointer numpyndarraybase is, which is what a
+		// thing holds, rather than deriving from it: MSL has no derived
+		// classes.
 		template<int dim>
-		struct numpyndarray : numpyndarraybase
+		struct numpyndarray
 		{
+			hyb_global char* data;
 			npshape shape[dim];
 		};
 
+		// Two anonymous unions, under Metal too: MSL accepts a union whose
+		// members are all trivially copyable -- hyb_double and complex are --
+		// and refuses only a type holding one as the pointee of a kernel's
+		// buffer parameter, which the Metal entry point never declares (its
+		// arguments arrive as one block of bytes). Plain storage read through
+		// casts would have done for Metal, but compiled to different PTX.
 		struct thing
 		{
 			union // __thing_type // for debugging display purposes, we name unions
@@ -615,9 +565,9 @@ namespace hybridizer
 				double _double;
 				complex _complex;
 				pydict* _dict;
-				pylist* _list;
-				pylist* _tuple;
-				numpyndarraybase* _npbase;
+				hyb_global pylist* _list;
+				hyb_global pylist* _tuple;
+				hyb_global numpyndarraybase* _npbase;
 
 				int _bool;
 
@@ -676,24 +626,32 @@ namespace hybridizer
 				_complex = z;
 			}
 
-			hyb_hd hyb_explicit thing(pylist* const& l)
+			hyb_hd hyb_explicit thing(hyb_global pylist* const& l)
 			{
 				_type = pytype::py_list;
 				_list = l;
 			}
 
+			// The hand-written copy is CUDA's and HIP's. Under Metal a thing
+			// is copied between address spaces -- into a list cell in device
+			// memory, out of the argument block -- and only the implicit
+			// (trivial) copy does that: a member's `this` is in one address
+			// space. HYBPY_TRIVIAL_THING says which. The implicit one copies
+			// all 24 bytes, the tag's upper half included.
+			#if !HYBPY_TRIVIAL_THING
 			// copy constructor
 			hyb_hd thing(thing const& t)
 			{
 				_type = t._type;
 				_complex = t._complex;
 			}
+			#endif
 
 			template<int dim>
-			hyb_hd hyb_explicit thing(const numpyndarray<dim>*& np)
+			hyb_hd hyb_explicit thing(hyb_global const numpyndarray<dim>*& np)
 			{
 				_type = (pytype) (pytype::py_numpyndarray_base | (dim & py_numpyndarray_dimmask));
-				_npbase = np;
+				_npbase = (hyb_global numpyndarraybase*)np;
 			}
 
 			#undef hyb_explicit
@@ -737,25 +695,27 @@ namespace hybridizer
 				return *this;
 			}
 
-			hyb_hd thing& operator=(pylist* const & l)
+			hyb_hd thing& operator=(hyb_global pylist* const & l)
 			{
 				_type = pytype::py_list;
 				_list = l;
 				return *this;
 			}
 
+			#if !HYBPY_TRIVIAL_THING
 			hyb_hd thing& operator=(thing const & t)
 			{
 				_type = t._type;
 				_complex = t._complex;
 				return *this;
 			}
+			#endif
 
 			template<int dim>
-			hyb_hd thing& operator=(numpyndarray<dim>* const & np)
+			hyb_hd thing& operator=(hyb_global numpyndarray<dim>* const & np)
 			{
 				_type = (pytype)(pytype::py_numpyndarray_base | (dim & py_numpyndarray_dimmask));
-				_npbase = np;
+				_npbase = (hyb_global numpyndarraybase*)np;
 				return *this;
 			}
 
@@ -794,6 +754,7 @@ namespace hybridizer
 					default:
 						TRAP();
 					}
+					return left;
 				}
 			};
 
@@ -803,6 +764,7 @@ namespace hybridizer
 				static hyb_hd T eval(const T& left, const T& right)
 				{
 					TRAP();
+					return left;
 				}
 			};
 
@@ -901,6 +863,7 @@ namespace hybridizer
 					default:
 						TRAP();
 					}
+					return false;
 				}
 			};
 
@@ -919,7 +882,7 @@ namespace hybridizer
 					default:
 						TRAP();
 					}
-
+					return false;
 				}
 			};
 
@@ -939,6 +902,7 @@ namespace hybridizer
 				default:
 					TRAP();
 				}
+				return false;
 			}
 
 			hyb_hd inline double real()
@@ -1024,9 +988,9 @@ namespace hybridizer
 			hyb_hd bool operator!() const ;
 
 			// TODO
-			hyb_hd void set_field(const char* field, const thing& value);
+			hyb_hd void set_field(hyb_literal const char* field, const thing& value);
 
-			hyb_hd pyaccessor get_field(const char* field);
+			hyb_hd pyaccessor get_field(hyb_literal const char* field);
 
 
 			template<typename T>
@@ -1046,6 +1010,7 @@ namespace hybridizer
 				}
 				else
 					TRAP();
+				return T();
 			}
 
 			#pragma region callable -- returns a thing !
@@ -1066,6 +1031,7 @@ namespace hybridizer
 			if (_type == py_double) return _double != 0.0;
 			if (_type == py_complex) return _complex != complex(0.0,0.0);
 			TRAP(); // TODO: something else...
+			return false;
 		}
 
 		hyb_hd bool thing::operator!() const
@@ -1142,10 +1108,10 @@ namespace hybridizer
 
 
 		// TODO
-		hyb_hd int hybstrcmp(const char* a, const char* b) { return 0; }
+		hyb_hd int hybstrcmp(hyb_literal const char* a, hyb_literal const char* b) { return 0; }
 
 
-		hyb_hd void thing::set_field(const char* field, const thing& value)
+		hyb_hd void thing::set_field(hyb_literal const char* field, const thing& value)
 		{
 			if (hybstrcmp(field, "real") == 0)
 			{
@@ -1222,6 +1188,7 @@ namespace hybridizer
 			if (i._type == pytype::py_int) return i._int;
 			if (i._type == pytype::py_bool) return i._bool ? 1 : 0;
 			TRAP();
+			return 0;
 		}
 
 		#pragma region pylist set/get
@@ -1232,7 +1199,7 @@ namespace hybridizer
 		// thing: the kernel carries on to its end, and arithmetic on a value
 		// with no type is a trap, which would cost the context the raise
 		// was there to save.
-		hyb_inline hyb_hd thing* pylist_cell(const pylist& l, int64_t i)
+		hyb_inline hyb_hd hyb_global thing* pylist_cell(const pylist& l, int64_t i)
 		{
 			return py_index_in(i, l._size, raised_list_index) ? (l.data + i) : nullptr;
 		}
@@ -1242,12 +1209,12 @@ namespace hybridizer
 		{
 			static hyb_hd void set(const pylist& l, thing i, const thing& v)
 			{
-				thing* cell = pylist_cell(l, py_index_of(i));
+				hyb_global thing* cell = pylist_cell(l, py_index_of(i));
 				if (cell != nullptr) *cell = v;
 			}
 			static hyb_hd thing get(const pylist& l, thing i)
 			{
-				thing* cell = pylist_cell(l, py_index_of(i));
+				hyb_global thing* cell = pylist_cell(l, py_index_of(i));
 				return (cell != nullptr) ? *cell : thing((pylong)0);
 			}
 		};
@@ -1257,12 +1224,12 @@ namespace hybridizer
 		{
 			static hyb_hd void set(const pylist& l, thing i, const value_t& v)
 			{
-				thing* cell = pylist_cell(l, py_index_of(i));
+				hyb_global thing* cell = pylist_cell(l, py_index_of(i));
 				if (cell != nullptr) *cell = thing(v);
 			}
 			static hyb_hd thing get(const pylist& l, thing i)
 			{
-				thing* cell = pylist_cell(l, py_index_of(i));
+				hyb_global thing* cell = pylist_cell(l, py_index_of(i));
 				thing res = (cell != nullptr) ? *cell : thing((pylong)0);
 				return res.as<value_t>();
 			}
@@ -1273,12 +1240,12 @@ namespace hybridizer
 		{
 			static hyb_hd void set(const pylist& l, index_t i, const thing& v)
 			{
-				thing* cell = pylist_cell(l, (int64_t)i);
+				hyb_global thing* cell = pylist_cell(l, (int64_t)i);
 				if (cell != nullptr) *cell = v;
 			}
 			static hyb_hd thing get(const pylist& l, index_t i)
 			{
-				thing* cell = pylist_cell(l, (int64_t)i);
+				hyb_global thing* cell = pylist_cell(l, (int64_t)i);
 				return (cell != nullptr) ? *cell : thing((pylong)0);
 			}
 		};
@@ -1286,14 +1253,14 @@ namespace hybridizer
 		template <typename index_t, typename value_t>
 		hyb_hd void pylist_accessor<index_t, value_t>::set(const pylist& l, index_t i, const value_t& v)
 		{
-			thing* cell = pylist_cell(l, (int64_t)i);
+			hyb_global thing* cell = pylist_cell(l, (int64_t)i);
 			if (cell != nullptr) *cell = thing(v);
 		}
 
 		template <typename index_t, typename value_t>
 		hyb_hd value_t pylist_accessor<index_t, value_t>::get(const pylist& l, index_t i)
 		{
-			thing* cell = pylist_cell(l, (int64_t)i);
+			hyb_global thing* cell = pylist_cell(l, (int64_t)i);
 			thing res = (cell != nullptr) ? *cell : thing((pylong)0);
 			return res.as<value_t>();
 		}
@@ -1389,44 +1356,45 @@ namespace hybridizer
 		// One cell, read. The tag says which dtype, the byte offset says which
 		// cell, and this is one of the two places in the file that knows what
 		// an element looks like.
-		hyb_inline hyb_hd thing np_peek(const char* cell, npdtype dt)
+		hyb_inline hyb_hd thing np_peek(hyb_global const char* cell, npdtype dt)
 		{
 			switch (dt)
 			{
 			#define HYB_NP_PEEK_REAL(code, ctype) \
-				case code: return thing((double)(*(const ctype*)cell));
+				case code: return thing((double)(*(hyb_global const ctype*)cell));
 			HYB_NP_REAL_DTYPES(HYB_NP_PEEK_REAL)
 			#undef HYB_NP_PEEK_REAL
 
 			#define HYB_NP_PEEK_INT(code, ctype) \
-				case code: return thing((pylong)(*(const ctype*)cell));
+				case code: return thing((pylong)(*(hyb_global const ctype*)cell));
 			HYB_NP_INT_DTYPES(HYB_NP_PEEK_INT)
 			#undef HYB_NP_PEEK_INT
 
 			// numpy's bool_ is one byte holding 0 or 1.
-			case np_bool: return thing(*(const unsigned char*)cell != 0);
+			case np_bool: return thing(*(hyb_global const unsigned char*)cell != 0);
 			}
 			// A dtype the marshaller should have refused, which means the
 			// kernel and its caller disagree about what was passed.
 			TRAP();
+			return thing();
 		}
 
 		// One cell, written.
-		hyb_inline hyb_hd void np_poke(char* cell, npdtype dt, thing v)
+		hyb_inline hyb_hd void np_poke(hyb_global char* cell, npdtype dt, thing v)
 		{
 			switch (dt)
 			{
 			#define HYB_NP_POKE_REAL(code, ctype) \
-				case code: *(ctype*)cell = (ctype)np_as_real(v); return;
+				case code: *(hyb_global ctype*)cell = (ctype)np_as_real(v); return;
 			HYB_NP_REAL_DTYPES(HYB_NP_POKE_REAL)
 			#undef HYB_NP_POKE_REAL
 
 			#define HYB_NP_POKE_INT(code, ctype) \
-				case code: *(ctype*)cell = (ctype)np_as_integer(v); return;
+				case code: *(hyb_global ctype*)cell = (ctype)np_as_integer(v); return;
 			HYB_NP_INT_DTYPES(HYB_NP_POKE_INT)
 			#undef HYB_NP_POKE_INT
 
-			case np_bool: *(unsigned char*)cell = v.as<bool>() ? 1 : 0; return;
+			case np_bool: *(hyb_global unsigned char*)cell = v.as<bool>() ? 1 : 0; return;
 			}
 			TRAP();
 		}
@@ -1443,14 +1411,14 @@ namespace hybridizer
 		// IndexError naming the axis. The offset is added to `offset`; false
 		// means there is no such cell and nothing may be read or written.
 		template <int dim, int axis>
-		hyb_inline hyb_hd bool np_byteoffset_of(const numpyndarray<dim>* ar,
+		hyb_inline hyb_hd bool np_byteoffset_of(hyb_global const numpyndarray<dim>* ar,
 			int64_t& offset)
 		{
 			return true;
 		}
 
 		template <int dim, int axis, typename first_t, typename ... rest_t>
-		hyb_inline hyb_hd bool np_byteoffset_of(const numpyndarray<dim>* ar,
+		hyb_inline hyb_hd bool np_byteoffset_of(hyb_global const numpyndarray<dim>* ar,
 			int64_t& offset, first_t i, rest_t ... rest)
 		{
 			int64_t at = np_at<first_t>::of(i);
@@ -1464,7 +1432,7 @@ namespace hybridizer
 		// axes. The rank is checked against the tag by the callers, which is
 		// where a kernel and its caller disagreeing is worth a trap.
 		template <int dim, typename value_t, typename ... index_t>
-		hyb_inline hyb_hd void np_set(numpyndarray<dim>* ar, npdtype dt,
+		hyb_inline hyb_hd void np_set(hyb_global numpyndarray<dim>* ar, npdtype dt,
 			value_t v, index_t ... i)
 		{
 			int64_t offset = 0;
@@ -1474,7 +1442,7 @@ namespace hybridizer
 		}
 
 		template <int dim, typename value_t, typename ... index_t>
-		hyb_inline hyb_hd value_t np_get(numpyndarray<dim>* ar, npdtype dt,
+		hyb_inline hyb_hd value_t np_get(hyb_global numpyndarray<dim>* ar, npdtype dt,
 			index_t ... i)
 		{
 			int64_t offset = 0;
@@ -1490,7 +1458,7 @@ namespace hybridizer
 		struct pyaccessor
 		{
 			thing* obj;
-			const char* field;
+			hyb_literal const char* field;
 
 			hyb_hd void operator=(const thing& value)
 			{
@@ -1498,7 +1466,7 @@ namespace hybridizer
 			}
 		};
 
-		hyb_hd pyaccessor thing::get_field(const char* field)
+		hyb_hd pyaccessor thing::get_field(hyb_literal const char* field)
 		{
 			pyaccessor res;
 			res.obj = this;
@@ -1652,7 +1620,7 @@ namespace hybridizer
 
 			// Cells somebody else declared: shared memory, or anything else
 			// whose address, stride and length are already known.
-			static hyb_hd npview1d of_storage(char* data, int64_t stride,
+			static hyb_hd npview1d of_storage(hyb_global char* data, int64_t stride,
 				int64_t n, npdtype dt)
 			{
 				npview1d res;
@@ -1672,17 +1640,19 @@ namespace hybridizer
 				int64_t hi, bool hashi, int64_t step)
 			{
 				npview1d res;
-				if (!isnumpyndarray1d(ar._type))
+				if (!isnumpyndarray1d(ar._type) || (step <= 0))
+				{
 					// A list or a two-axis array would each need their own view
-					// type; there is nothing sensible to return here.
+					// type; there is nothing sensible to return here. A negative
+					// step reverses, which a negative stride would express; zero
+					// is a ValueError in Python. Neither is asked for yet, and
+					// guessing would be a wrong answer.
 					TRAP();
-				if (step <= 0)
-					// A negative step reverses, which a negative stride would
-					// express; zero is a ValueError in Python. Neither is asked
-					// for yet, and guessing would be a wrong answer.
-					TRAP();
+					// Where TRAP returns: an empty view.
+					return of_storage(nullptr, 0, 0, np_float64);
+				}
 
-				numpyndarray<1>* base = (numpyndarray<1>*)(ar._npbase);
+				hyb_global numpyndarray<1>* base = (hyb_global numpyndarray<1>*)(ar._npbase);
 				const int64_t n = base->shape[0].shape;
 				const int64_t st = base->shape[0].stride;
 
@@ -1705,7 +1675,9 @@ namespace hybridizer
 				return res;
 			}
 
-			hyb_hd thing as_thing()
+			// hyb_global: under Metal a view lives in device memory, where
+			// anything a thing points at has to be.
+			hyb_hd thing as_thing() hyb_global
 			{
 				// The fields are set directly: thing's numpyndarray constructor
 				// takes a reference to a pointer-to-const and has never been
@@ -1713,7 +1685,7 @@ namespace hybridizer
 				thing res;
 				res._type = (pytype)(pytype::py_numpyndarray_base |
 					((int)_dtype << (int)(pytype::py_numpyndarray_dtypeshift)) | 1);
-				res._npbase = (numpyndarraybase*)(&_view);
+				res._npbase = (hyb_global numpyndarraybase*)(&_view);
 				return res;
 			}
 		};
@@ -1747,18 +1719,20 @@ namespace hybridizer
 		// two's complement. uint64_t is not unsigned long long on LP64 either,
 		// where it is unsigned long -- a width is not a type.
 		template <typename cell_t> struct np_atomic_as { typedef cell_t type; };
+		#if HYBPY_HAS_LONG_LONG
 		template <> struct np_atomic_as<int64_t>  { typedef unsigned long long type; };
 		template <> struct np_atomic_as<uint64_t> { typedef unsigned long long type; };
+		#endif
 
 		// The host has no atomics and does not need them: a kernel run as
 		// ordinary Python is one thread. This is also what lets the file compile
 		// host-side at all, since atomicAdd is not declared there and the
 		// offline check compiles this header for the host.
 		template <typename cell_t>
-		hyb_inline hyb_hd double np_atomic_add_host(char* cell, double v)
+		hyb_inline hyb_hd double np_atomic_add_host(hyb_global char* cell, double v)
 		{
-			const cell_t old = *(cell_t*)cell;
-			*(cell_t*)cell = (cell_t)(old + (cell_t)v);
+			const cell_t old = *(hyb_global cell_t*)cell;
+			*(hyb_global cell_t*)cell = (cell_t)(old + (cell_t)v);
 			return (double)old;
 		}
 
@@ -1773,12 +1747,12 @@ namespace hybridizer
 		template <typename cell_t>
 		struct np_atomic<cell_t, true>
 		{
-			static hyb_inline hyb_hd double add(char* cell, double v)
+			static hyb_inline hyb_hd double add(hyb_global char* cell, double v)
 			{
 			#if HYBPY_ON_DEVICE
 				typedef typename np_atomic_as<cell_t>::type atomic_t;
 				const atomic_t old =
-					hybpy_atomic_add((atomic_t*)cell, (atomic_t)(cell_t)v);
+					hybpy_atomic_add((hyb_global atomic_t*)cell, (atomic_t)(cell_t)v);
 				return (double)(cell_t)old;
 			#else
 				return np_atomic_add_host<cell_t>(cell, v);
@@ -1794,14 +1768,14 @@ namespace hybridizer
 		template <typename cell_t>
 		struct np_atomic<cell_t, false>
 		{
-			static hyb_inline hyb_hd double add(char* cell, double v)
+			static hyb_inline hyb_hd double add(hyb_global char* cell, double v)
 			{
 			#if HYBPY_ON_DEVICE
 				const size_t addr = (size_t)cell;
-				unsigned int* word = (unsigned int*)(addr & ~(size_t)3);
+				hyb_global unsigned int* word = (hyb_global unsigned int*)(addr & ~(size_t)3);
 				const int shift = (int)((addr & (size_t)3) * 8);
 				const unsigned int span =
-					(unsigned int)((1ull << (8 * sizeof(cell_t))) - 1ull) << shift;
+					(unsigned int)((1u << (8 * sizeof(cell_t))) - 1u) << shift;
 
 				unsigned int old = *word, assumed;
 				cell_t was;
@@ -1831,18 +1805,21 @@ namespace hybridizer
 		template <>
 		struct np_atomic<double, true>
 		{
-			static hyb_inline hyb_hd double add(char* cell, double v)
+			static hyb_inline hyb_hd double add(hyb_global char* cell, double v)
 			{
 			#if !HYBPY_ON_DEVICE
 				return np_atomic_add_host<double>(cell, v);
 			#elif HYBPY_HAS_ATOMIC_ADD_F64
-				return hybpy_atomic_add((double*)cell, v);
+				return hybpy_atomic_add((hyb_global double*)cell, v);
+			#elif !HYBPY_HAS_ATOMIC64
+				raise_error(raised_atomic64);
+				return 0.0;
 			#else
 				// Compare-and-swap on the bit pattern, which is the workaround
 				// CUDA's own documentation gives. The comparison that decides
 				// whether to retry is an integer one, so a cell holding NaN
 				// ends the loop like any other value.
-				unsigned long long* word = (unsigned long long*)cell;
+				hyb_global unsigned long long* word = (hyb_global unsigned long long*)cell;
 				unsigned long long old = *word, assumed;
 				do
 				{
@@ -1857,8 +1834,31 @@ namespace hybridizer
 			}
 		};
 
+		#if !HYBPY_HAS_ATOMIC64
+		// No 64-bit atomics on the target (Metal): the add is refused, with a
+		// code, rather than done non-atomically.
+		template <>
+		struct np_atomic<int64_t, true>
+		{
+			static hyb_inline hyb_hd double add(hyb_global char* cell, double v)
+			{
+				raise_error(raised_atomic64);
+				return 0.0;
+			}
+		};
+		template <>
+		struct np_atomic<uint64_t, true>
+		{
+			static hyb_inline hyb_hd double add(hyb_global char* cell, double v)
+			{
+				raise_error(raised_atomic64);
+				return 0.0;
+			}
+		};
+		#endif
+
 		// One cell, added to. Both macro lists, one case each.
-		hyb_inline hyb_hd double np_atomic_add(char* cell, npdtype dt, double v)
+		hyb_inline hyb_hd double np_atomic_add(hyb_global char* cell, npdtype dt, double v)
 		{
 			switch (dt)
 			{
@@ -1871,6 +1871,7 @@ namespace hybridizer
 			// np_bool lands here, and should: numpy itself refuses += on a bool
 			// array, so there is no behaviour to be faithful to.
 			TRAP();
+			return 0.0;
 		}
 
 		// atomic_add(a, i, v) as a kernel writes it -- the array as a thing,
@@ -1891,8 +1892,11 @@ namespace hybridizer
 		hyb_inline hyb_hd double atomic_add(thing ar, index_t i, value_t v)
 		{
 			if (!isnumpyndarray1d(ar._type))
+			{
 				TRAP();
-			numpyndarray<1>* nd = (numpyndarray<1>*)(ar._npbase);
+				return 0.0;
+			}
+			hyb_global numpyndarray<1>* nd = (hyb_global numpyndarray<1>*)(ar._npbase);
 			int64_t offset = 0;
 			if (!np_byteoffset_of<1, 0>(nd, offset, i))
 				return 0.0;
@@ -1948,7 +1952,7 @@ namespace hybridizer
 					// astype to py_double that used to be on this line was the
 					// float64 assumption, and it would have truncated an int64
 					// through a double on the way in.
-					np_set<1, thing>((numpyndarray<1>*)(ar._npbase),
+					np_set<1, thing>((hyb_global numpyndarray<1>*)(ar._npbase),
 						numpyndarraydtype(ar._type), v, i);
 				}
 				else
@@ -1964,7 +1968,7 @@ namespace hybridizer
 				}
 				else if (isnumpyndarray1d(ar._type))
 				{
-					return np_get<1, thing>((numpyndarray<1>*)(ar._npbase),
+					return np_get<1, thing>((hyb_global numpyndarray<1>*)(ar._npbase),
 						numpyndarraydtype(ar._type), i);
 				}
 				else
@@ -1986,7 +1990,7 @@ namespace hybridizer
 				}
 				else if (isnumpyndarray1d(ar._type))
 				{
-					np_set<1, value_t>((numpyndarray<1>*)(ar._npbase),
+					np_set<1, value_t>((hyb_global numpyndarray<1>*)(ar._npbase),
 						numpyndarraydtype(ar._type), v, i);
 				}
 				else
@@ -2002,7 +2006,7 @@ namespace hybridizer
 				}
 				else if (isnumpyndarray1d(ar._type))
 				{
-					return np_get<1, value_t>((numpyndarray<1>*)(ar._npbase),
+					return np_get<1, value_t>((hyb_global numpyndarray<1>*)(ar._npbase),
 						numpyndarraydtype(ar._type), i);
 				}
 				else
@@ -2082,16 +2086,22 @@ namespace hybridizer
 			hyb_hd static void set(thing ar, value_t v, index_t ... i)
 			{
 				if (!isnumpyndarray(ar._type) || (numpyndarraydim(ar._type) != rank))
+				{
 					TRAP();
-				np_set<rank, value_t>((numpyndarray<rank>*)(ar._npbase),
+					return;
+				}
+				np_set<rank, value_t>((hyb_global numpyndarray<rank>*)(ar._npbase),
 					numpyndarraydtype(ar._type), v, i...);
 			}
 
 			hyb_hd static value_t get(thing ar, index_t ... i)
 			{
 				if (!isnumpyndarray(ar._type) || (numpyndarraydim(ar._type) != rank))
+				{
 					TRAP();
-				return np_get<rank, value_t>((numpyndarray<rank>*)(ar._npbase),
+					return value_t();
+				}
+				return np_get<rank, value_t>((hyb_global numpyndarray<rank>*)(ar._npbase),
 					numpyndarraydtype(ar._type), i...);
 			}
 		};
@@ -2150,11 +2160,11 @@ namespace hybridizer
 		{ \
 			typedef double value_t; \
 			enum { dtype = code }; \
-			static hyb_inline hyb_hd double load(const char* cell) \
-				{ return (double)(*(const ctype*)cell); } \
+			static hyb_inline hyb_hd double load(hyb_global const char* cell) \
+				{ return (double)(*(hyb_global const ctype*)cell); } \
 			template <typename from_t> \
-			static hyb_inline hyb_hd void store(char* cell, from_t v) \
-				{ *(ctype*)cell = (ctype)np_real_of(v); } \
+			static hyb_inline hyb_hd void store(hyb_global char* cell, from_t v) \
+				{ *(hyb_global ctype*)cell = (ctype)np_real_of(v); } \
 		};
 		HYB_NP_REAL_DTYPES(HYB_NP_TYPED_REAL)
 		#undef HYB_NP_TYPED_REAL
@@ -2164,11 +2174,11 @@ namespace hybridizer
 		{ \
 			typedef pylong value_t; \
 			enum { dtype = code }; \
-			static hyb_inline hyb_hd pylong load(const char* cell) \
-				{ return (pylong)(*(const ctype*)cell); } \
+			static hyb_inline hyb_hd pylong load(hyb_global const char* cell) \
+				{ return (pylong)(*(hyb_global const ctype*)cell); } \
 			template <typename from_t> \
-			static hyb_inline hyb_hd void store(char* cell, from_t v) \
-				{ *(ctype*)cell = (ctype)np_integer_of(v); } \
+			static hyb_inline hyb_hd void store(hyb_global char* cell, from_t v) \
+				{ *(hyb_global ctype*)cell = (ctype)np_integer_of(v); } \
 		};
 		HYB_NP_INT_DTYPES(HYB_NP_TYPED_INT)
 		#undef HYB_NP_TYPED_INT
@@ -2180,11 +2190,11 @@ namespace hybridizer
 		{
 			typedef bool value_t;
 			enum { dtype = np_bool };
-			static hyb_inline hyb_hd bool load(const char* cell)
-				{ return *(const unsigned char*)cell != 0; }
+			static hyb_inline hyb_hd bool load(hyb_global const char* cell)
+				{ return *(hyb_global const unsigned char*)cell != 0; }
 			template <typename from_t>
-			static hyb_inline hyb_hd void store(char* cell, from_t v)
-				{ *(unsigned char*)cell = np_cell<from_t>::store(v).template as<bool>() ? 1 : 0; }
+			static hyb_inline hyb_hd void store(hyb_global char* cell, from_t v)
+				{ *(hyb_global unsigned char*)cell = np_cell<from_t>::store(v).template as<bool>() ? 1 : 0; }
 		};
 
 		// Whether the array is what the annotation said: this dtype, and as
@@ -2211,6 +2221,7 @@ namespace hybridizer
 			return false;
 			#else
 			TRAP();
+			return false;
 			#endif
 		}
 
@@ -2220,7 +2231,7 @@ namespace hybridizer
 			enum { rank = sizeof...(index_t) };
 			if (!np_typed_is<cell_t, rank>(ar._type))
 				return;
-			const numpyndarray<rank>* nd = (const numpyndarray<rank>*)(ar._npbase);
+			hyb_global const numpyndarray<rank>* nd = (hyb_global const numpyndarray<rank>*)(ar._npbase);
 			int64_t offset = 0;
 			if (!np_byteoffset_of<rank, 0>(nd, offset, i...))
 				return;
@@ -2235,7 +2246,7 @@ namespace hybridizer
 			// A zero where there is no cell, as np_get answers.
 			if (!np_typed_is<cell_t, rank>(ar._type))
 				return value_t(0);
-			const numpyndarray<rank>* nd = (const numpyndarray<rank>*)(ar._npbase);
+			hyb_global const numpyndarray<rank>* nd = (hyb_global const numpyndarray<rank>*)(ar._npbase);
 			int64_t offset = 0;
 			if (!np_byteoffset_of<rank, 0>(nd, offset, i...))
 				return value_t(0);
@@ -2580,7 +2591,7 @@ namespace hybridizer
 				typedef float result_t;
 				static hyb_inline hyb_hd float eval(const float& a, const float& b)
 				{
-					return ::powf(a, b);
+					return hybpy_powf(a, b);
 				}
 			};
 
@@ -2689,6 +2700,7 @@ namespace hybridizer
 					}
 					else
 						TRAP();
+					return thing();
 				}
 			};
 		}
@@ -2795,18 +2807,18 @@ namespace hybridizer
 				}
 			};
 
-			template<typename T, typename U, typename V> struct add      : from_binary<binaryops::add,      T, U, V> {};
-			template<typename T, typename U, typename V> struct sub      : from_binary<binaryops::sub,      T, U, V> {};
-			template<typename T, typename U, typename V> struct mul      : from_binary<binaryops::mul,      T, U, V> {};
-			template<typename T, typename U, typename V> struct div      : from_binary<binaryops::div,      T, U, V> {};
-			template<typename T, typename U, typename V> struct mod      : from_binary<binaryops::mod,      T, U, V> {};
-			template<typename T, typename U, typename V> struct pow      : from_binary<binaryops::pow,      T, U, V> {};
-			template<typename T, typename U, typename V> struct lshift   : from_binary<binaryops::lshift,   T, U, V> {};
-			template<typename T, typename U, typename V> struct rshift   : from_binary<binaryops::rshift,   T, U, V> {};
-			template<typename T, typename U, typename V> struct bitOr    : from_binary<binaryops::bitOr,    T, U, V> {};
-			template<typename T, typename U, typename V> struct bitXor   : from_binary<binaryops::bitXor,   T, U, V> {};
-			template<typename T, typename U, typename V> struct bitAnd   : from_binary<binaryops::bitAnd,   T, U, V> {};
-			template<typename T, typename U, typename V> struct floordiv : from_binary<binaryops::floordiv, T, U, V> {};
+			template<typename T, typename U, typename V> using add      = from_binary<binaryops::add,      T, U, V>;
+			template<typename T, typename U, typename V> using sub      = from_binary<binaryops::sub,      T, U, V>;
+			template<typename T, typename U, typename V> using mul      = from_binary<binaryops::mul,      T, U, V>;
+			template<typename T, typename U, typename V> using div      = from_binary<binaryops::div,      T, U, V>;
+			template<typename T, typename U, typename V> using mod      = from_binary<binaryops::mod,      T, U, V>;
+			template<typename T, typename U, typename V> using pow      = from_binary<binaryops::pow,      T, U, V>;
+			template<typename T, typename U, typename V> using lshift   = from_binary<binaryops::lshift,   T, U, V>;
+			template<typename T, typename U, typename V> using rshift   = from_binary<binaryops::rshift,   T, U, V>;
+			template<typename T, typename U, typename V> using bitOr    = from_binary<binaryops::bitOr,    T, U, V>;
+			template<typename T, typename U, typename V> using bitXor   = from_binary<binaryops::bitXor,   T, U, V>;
+			template<typename T, typename U, typename V> using bitAnd   = from_binary<binaryops::bitAnd,   T, U, V>;
+			template<typename T, typename U, typename V> using floordiv = from_binary<binaryops::floordiv, T, U, V>;
 		}
 
 		template <typename op>
@@ -2924,10 +2936,11 @@ namespace hybridizer
 		hyb_inline hyb_hd pylong builtin_len(thing v)
 		{
 			if (isnumpyndarray(v._type))
-				return ((numpyndarray<1>*)(v._npbase))->shape[0].shape;
+				return ((hyb_global numpyndarray<1>*)(v._npbase))->shape[0].shape;
 			if ((v._type == pytype::py_list) || (v._type == pytype::py_tuple))
 				return v._list->_size;
 			TRAP();
+			return 0;
 		}
 
 		// print(). The generic print_helper forwards straight to printf, which
@@ -2937,7 +2950,9 @@ namespace hybridizer
 
 		template<> struct print_helper<const char*> { static hyb_inline hyb_hd void print(const char* a) { hybpy_printf("%s\n", a); } };
 		template<> struct print_helper<int> { static hyb_inline hyb_hd void print(int a) { hybpy_printf("%d\n", a); } };
+		#if HYBPY_HAS_LONG_LONG
 		template<> struct print_helper<pylong> { static hyb_inline hyb_hd void print(pylong a) { hybpy_printf("%lld\n", (long long)a); } };
+		#endif
 		template<> struct print_helper<bool> { static hyb_inline hyb_hd void print(bool a) { hybpy_printf("%s\n", a ? "True" : "False"); } };
 		template<> struct print_helper<complex> { static hyb_inline hyb_hd void print(complex a) { hybpy_printf("(%lf%+lfj)\n", a.re, a.im); } };
 		template<> struct print_helper<thing> { static hyb_inline hyb_hd void print(thing a) { hybpy_printf("%lf\n", a.as<double>()); } };
@@ -3043,9 +3058,9 @@ namespace hybridizer
 			}
 
 			template<typename T>
-			hyb_inline hyb_hd double degrees (T x) { return cast<double, T>::from(x) * (180.0 / 3.141592653589793); }
+			hyb_inline hyb_hd double degrees (T x) { return cast<double, T>::from(x) * hybpy_f64(0x404CA5DC1A63C1F8, (180.0 / 3.141592653589793)); }
 			template<typename T>
-			hyb_inline hyb_hd double radians (T x) { return cast<double, T>::from(x) * (3.141592653589793 / 180.0); }
+			hyb_inline hyb_hd double radians (T x) { return cast<double, T>::from(x) * hybpy_f64(0x3F91DF46A2529D39, (3.141592653589793 / 180.0)); }
 
 			// floor, ceil and trunc return an int in Python 3, not a float.
 			// This is the whole reason they are not in the D1 list.
@@ -3066,7 +3081,7 @@ namespace hybridizer
 				const pylong v = cast<pylong, T>::from(n);
 				// Python raises ValueError for a negative argument. A kernel
 				// traps, which is what `raise` compiles to.
-				if (v < 0) TRAP();
+				if (v < 0) { TRAP(); return 0; }
 				pylong r = (pylong)::sqrt((double)v);
 				while ((r > 0) && (r > v / r)) --r;
 				while ((r + 1) <= v / (r + 1)) ++r;
@@ -3087,9 +3102,9 @@ namespace hybridizer
 
 			// The constants live here and not in the transcoder's table, so the
 			// digits have one home. pi, e and tau are the doubles CPython uses.
-			hyb_inline hyb_hd double pi()  { return 3.141592653589793; }
-			hyb_inline hyb_hd double e()   { return 2.718281828459045; }
-			hyb_inline hyb_hd double tau() { return 6.283185307179586; }
+			hyb_inline hyb_hd double pi()  { return hybpy_f64(0x400921FB54442D18, 3.141592653589793); }
+			hyb_inline hyb_hd double e()   { return hybpy_f64(0x4005BF0A8B145769, 2.718281828459045); }
+			hyb_inline hyb_hd double tau() { return hybpy_f64(0x401921FB54442D18, 6.283185307179586); }
 
 			// The IEEE 754 binary64 bit patterns, written out.
 			//
@@ -3099,7 +3114,9 @@ namespace hybridizer
 			// translation unit. __longlong_as_double would do it on the device
 			// but is device-only, and the same file is compiled for the host by
 			// the offline nvcc check. 1.0/0.0 is a diagnostic in a constant
-			// expression. A union is the one spelling that works everywhere.
+			// expression. A union is the one spelling that works everywhere it
+			// has long long; Metal has neither, and builds its double from bits.
+			#if HYBPY_HAS_LONG_LONG
 			hyb_inline hyb_hd double inf()
 			{
 				union { unsigned long long bits; double value; } u;
@@ -3112,6 +3129,10 @@ namespace hybridizer
 				u.bits = 0x7ff8000000000000ULL;   // quiet NaN
 				return u.value;
 			}
+			#else
+			hyb_inline hyb_hd double inf() { return hybpy_f64(0x7FF0000000000000, 0); }
+			hyb_inline hyb_hd double nan() { return hybpy_f64(0x7FF8000000000000, 0); }
+			#endif
 
 			// Spelled out from IEEE 754 rather than called from libm. NVRTC
 			// compiles this header without <math.h>, so whether isnan and
@@ -3151,7 +3172,7 @@ namespace hybridizer
 				if (isinf(x) || isinf(y)) return false;
 				const double ax = ::fabs(x);
 				const double ay = ::fabs(y);
-				const double tol = 1e-09 * (ax > ay ? ax : ay);
+				const double tol = hybpy_f64(0x3E112E0BE826D695, 1e-09) * (ax > ay ? ax : ay);
 				return ::fabs(x - y) <= tol;
 			}
 		}
@@ -3238,6 +3259,7 @@ namespace hybridizer
 			default:
 				TRAP();
 			}
+			return thing();
 		}
 
 		#pragma endregion

@@ -62,11 +62,6 @@ typedef unsigned char uint8_t;
 // target attributes, and those are hyb_hd -- device only under hiprtc.
 #define hyb_hd_both hyb_hd
 
-#define hybpy_thread_x() threadIdx.x
-#define hybpy_block_x() blockIdx.x
-#define hybpy_block_dim_x() blockDim.x
-#define hybpy_grid_dim_x() gridDim.x
-
 // Ends the wavefront; the device reports the queue aborted.
 #define hybpy_trap() __builtin_trap()
 
@@ -75,6 +70,24 @@ typedef unsigned char uint8_t;
 #define hybpy_longlong_as_double __longlong_as_double
 #define hybpy_double_as_longlong __double_as_longlong
 #define hybpy_printf printf
+
+// What the core asks of the target's memory model, and what it may assume.
+// One flat address space here, so the two qualifiers are empty: hyb_global
+// marks a pointer into memory a kernel's arguments point at (Metal's
+// `device`), hyb_literal a string literal's storage (Metal's `constant`).
+#define hyb_global
+#define hyb_literal
+// A real trap, 64-bit integers spelled long long, 64-bit atomics, and a thing
+// that keeps its hand-written copy (Metal needs it trivially copyable).
+#define HYBPY_HAS_TRAP 1
+#define HYBPY_HAS_LONG_LONG 1
+#define HYBPY_HAS_ATOMIC64 1
+#define HYBPY_TRIVIAL_THING 0
+
+// A double constant, by its digits. Metal writes it from its bits instead:
+// an unsuffixed literal is a float there.
+#define hybpy_f64(bits, literal) literal
+#define hybpy_powf ::powf
 
 // The cell a raise in a kernel leaves its code in, found by the launcher with
 // hipModuleGetGlobal.
