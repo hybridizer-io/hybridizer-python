@@ -3,7 +3,6 @@
 // Fatal Python error : PyThreadState_Get: no current thread
 
 #include "ImportPython.h"
-#ifndef PYTHON_27
 
 #include "Transcoder/CUDAKernelWriter.h"
 #include "Transcoder/Hybridizer.h"
@@ -1490,4 +1489,3 @@ PyInit__hybridizer(void)
 	return m;
 }
 
-#endif

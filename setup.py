@@ -128,19 +128,16 @@ class BuildExt(build_ext):
 hybridizer = Extension(
     "hybridizer._hybridizer",
     language="c++",
-    define_macros=[("PYTHONCAPI_EXPORTS", None), ("NDEBUG", None)],
+    define_macros=[("NDEBUG", None)],
     include_dirs=["."],
     libraries=libraries,
     extra_compile_args=extra_compile_args,
     extra_link_args=extra_link_args,
     sources=[
-        "dllmain.cpp",  # empty translation unit off Windows
         "CUDAPython.cpp",
-        "PythonCAPI.cpp",
         "hybast.cpp",  # arena + JSON -> AST reader
         "Transcoder/Hybridizer.cpp",
         "Transcoder/HybType.cpp",
-        "Transcoder/CUDAKernel.cpp",
         "Transcoder/CUDAKernelWriter.cpp",
         "Transcoder/HybridPythonWriter.cpp",
         "Backends/Cuda/CudaBackend.cpp",

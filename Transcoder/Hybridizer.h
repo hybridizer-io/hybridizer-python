@@ -123,7 +123,6 @@ struct Scope
 	}
 };
 
-#ifndef PYTHON_27
 struct Disassembler
 {
 	#pragma region Conditionned stack
@@ -843,13 +842,11 @@ struct Disassembler
 			delete _slicestobecleaned[k];
 		}
 		_slicestobecleaned.clear();		
-#ifndef PYTHON_27
 		for (int k = 0; k < _argstobecleaned.size(); ++k)
 		{
 			delete _argstobecleaned[k];
 		}
 		_argstobecleaned.clear();
-#endif
 		for (int k = 0; k < _asdl_seqtobecleaned.size(); ++k)
 		{
 			::free(_asdl_seqtobecleaned[k]);
@@ -872,9 +869,7 @@ private:
 	std::vector<asdl_seq*> _asdl_seqtobecleaned;
 	std::vector<asdl_int_seq*> _asdl_int_seqtobecleaned;
 	std::vector<arguments_ty> _argliststobecleaned;
-#ifndef PYTHON_27
 	std::vector<arg_ty> _argstobecleaned;
-#endif
 
 	asdl_seq* alloc_asdl_seq(int size);
 	asdl_int_seq* alloc_asdl_int_seq(int size);
@@ -951,7 +946,6 @@ private:
 
 	#pragma endregion
 };
-#endif
 
 struct Hybridizer
 {

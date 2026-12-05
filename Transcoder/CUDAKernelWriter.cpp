@@ -112,9 +112,6 @@ std::string CUDAKernelWriter::TO_STRING(PyObject* str)
 		throw 1;
 	}
 	std::string sourcestr = "";
-#ifdef PYTHON_27
-	memcpy((void*) sourcestr.c_str(), (const char*)PyUnicode_AsUnicode(str), PyUnicode_GetSize(str));
-#else
 	// PyUnicode_1BYTE_DATA hands back latin-1, not UTF-8, and only for a
 	// string CPython happens to be storing compactly: anything else --
 	// one accented character in a comment was enough -- was rejected as an
@@ -131,7 +128,6 @@ std::string CUDAKernelWriter::TO_STRING(PyObject* str)
 		throw 1;
 	}
 	sourcestr.assign(utf8, (size_t)utf8size);
-#endif
 	return sourcestr;
 }
 
@@ -314,20 +310,12 @@ PyObject* CUDAKernelWriter::Disassemble(PyObject* function)
 			std::string res = JSONSerialize(func);
 
 			HybridPython_DestroyDisassembler(disasm);
-#ifdef PYTHON_27
-			PyDict_SetItemString(result, "hybrid", PyUnicode_FromString(res.c_str()));
-#else
 			PyDict_SetItemString(result, "hybrid", HybPy_UnicodeFromASCII(res.c_str(), res.length()));
-#endif
 		}
 		catch (HybridPythonResult)
 		{ 
 			PyErr_Clear();
-#ifdef PYTHON_27
-			PyDict_SetItemString(result, "hybrid", PyUnicode_FromString("<EXCEPTION>"));
-#else
 			PyDict_SetItemString(result, "hybrid", HybPy_UnicodeFromASCII("<EXCEPTION>", ::strlen("<EXCEPTION>")));
-#endif
 		}
 	}
 
@@ -344,20 +332,12 @@ PyObject* CUDAKernelWriter::Disassemble(PyObject* function)
 			std::string res = JSONSerialize(func);
 
 			HybArena_Free(arena);
-#ifdef PYTHON_27
-			PyDict_SetItemString(result, "inspect", PyUnicode_FromString(res.c_str()));
-#else
 			PyDict_SetItemString(result, "inspect", HybPy_UnicodeFromASCII(res.c_str(), res.length()));
-#endif
 		}
 		catch (HybridPythonResult)
 		{
 			PyErr_Clear();
-#ifdef PYTHON_27
-			PyDict_SetItemString(result, "inspect", PyUnicode_FromString("<EXCEPTION>"));
-#else
 			PyDict_SetItemString(result, "inspect", HybPy_UnicodeFromASCII("<EXCEPTION>", ::strlen("<EXCEPTION>")));
-#endif
 		}
 	}
 
@@ -1424,15 +1404,10 @@ CUDAFunctionArgs CUDAKernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 		{
 			arg_ty arg = (arg_ty)(args->args->elements[k]);
 
-#ifdef PYTHON_27
-			std::string name = TO_STRING(arg->Name);
-#else
 			std::string name = TO_STRING(arg->arg);
-#endif
 
 			HybType* argtype = nullptr;
 			HybType* declared = nullptr;
-#ifndef PYTHON_27
 			if (arg->annotation != nullptr)
 				declared = TypedArrayAnnotation(arg->annotation, name);
 			if (declared != nullptr)
@@ -1459,9 +1434,6 @@ CUDAFunctionArgs CUDAKernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 				//argtype = hurd.BuildTypeName("__arg_" + name + "_t");
 				argtype = HybType::getthing();
 			}
-#else
-			argtype = HybType::getthing();
-#endif
 
 			// The default value is expressed by the Hybridizer, not formatted
 			// here. A second place in this code base that turns Python literals
@@ -2301,9 +2273,7 @@ nlohmann::json TO_JSON(boolop_ty op);
 nlohmann::json TO_JSON(unaryop_ty op);
 nlohmann::json TO_JSON(expr_context_ty op);
 nlohmann::json TO_JSON(arguments_ty op);
-#ifndef PYTHON_27
 nlohmann::json TO_JSON(arg_ty op);
-#endif
 
 nlohmann::json TO_JSON(PyObject* obj);
 
@@ -2350,7 +2320,6 @@ nlohmann::json TO_JSON(PyObject* obj)
 		ThrowNotImplemented();
 	return j;
 }
-#ifndef PYTHON_27
 nlohmann::json TO_JSON(arg_ty op)
 {
 	if (op == nullptr) return "<nullptr>";
@@ -2364,7 +2333,6 @@ nlohmann::json TO_JSON(arg_ty op)
 
 	return j;
 }
-#endif
 
 nlohmann::json TO_JSON(expr_context_ty ctx)
 {
@@ -2387,9 +2355,7 @@ nlohmann::json TO_JSON(arguments_ty op)
 
 	nlohmann::json j;
 
-#ifndef PYTHON_27
 	j["args"] = TO_JSON<arg_ty>(op->args);
-#endif
 	j["defaults"] = TO_JSON<expr_ty>(op->defaults);
 	j["kwargs"] = TO_JSON(op->kwarg);
 	j["vararg"] = TO_JSON(op->vararg);
@@ -2444,9 +2410,7 @@ nlohmann::json TO_JSON(operator_ty op)
 		case operator_ty::Add: return "+"; 
 		case operator_ty::Sub: return "-";
 		case operator_ty::Mult: return "*";
-#ifndef PYTHON_27
 		case operator_ty::MatMult: return "@";
-#endif
 		case operator_ty::Div: return "/";
 		case operator_ty::Mod: return "%";
 		case operator_ty::Pow: return "**";
@@ -2470,7 +2434,6 @@ nlohmann::json TO_JSON(stmt_ty statement)
 	j["lineno"] = statement->lineno;
 	switch (statement->kind)
 	{
-#ifndef PYTHON_27
 	case _stmt_kind::AsyncFor_kind:
 		ThrowNotImplemented();
 	case _stmt_kind::AsyncFunctionDef_kind:
@@ -2487,7 +2450,6 @@ nlohmann::json TO_JSON(stmt_ty statement)
 		ThrowNotImplemented();
 	case _stmt_kind::Try_kind:
 		ThrowNotImplemented();
-#endif
 	case _stmt_kind::Assert_kind:
 		j["Assert"]["msg"] = TO_JSON(statement->v.Assert.msg);
 		j["Assert"]["test"] = TO_JSON(statement->v.Assert.test);
@@ -2518,9 +2480,7 @@ nlohmann::json TO_JSON(stmt_ty statement)
 		j["FunctionDef"]["body"] = TO_JSON<stmt_ty>(statement->v.FunctionDef.body);
 		// TODO : statement->v.FunctionDef.decorator_list
 		j["FunctionDef"]["name"] = CUDAKernelWriter::TO_STRING(statement->v.FunctionDef.name);
-#ifndef PYTHON_27
 		j["FunctionDef"]["returns"] = TO_JSON(statement->v.FunctionDef.returns);
-#endif
 		break;
 	case _stmt_kind::If_kind:
 		j["If"]["body"] = TO_JSON<stmt_ty>(statement->v.If.body);
@@ -2634,11 +2594,9 @@ nlohmann::json TO_JSON(expr_ty expression)
 			j["Name"]["ctx"] = TO_JSON(expression->v.Name.ctx);
 			j["Name"]["id"] = TO_JSON(expression->v.Name.id);
 			break;
-#ifndef PYTHON_27
 		case _expr_kind::Constant_kind:
 			j["Constant"]["value"] = TO_JSON(expression->v.Constant.value);
 			break;
-#endif
 		case _expr_kind::Dict_kind:
 		case _expr_kind::Set_kind:
 		case _expr_kind::ListComp_kind:
@@ -2648,7 +2606,6 @@ nlohmann::json TO_JSON(expr_ty expression)
 		case _expr_kind::Yield_kind:
 		case _expr_kind::List_kind:
 		case _expr_kind::Tuple_kind:
-#ifndef PYTHON_27
 		case _expr_kind::Starred_kind:
 		case _expr_kind::Await_kind:
 		case _expr_kind::YieldFrom_kind:
@@ -2657,7 +2614,6 @@ nlohmann::json TO_JSON(expr_ty expression)
 		case _expr_kind::Bytes_kind:
 		case _expr_kind::NameConstant_kind:
 		case _expr_kind::Ellipsis_kind:
-#endif
 				ThrowNotImplemented();
 	}
 	return j;
@@ -2668,6 +2624,21 @@ std::string JSONSerialize(stmt_ty statement)
 	nlohmann::json j = TO_JSON(statement);
 
 	return j.dump();
+}
+
+#pragma endregion
+
+// TypeHurd (CUDAKernel.h): was CUDAKernel.cpp, alone in a file of its own.
+#pragma region thing implementation
+
+HybType* TypeHurd::GetType(PyObject* po)
+{
+	return HybType::forge(po->ob_type->tp_name);
+}
+
+HybType* TypeHurd::GetType(std::string name)
+{
+	return HybType::forge(name);
 }
 
 #pragma endregion
