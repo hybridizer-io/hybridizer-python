@@ -279,7 +279,7 @@ static void UnMapData(void* source)
 namespace hybpy
 {
 	// What the transcoder writes for CUDA. Each string is exactly what the
-	// writer used to spell out, spaces included: tests/golden_dump.py holds
+	// writer used to spell out, spaces included: tests/source/golden_dump.py holds
 	// the generated CUDA to the byte.
 	static const TargetDialect kCudaDialect = {
 		"cuda",

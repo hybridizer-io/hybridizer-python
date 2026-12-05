@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Add two vectors on the GPU: c[i] = a[i] + b[i].
 
 The first kernel to read. Each thread starts at its global index and strides

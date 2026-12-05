@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Check that this machine can run the samples, and say what to fix if not.
 
     python doctor.py

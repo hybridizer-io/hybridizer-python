@@ -1,3 +1,4 @@
+// (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 // Compiles hybpython.cuh the way the offline path does -- nvcc, host and
 // device together, with <cstdint> available -- rather than the way NVRTC does.
 //

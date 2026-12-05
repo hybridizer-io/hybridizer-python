@@ -1,7 +1,7 @@
 # (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """The backend and the device chosen without being asked for.
 
-    python tests/auto_backend.py
+    python tests/gpu/auto_backend.py
 
 Each scenario runs in a fresh interpreter, because what it checks is what a
 process does before anything has picked a backend:
@@ -26,7 +26,7 @@ import tempfile
 import textwrap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = os.path.dirname(os.path.dirname(HERE))
 
 PRELUDE = textwrap.dedent("""
     import os, sys, numpy

@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """End-to-end check of the whole pipeline, on a real GPU.
 
 processfunction -> cudajitcode -> ptxlinkcode -> launch, then the numbers the
@@ -6,16 +7,16 @@ device wrote back are compared against a CPU reference, element by element.
 Two kernels, both taken from the project's own samples:
 
   saxpy       one statement: intrinsics, a strided while loop, subscripts.
-  mandelbrot  notebooks/samples/Mandelbrot.ipynb, verbatim. Pulls in a device
+  mandelbrot  notebooks/samples/mandelbrot.ipynb, verbatim. Pulls in a device
               function call, hybpython::complex, .real/.imag attribute access
               (the conststr path), for/range, if/return with mixed return
               types, and nested while loops over 2D intrinsics.
 
-Needs a CUDA device and the built extension on sys.path. See run_gpu.sh.
+Needs a CUDA device and the built extension on sys.path. See in_container.sh.
 Exit code is the number of failed stages; pass --dump to print the generated
 CUDA for each kernel.
 """
-
+import os
 import re
 import subprocess
 import sys
@@ -25,12 +26,11 @@ import numpy
 from numpy.typing import NDArray
 
 import hybridizer
-
 from hybridizer import (atomic_add, blockDim, blockIdx, gridDim, shared,
                      syncthreads, threadIdx)
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "fixtures"))  # _compile_elsewhere
 FAILURES = []
-
 # The backend the stages run on: the one hybridizer.init() picks, which
 # HYBRIDIZER_BACKEND chooses. Set by main().
 BACKEND = None

@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Histogram 10 million values into 256 bins, and total them, in one pass.
 
 What atomics are for. Every thread adds into bins other threads are adding

@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Sum a large array: each block folds its share through shared memory.
 
 The pattern a GPU reduction is built from. Every thread first accumulates a

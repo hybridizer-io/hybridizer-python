@@ -1,3 +1,4 @@
+// (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 #pragma once
 
 // Trick to enable compilation in debug with Python referenced in release

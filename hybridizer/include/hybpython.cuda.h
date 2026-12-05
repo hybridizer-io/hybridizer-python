@@ -5,7 +5,7 @@
 // host and device, in the offline check (tests/offline_check.cu).
 //
 // Each primitive is a macro that expands to exactly the tokens the core used
-// to spell out, so splitting the header changed no PTX (tests/ptx_equiv.py).
+// to spell out, so splitting the header changed no PTX (tests/source/ptx_equiv.py).
 #pragma once
 
 #ifndef hyb_device // hybridizer.cuda.cuh may already be included !

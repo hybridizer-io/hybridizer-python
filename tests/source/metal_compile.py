@@ -1,8 +1,9 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Compile the generated Metal source of every recorded kernel as MSL 3.2.
 
-    python tests/metal_compile.py [--jobs N]
+    python tests/source/metal_compile.py [--jobs N]
 
-tests/golden/metal holds the source the transcoder writes for each kernel of
+tests/source/golden/metal holds the source the transcoder writes for each kernel of
 the tests and samples that Metal does not refuse. This compiles each of them,
 with the runtime headers, by Xcode's offline Metal compiler, in the language
 of macOS 15 (MSL 3.2), the oldest system the package supports: MSL 3.2 wants
@@ -24,10 +25,10 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+ROOT = os.path.dirname(os.path.dirname(HERE))
 # Kernels whose Metal source is meant not to compile, and why.
 EXPECTED = {
-    "coverage/an-intrinsic-with-no-spelling-for-cuda.cu":
+    "coverage/an-intrinsic-with-no-spelling-for-cuda.metal":
         "the case gives Metal a spelling that names a stub which does not exist",
 }
 FLAGS = ["-std=metal3.2", "-mmacosx-version-min=15.0", "-fno-fast-math",
@@ -54,7 +55,7 @@ def main():
     if version.returncode != 0:
         return 1
 
-    kernels = sorted(glob.glob(os.path.join(HERE, "golden", "metal", "*", "*.cu")))
+    kernels = sorted(glob.glob(os.path.join(HERE, "golden", "metal", "*", "*.metal")))
     failed, refused = [], 0
     with tempfile.TemporaryDirectory() as out_dir, \
             concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:

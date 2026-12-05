@@ -1,3 +1,4 @@
+// (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 #pragma once
 #include "core/msvc_compat.h"
 

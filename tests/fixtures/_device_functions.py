@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Device functions that live in a module of their own.
 
 The point is what this module imports and the kernel's does not. A kernel in

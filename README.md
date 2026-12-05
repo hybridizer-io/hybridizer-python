@@ -47,10 +47,10 @@ for `remainder` (exact), `gamma` and `lgamma`. What Metal refuses, by name:
 
 ## Where to read next
 
-- [notebooks/api/API Description.ipynb](notebooks/api/API%20Description.ipynb)
+- [notebooks/api/api-description.ipynb](notebooks/api/api-description.ipynb)
   -- a guided tour of the API, to run cell by cell; the other notebooks walk
   through the Python language reference, intrinsics and marshalling.
-- [ARCHITECTURE.md](ARCHITECTURE.md) -- how a Python function becomes a
+- [docs/architecture.md](docs/architecture.md) -- how a Python function becomes a
   kernel: the pipeline, typing, marshalling, errors on the device, costs.
 - [samples/README.md](samples/README.md) -- runnable, self-checking samples,
   and what a kernel may contain.
@@ -75,22 +75,22 @@ missing. To run kernels you need the driver and NVRTC (`pip install
 
 | Command | Needs |
 |---|---|
-| `./tests/run.sh [python]` | A Python with its headers. No CUDA, no GPU. |
+| `./tests/native/ast_roundtrip.sh [python]` | A Python with its headers. No CUDA, no GPU. |
 | `python tests/verify.py --skip-gpu` | A CUDA toolkit |
 | `python tests/verify.py` | A CUDA toolkit and an NVIDIA GPU |
 | `python samples/run_all.py` | A GPU |
-| `python tests/golden_dump.py --check` | The built extension, on any system; nothing is compiled or launched |
-| `python tests/metal_compile.py` | Xcode's Metal toolchain; compiles the recorded Metal kernels as MSL 3.2 (macOS 15), runs nothing |
-| `python tests/ptx_equiv.py --out a.json` | A CUDA toolkit and an NVIDIA GPU |
+| `python tests/source/golden_dump.py --check` | The built extension, on any system; nothing is compiled or launched |
+| `python tests/source/metal_compile.py` | Xcode's Metal toolchain; compiles the recorded Metal kernels as MSL 3.2 (macOS 15), runs nothing |
+| `python tests/source/ptx_equiv.py --out a.json` | A CUDA toolkit and an NVIDIA GPU |
 
 `golden_dump.py` compares the source generated for every kernel of the tests
-and samples, for each target (CUDA, HIP, Metal), with `tests/golden`. A change that is meant to alter the
+and samples, for each target (CUDA, HIP, Metal), with `tests/source/golden`. A change that is meant to alter the
 generated code rewrites those files in the same commit (`python
-tests/golden_dump.py`), and their diff is the review of what changed.
+tests/source/golden_dump.py`), and their diff is the review of what changed.
 `ptx_equiv.py` fingerprints the PTX of the same kernels, to compare two trees
 on one machine when the runtime header changes.
 
-`tests/coverage.py` is the reference for what the language support is: a
+`tests/gpu/coverage.py` is the reference for what the language support is: a
 construct is supported when it has a case there that runs.
 
 ## License

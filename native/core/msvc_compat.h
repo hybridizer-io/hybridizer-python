@@ -1,3 +1,4 @@
+// (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 #pragma once
 
 // Portability shim: neutralize MSVC-only spellings on other toolchains.

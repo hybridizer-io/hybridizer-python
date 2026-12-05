@@ -28,8 +28,8 @@ hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
 
 This document explains how that works. For how to *use* it -- what a kernel
 may contain, the samples, troubleshooting -- see
-[samples/README.md](samples/README.md). For installing from PyPI, see
-[PYPI.md](PYPI.md).
+[samples/README.md](../samples/README.md). For installing from PyPI, see
+[PYPI.md](../PYPI.md).
 
 ## The idea
 
@@ -96,7 +96,7 @@ same kernel does not load it again.
 
 ### Backends
 
-The extension asks one interface, [native/runtime/Backend.h](native/runtime/Backend.h), for
+The extension asks one interface, [native/runtime/Backend.h](../native/runtime/Backend.h), for
 everything a GPU does: compile, link, load, allocate, copy, map host memory,
 launch, wait, read the error cell. Nothing outside `native/backends/` names a vendor.
 `init(backend=None, device=None)` picks one -- the argument, else
@@ -127,7 +127,7 @@ No toolkit is needed to build the extension, and `import hybridizer` and
 `processfunction` work on any machine: a backend's libraries are looked for
 the first time it is initialised, and their absence is the answer
 `backends()` gives. Each backend also owns its *dialect*, the row of
-[native/core/TargetDialect.h](native/core/TargetDialect.h) that says how its
+[native/core/TargetDialect.h](../native/core/TargetDialect.h) that says how its
 language spells an entry point, a device function, shared memory, a float
 literal, and what it refuses by name. HIP's row is CUDA's spellings under
 HIP's name; Metal's differs in almost every field.
@@ -136,8 +136,8 @@ HIP's name; Metal's differs in almost every field.
 
 **Reading the source.** The function's source is read with
 `inspect.getsource` and parsed by Python's own `ast` module.
-[hybridizer_ast.py](hybridizer_ast.py) exports that tree as JSON,
-and [native/ast/hybast.cpp](native/ast/hybast.cpp) rebuilds it as C++ nodes.
+[hybridizer_ast.py](../hybridizer_ast.py) exports that tree as JSON,
+and [native/ast/hybast.cpp](../native/ast/hybast.cpp) rebuilds it as C++ nodes.
 
 The detour through JSON is deliberate. The transcoder was first written
 against CPython's C AST, which stopped being a public API after Python 3.7
@@ -147,7 +147,7 @@ newer Python's tree to it. Supporting a new Python version is a change to
 that file.
 
 **Transcoding.** Two classes share the work, in
-[native/transcoder](native/transcoder).
+[native/transcoder](../native/transcoder).
 
 - `Hybridizer` handles expressions and statements. Each expression comes back
   as a `TypedExpression`: a piece of C++ text and the type it has. It keeps
@@ -156,7 +156,7 @@ that file.
   dialect. It finds what a kernel calls, transcodes each callee once, and
   assembles the source: prototypes, device functions, then the entry point.
   Device functions come out in the order they were found, never in the order
-  of their addresses in memory: `tests/golden_dump.py` checks the source under
+  of their addresses in memory: `tests/source/golden_dump.py` checks the source under
   four memory layouts.
 
 **Names.** A name is looked up as Python would: local and parameter first,
@@ -329,13 +329,13 @@ the kernel raised.
 
 ## The runtime header
 
-[hybridizer/include/hybpython.core.h](hybridizer/include/hybpython.core.h)
+[hybridizer/include/hybpython.core.h](../hybridizer/include/hybpython.core.h)
 is the Python semantics, written once in C++. Every kernel includes
 `hybpython.cuh`, which includes the target's prelude and then the core. The
 preludes say how a target spells qualifiers, thread indices, atomics, the
-trap and printf: [hybpython.cuda.h](hybridizer/include/hybpython.cuda.h),
-[hybpython.hip.h](hybridizer/include/hybpython.hip.h) and
-[hybpython.metal.h](hybridizer/include/hybpython.metal.h). The headers are
+trap and printf: [hybpython.cuda.h](../hybridizer/include/hybpython.cuda.h),
+[hybpython.hip.h](../hybridizer/include/hybpython.hip.h) and
+[hybpython.metal.h](../hybridizer/include/hybpython.metal.h). The headers are
 shipped inside the package and handed to the compiler with every kernel.
 
 - **`thing`**: a type tag and a union -- 64-bit integer, double, bool,
@@ -360,7 +360,7 @@ shipped inside the package and handed to the compiler with every kernel.
 What the core needs from a target is a handful of macros and capability
 flags (`hyb_global`, `hyb_local`, `HYBPY_HAS_TRAP`, `HYBPY_HAS_ATOMIC64`...),
 which the CUDA and HIP preludes define to CUDA's own tokens, so that the
-core costs them nothing; `tests/ptx_equiv.py` compares the PTX of two trees
+core costs them nothing; `tests/source/ptx_equiv.py` compares the PTX of two trees
 whenever the header changes.
 
 ### Metal
@@ -392,7 +392,7 @@ deals with them.
 The GPU's own names reach a kernel through *intrinsics*: Python objects that
 declare "this name is that C++ name". The transcoder emits the C++ name
 instead of transcoding a body.
-[hybridizer/intrinsics.py](hybridizer/intrinsics.py) declares the standard
+[hybridizer/intrinsics.py](../hybridizer/intrinsics.py) declares the standard
 ones: `threadIdx`, `blockIdx`, `blockDim`, `gridDim`, `syncthreads()`,
 `shared(dtype, count)` and `atomic_add(a, i, v)`, which every prelude
 defines. Its `intrinsic` and `intrinsic_type` decorators declare new ones,
@@ -405,7 +405,7 @@ a kernel can also be called as ordinary Python.
 
 ## The software double
 
-[hyb_double.metal.h](hybridizer/include/hyb_double.metal.h) is binary64 on
+[hyb_double.metal.h](../hybridizer/include/hyb_double.metal.h) is binary64 on
 Apple GPUs. `+`, `-`, `*`, `/`, `sqrt`, the conversions, `floor`, `ceil`,
 `trunc` and `round` are correctly rounded, with subnormals, infinities and
 NaNs, so arithmetic gives Python's results bit for bit. Every function of
@@ -422,7 +422,7 @@ NaNs, so arithmetic gives Python's results bit for bit. Every function of
 
 The functions are templates of `hyb_double`, so that the Metal compiler
 resolves their overloaded operators only in the kernels that call them.
-SoftFloat, fdlibm and CPython's notices are in [NOTICE](NOTICE).
+SoftFloat, fdlibm and CPython's notices are in [NOTICE](../NOTICE).
 
 What it costs: an arithmetic-bound kernel pays for every operation, a
 memory-bound one barely notices. The matrix product of the samples runs at
@@ -548,7 +548,7 @@ headers.
 | `native/backends/cuda/CudaApi.*` | The driver and NVRTC calls, declared here and loaded at run time |
 | `native/backends/hip/` | The HIP backend, the same way: its dialect, the HIP runtime and hiprtc, loaded at run time |
 | `native/backends/metal/MetalBackend.mm` | The Metal backend, Objective-C++, built on macOS only: buffers by GPU address in a residency set, `arrays="map"` by wrapping the host's pages, a pipeline specialized with the error cell's address |
-| `native/backends/metal/MetalDialect.cpp` | Metal's dialect row, on every platform, so the Metal source can be generated (and checked against `tests/golden/metal`) anywhere; `MetalUnavailable.cpp` stands in for the backend elsewhere |
+| `native/backends/metal/MetalDialect.cpp` | Metal's dialect row, on every platform, so the Metal source can be generated (and checked against `tests/source/golden/metal`) anywhere; `MetalUnavailable.cpp` stands in for the backend elsewhere |
 | `native/core/TargetDialect.h` | What the generated source spells differently per GPU language; each backend owns its row |
 | `native/transcoder/Hybridizer.*` | Expressions, statements, scopes and types |
 | `native/transcoder/CUDAKernelWriter.*` | Functions, device functions, module assembly, for any dialect |
@@ -560,8 +560,9 @@ headers.
 | `hybridizer/cuda.py` | What only the CUDA backend has: `initcuda`, `cudajitcode`, `ptxlinkcode` |
 | `hybridizer/include/` | The runtime headers: `hybpython.core.h`, shared, behind a prelude per target (`hybpython.cuda.h`, `.hip.h`, `.metal.h`); `hyb_double.metal.h` is binary64 in software for Metal |
 | `samples` | Runnable, self-checking samples |
-| `notebooks` | A guided tour of the API, and the language reference walked through |
-| `tests` | The test scripts below |
+| `docs` | This file; `docs/design/` keeps the working notes the backends were planned from |
+| `notebooks` | A guided tour of the API (`api/`), a sample (`samples/`), and the language reference walked through (`language-reference/`) |
+| `tests` | The test scripts below; `tests/fixtures` holds the helper modules some of them import |
 | `third_party/nlohmann/json.hpp` | nlohmann/json, which `hybast.cpp` reads the AST with |
 | `setup.py`, `pyproject.toml` | The build, and the wheels for PyPI |
 
@@ -575,7 +576,7 @@ python setup.py build_ext --inplace
 ```
 
 On Windows this needs an "x64 Native Tools Command Prompt for VS 2022"; on
-macOS, Xcode's macOS 15 SDK or later. On Linux, `tests/run_gpu.sh`
+macOS, Xcode's macOS 15 SDK or later. On Linux, `tests/gpu/in_container.sh`
 describes a container that has everything.
 
 The GPU tests run on whichever backend `init()` picks; `HYBRIDIZER_BACKEND`
@@ -583,15 +584,15 @@ chooses one.
 
 | Script | Checks | Needs |
 |---|---|---|
-| `tests/run.sh` | The AST round trip: source to JSON to C++ nodes | A Python with its headers |
-| `tests/golden_dump.py --check` | The source generated for every kernel of the tests and samples, for each target, against `tests/golden` | The extension, on any system |
-| `tests/metal_compile.py` | Those Metal sources compiled as MSL 3.2, for macOS 15 | Xcode's Metal toolchain |
-| `tests/no_gpu_check.py` | What a machine without a GPU sees: it imports, it transcodes, and it says why each backend cannot run | The installed package |
-| `tests/gpu_endtoend.py` | Whole kernels, end to end, against numpy | A GPU |
-| `tests/auto_backend.py` | The backend and device chosen without `init`, kernels transcoded again for another backend, `devices()` | A GPU |
-| `tests/coverage.py` | One small kernel per language construct, each recorded as working or refused, per backend | A GPU |
+| `tests/native/ast_roundtrip.sh` | The AST round trip: source to JSON to C++ nodes | A Python with its headers |
+| `tests/source/golden_dump.py --check` | The source generated for every kernel of the tests and samples, for each target, against `tests/source/golden` | The extension, on any system |
+| `tests/source/metal_compile.py` | Those Metal sources compiled as MSL 3.2, for macOS 15 | Xcode's Metal toolchain |
+| `tests/install/no_gpu_check.py` | What a machine without a GPU sees: it imports, it transcodes, and it says why each backend cannot run | The installed package |
+| `tests/gpu/gpu_endtoend.py` | Whole kernels, end to end, against numpy | A GPU |
+| `tests/gpu/auto_backend.py` | The backend and device chosen without `init`, kernels transcoded again for another backend, `devices()` | A GPU |
+| `tests/gpu/coverage.py` | One small kernel per language construct, each recorded as working or refused, per backend | A GPU |
 | `tests/verify.py` | All of the above, plus the header compiled offline by `nvcc` for host and device | A CUDA toolkit and GPU |
-| `tests/ptx_equiv.py` | The PTX of every kernel, to compare two trees when the runtime header changes | A CUDA GPU |
+| `tests/source/ptx_equiv.py` | The PTX of every kernel, to compare two trees when the runtime header changes | A CUDA GPU |
 | `samples/run_all.py` | The seven samples; one a GPU cannot run says why and is skipped | A GPU |
 
 `coverage.py` is the reference for what the language support is: a construct
