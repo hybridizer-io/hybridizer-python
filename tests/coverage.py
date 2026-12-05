@@ -2068,7 +2068,7 @@ def k_typed_wrong_dtype(out: NDArray[numpy.float64]):
 
 # The default spelling is not a CUDA function, so the case only compiles if
 # the CUDA one is the one emitted.
-@intrinsic("__not_a_cuda_function", returns=None, cuda="__threadfence", hip="__threadfence")
+@intrinsic("__not_a_cuda_function", returns=None, cuda="__threadfence", hip="__threadfence", metal="__threadfence")
 def fence_spelled_for_cuda():
     return None
 
@@ -2079,7 +2079,7 @@ def metal_only_barrier():
     return None
 
 
-@intrinsic_type("__not_a_cuda_type", cuda="threadIdx", hip="threadIdx")
+@intrinsic_type("__not_a_cuda_type", cuda="threadIdx", hip="threadIdx", metal="threadIdx")
 class thread_index_spelled_for_cuda(object):
     x: int = 0
 
@@ -2149,6 +2149,36 @@ def k_floordiv_untyped(out):
     out[2] = _floordiv_untyped(7, -3)
     out[3] = _floordiv_untyped(-7.5, 2.0)
     out[4] = _floordiv_untyped(7.5, -2.0)
+
+
+# What Metal cannot run, and why: a failure there is reported with its reason
+# rather than as a regression (see may_fail). Here rather than on each case so
+# that no line the golden files record moved.
+_NO_SOFT_DOUBLE = ("Metal has no double; hyb_double, the software one, does not have "
+                   "%s yet, which is refused by name (decision 4)")
+_NO_ATOMIC64 = ("Metal has no 64-bit atomics: an atomic add on a float64 or int64 cell "
+                "is refused with a TypeError")
+_METAL = {
+    "print()": "a Metal kernel has no console in this version; print is refused by name",
+    "math: roots, powers and exponentials": _NO_SOFT_DOUBLE % "expm1 and log1p",
+    "math: trigonometry": _NO_SOFT_DOUBLE % "hypot",
+    "math: hyperbolic": _NO_SOFT_DOUBLE % "asinh, acosh and atanh",
+    "math: error and gamma functions": _NO_SOFT_DOUBLE % "erf, erfc, gamma and lgamma",
+    "math: sign, fmod and remainder": _NO_SOFT_DOUBLE % "remainder",
+    "atomic_add, and the old value it answers": _NO_ATOMIC64,
+    "atomic_add of a negative value": _NO_ATOMIC64,
+    "atomic_add into an int64 array": _NO_ATOMIC64,
+    "atomic_add of a value read from an array": _NO_ATOMIC64,
+    "atomic_add at an index read from the array": _NO_ATOMIC64,
+    "typed array: atomic_add on it": _NO_ATOMIC64,
+    "recursion": "MSL has no recursive calls (the Metal compiler gave a wrong answer "
+                 "rather than an error); refused by name",
+    "an intrinsic with no spelling for cuda": "Metal is the target this case gives a "
+                                              "spelling, a stub that does not exist",
+}
+for _k, _c in enumerate(CASES):
+    if _c[0] in _METAL:
+        CASES[_k] = _c[:8] + (dict(_c[8] or {}, metal=_METAL[_c[0]]),)
 
 
 # ---------------------------------------------------------------------------

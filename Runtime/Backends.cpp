@@ -10,7 +10,7 @@ namespace hybpy
 
 	std::vector<Backend*> AllBackends()
 	{
-		return std::vector<Backend*>{ &CudaBackendInstance(), &HipBackendInstance() };
+		return std::vector<Backend*>{ &CudaBackendInstance(), &HipBackendInstance(), &MetalBackendInstance() };
 	}
 
 	Backend* BackendNamed(const std::string& name)

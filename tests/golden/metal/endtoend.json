@@ -1,0 +1,294 @@
+[
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "saxpy",
+  "label": "saxpy",
+  "raises": [],
+  "slug": "saxpy",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "double",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "saxpy_typed",
+  "label": "saxpy_typed",
+  "raises": [],
+  "slug": "saxpy-typed",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "reverse_in_block",
+  "label": "reverse_in_block",
+  "raises": [],
+  "slug": "reverse-in-block",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "block_sum",
+  "label": "block_sum",
+  "raises": [],
+  "slug": "block-sum",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "mandelbrot",
+  "label": "mandelbrot",
+  "raises": [],
+  "slug": "mandelbrot",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "histogram",
+  "label": "histogram",
+  "raises": [],
+  "slug": "histogram",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "claim_a_slot",
+  "label": "claim_a_slot",
+  "raises": [],
+  "slug": "claim-a-slot",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "wide_add",
+  "label": "wide_add",
+  "raises": [],
+  "slug": "wide-add",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "wide_literals",
+  "label": "wide_literals",
+  "raises": [],
+  "slug": "wide-literals",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "scaled_fill",
+  "label": "scaled_fill",
+  "raises": [],
+  "slug": "scaled-fill",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "double",
+   "hybpython::thing"
+  ],
+  "kernelname": "scaled_fill_typed",
+  "label": "scaled_fill_typed",
+  "raises": [],
+  "slug": "scaled-fill-typed",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "raising",
+  "label": "raising",
+  "raises": [
+   [
+    "IndexError",
+    "thread three",
+    "raising",
+    "gpu_endtoend.py",
+    701
+   ],
+   [
+    "AssertionError",
+    "too many threads",
+    "raising",
+    "gpu_endtoend.py",
+    703
+   ],
+   [
+    "HomeMadeError",
+    "mine",
+    "raising",
+    "gpu_endtoend.py",
+    708
+   ],
+   [
+    "KeyError",
+    "",
+    "raising",
+    "gpu_endtoend.py",
+    711
+   ],
+   [
+    "ValueError",
+    "negative",
+    "checked_half",
+    "gpu_endtoend.py",
+    693
+   ]
+  ],
+  "slug": "raising",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "from_the_end",
+  "label": "from_the_end",
+  "raises": [],
+  "slug": "from-the-end",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "outside",
+  "label": "outside",
+  "raises": [],
+  "slug": "outside",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "write_both",
+  "label": "write_both",
+  "raises": [],
+  "slug": "write-both",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "add_into",
+  "label": "add_into",
+  "raises": [],
+  "slug": "add-into",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing"
+  ],
+  "kernelname": "raise_after_writing",
+  "label": "raise_after_writing",
+  "raises": [
+   [
+    "ValueError",
+    "five",
+    "raise_after_writing",
+    "gpu_endtoend.py",
+    916
+   ]
+  ],
+  "slug": "raise-after-writing",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<int16_t>"
+  ],
+  "kernelname": "stencil_typed",
+  "label": "stencil_typed",
+  "raises": [],
+  "slug": "stencil-typed",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "through_a_function",
+  "label": "through_a_function",
+  "raises": [],
+  "slug": "through-a-function",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "add_one_to_both",
+  "label": "add_one_to_both",
+  "raises": [],
+  "slug": "add-one-to-both",
+  "target": "metal"
+ }
+]

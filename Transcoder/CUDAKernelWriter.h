@@ -14,6 +14,7 @@
 
 struct Hybridizer;
 struct Disassembler;
+struct stringbuffer;
 
 class CUDAKernelWriter
 {
@@ -80,6 +81,11 @@ class CUDAKernelWriter
 
 	// return a complete cuda module with transcription of an entry point and its dependencies.
 	PyObject* GetModule();
+	// The parts of GetModule a target with an argument block (Metal) changes,
+	// and what both end with.
+	void WriteBlockEntry(stringbuffer& buffer);
+	void WriteContextParameter(bool more, stringbuffer& buffer);
+	PyObject* FinishModule(PyObject* result, stringbuffer& buffer);
 
 	PyObject* GetLambdaCUDA(CUDALambdaFunction* lambda);
 

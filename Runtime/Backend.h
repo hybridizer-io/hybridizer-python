@@ -5,8 +5,7 @@
 // transcoder writes for it, and what the extension asks of its runtime -- a
 // context, a compiler, modules, memory, a launch, and the cell a raising
 // thread writes to. Its prelude (hybridizer/include/hybpython.<name>.h) ships
-// with the package. CUDA is the only one so far (Backends/Cuda); HIP and Metal
-// will be the next ones (docs/plan-backends.md).
+// with the package. Three so far: CUDA, HIP and Metal (Backends/<vendor>/).
 //
 // The scope is the calls the extension actually makes, not a GPU API: no
 // streams beyond the one launch is handed, no events, no peer access.
@@ -125,4 +124,5 @@ namespace hybpy
 	// Each backend's instance, defined beside it.
 	Backend& CudaBackendInstance();
 	Backend& HipBackendInstance();
+	Backend& MetalBackendInstance();
 }

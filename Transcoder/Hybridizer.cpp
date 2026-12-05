@@ -29,8 +29,40 @@ KernelGlobalsScope::~KernelGlobalsScope()
 
 #pragma region Hybridizer
 
+unsigned Hybridizer::TakeArena(unsigned& arena, unsigned bytes)
+{
+	const unsigned offset = arena;
+	arena += (bytes + 15u) & ~15u;
+	return offset;
+}
+
+std::string Hybridizer::ArenaView(const std::string& name)
+{
+	// 32 bytes: a numpyndarray<1> and its dtype, which hybpython.core.h
+	// asserts.
+	const unsigned at = TakeArena(_threadArena, 32u);
+	return "hyb_global hybpython::npview1d& " + name +
+		" = hybpy_thread_slot<hybpython::npview1d>(" + _dialect->contextArgument + ", " +
+		std::to_string(at) + ") ;";
+}
+
+void Hybridizer::ThrowIfRefused(const std::string& name)
+{
+	const char* why = RefusedWhy(_dialect, name.c_str());
+	if (why != nullptr)
+		ThrowNotImplemented(name + " on the " + _dialect->name + " target: " + why);
+}
+
+std::string Hybridizer::LocalTypeName(HybType* type)
+{
+	if ((_dialect->stringType != nullptr) && (type == HybType::builtin<const char*>()))
+		return _dialect->stringType;
+	return type->_name;
+}
+
 std::string Hybridizer::GetCallSymbolMapping(std::string symbol)
 {
+	ThrowIfRefused(symbol);
 	// hybpython:: names, not compiler builtins -- see the comment on
 	// builtin_complex in hybpython.cuh. Keep this list and IsBuiltinFunc
 	// below in step: a name in one and not the other either fails at
@@ -358,6 +390,17 @@ TypedExpression Hybridizer::ExpressNumericObject(PyObject* o)
 		// 'r' gives the shortest spelling that reads back as the same binary64
 		// -- which is to say the literal arrives in the kernel spelled exactly
 		// as Python spells it, 4.0 and 3.141592653589793 alike.
+		// A target that reads an unsuffixed literal as a float (Metal) is
+		// given the bits instead, which say the same number exactly.
+		if (_dialect->doubleFromBits != nullptr)
+		{
+			unsigned long long bits;
+			::memcpy(&bits, &value, sizeof(bits));
+			::snprintf(buffer, 1024, _dialect->doubleFromBits, bits);
+			res._value = std::string(buffer);
+			return res;
+		}
+
 		char* repr = PyOS_double_to_string(value, 'r', 0, Py_DTSF_ADD_DOT_0, nullptr);
 		if (repr == nullptr)
 		{
@@ -1048,15 +1091,32 @@ TypedExpression Hybridizer::ExpressSharedBinding(const std::string& name,
 	const std::string cellsname = name + "__cells";
 	const std::string viewname = name + "__view";
 
-	::snprintf(buffer, 2048, "%s %s %s [ %lld ] ;",
-		_dialect->sharedQualifier, cell->cppname, cellsname.c_str(), cells);
-	cb(_handle, buffer);
+	if (_dialect->blockParameters != nullptr)
+	{
+		// In the block's arena, where every thread of the block finds the
+		// same cells; the view over them is each thread's own.
+		const unsigned at = TakeArena(_groupArena, (unsigned)(cell->itemsize * cells));
+		::snprintf(buffer, 2048, "hyb_global %s* %s = &hybpy_group_slot<%s>(%s, %u) ;",
+			cell->cppname, cellsname.c_str(), cell->cppname, _dialect->contextArgument, at);
+		cb(_handle, buffer);
+		cb(_handle, ArenaView(viewname).c_str());
+		::snprintf(buffer, 2048,
+			"%s = hybpython::npview1d::of_storage( (hyb_global char*)(%s) , %d , %lld , %s ) ;",
+			viewname.c_str(), cellsname.c_str(), cell->itemsize, cells, cell->code);
+		cb(_handle, buffer);
+	}
+	else
+	{
+		::snprintf(buffer, 2048, "%s %s %s [ %lld ] ;",
+			_dialect->sharedQualifier, cell->cppname, cellsname.c_str(), cells);
+		cb(_handle, buffer);
 
-	::snprintf(buffer, 2048,
-		"hybpython::npview1d %s = hybpython::npview1d::of_storage"
-		"( (char*)(%s) , %d , %lld , %s ) ;",
-		viewname.c_str(), cellsname.c_str(), cell->itemsize, cells, cell->code);
-	cb(_handle, buffer);
+		::snprintf(buffer, 2048,
+			"hybpython::npview1d %s = hybpython::npview1d::of_storage"
+			"( (char*)(%s) , %d , %lld , %s ) ;",
+			viewname.c_str(), cellsname.c_str(), cell->itemsize, cells, cell->code);
+		cb(_handle, buffer);
+	}
 
 	// Typed, since the element type is written right there in the call: a
 	// subscript of the buffer is then a load and a store of that type, as it
@@ -1068,6 +1128,7 @@ TypedExpression Hybridizer::ExpressSharedBinding(const std::string& name,
 TypedExpression Hybridizer::ExpressMathCall(const std::string& member,
 	const std::vector<TypedExpression>& params)
 {
+	ThrowIfRefused("math." + member);
 	const MathFunction* fn = MathFunctionFor(member);
 	if (fn == nullptr)
 	{
@@ -1392,6 +1453,17 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::Call_kind >(expr_t
 	}
 
 	callLine += " ( ";
+	// A generated function -- its holder's static call -- takes the thread
+	// context first, where the target has one.
+	const std::string holdercall = "::call";
+	const bool generated = (callLine.size() > holdercall.size() + 3) &&
+		(callLine.compare(callLine.size() - holdercall.size() - 3, holdercall.size(), holdercall) == 0);
+	if (generated && (_dialect->contextArgument != nullptr))
+	{
+		callLine += _dialect->contextArgument;
+		if (argcount != 0)
+			callLine += " , ";
+	}
 	for (int k = 0; k < argcount; ++k)
 	{
 		if (k != 0) callLine += " , ";
@@ -2030,7 +2102,17 @@ TypedExpression Hybridizer::ExpressSequenceLiteral(expr_ty expr, LinePrinterCall
 	::snprintf(name, 128, "__hyb_%s_%d_%d", istuple ? "tuple" : "list",
 		expr->lineno, _literalcounter++);
 
-	::snprintf(buffer, 1024, "hybpython::pylist_literal<%d> %s;", n, name);
+	if (_dialect->blockParameters != nullptr)
+	{
+		// In the thread's arena: a thing points at device memory only. The
+		// cells, then the pylist view over them (pylist_literal's layout).
+		const unsigned at = TakeArena(_threadArena, (unsigned)(24 * n + 16));
+		::snprintf(buffer, 1024, "hyb_global hybpython::pylist_literal<%d>& %s = "
+			"hybpy_thread_slot<hybpython::pylist_literal<%d>>(%s, %u); %s.init();",
+			n, name, n, _dialect->contextArgument, at, name);
+	}
+	else
+		::snprintf(buffer, 1024, "hybpython::pylist_literal<%d> %s;", n, name);
 	cb(_handle, buffer);
 
 	HybType* thingtype = HybType::getthing();
@@ -2099,8 +2181,14 @@ TypedExpression Hybridizer::ExpressSliceBinding(expr_ty expr, LinePrinterCallbac
 	char name[128];
 	::snprintf(name, 128, "__hyb_slice_%d_%d", expr->lineno, _literalcounter++);
 
-	::snprintf(buffer, 2048, "hybpython::npview1d %s = hybpython::npview1d::of_slice(%s, %s, %s, %s, %s, %s);",
-		name, ar._value.c_str(),
+	std::string declared = std::string("hybpython::npview1d ") + name;
+	if (_dialect->blockParameters != nullptr)
+	{
+		cb(_handle, ArenaView(name).c_str());
+		declared = name;
+	}
+	::snprintf(buffer, 2048, "%s = hybpython::npview1d::of_slice(%s, %s, %s, %s, %s, %s);",
+		declared.c_str(), ar._value.c_str(),
 		bounds[0].c_str(), (slice->v.Slice.lower != nullptr) ? "true" : "false",
 		bounds[1].c_str(), (slice->v.Slice.upper != nullptr) ? "true" : "false",
 		bounds[2].c_str());
@@ -2492,7 +2580,7 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 					{
 						// define symbol
 						DefineSymbol(assignTarget, declaredtype);
-						::snprintf(buffer, 1024, "%s %s = %s;", rht._type->_name.c_str(), assignTarget.c_str(), rht._value.c_str());
+						::snprintf(buffer, 1024, "%s %s = %s;", LocalTypeName(rht._type).c_str(), assignTarget.c_str(), rht._value.c_str());
 						cb(_handle, buffer);
 					}
 					else {
@@ -2570,7 +2658,7 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 						char tmpname[128];
 						::snprintf(tmpname, 128, "__hyb_unpack_%d_%d", statement->lineno, k);
 						::snprintf(buffer, 1024, "%s %s = %s;",
-							rhs._type->_name.c_str(), tmpname, rhs._value.c_str());
+							LocalTypeName(rhs._type).c_str(), tmpname, rhs._value.c_str());
 						cb(_handle, buffer);
 						temps.push_back(tmpname);
 						types.push_back(rhs._type);
@@ -2586,7 +2674,7 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 							DefineSymbol(name, types[k]);
 							if (!found)
 								::snprintf(buffer, 1024, "%s %s = %s;",
-									types[k]->_name.c_str(), name.c_str(), temps[k].c_str());
+									LocalTypeName(types[k]).c_str(), name.c_str(), temps[k].c_str());
 							else
 								::snprintf(buffer, 1024, "%s = %s;", name.c_str(), temps[k].c_str());
 						}
@@ -2975,7 +3063,7 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 					TypedExpression rht = Express(value);
 					if (rht._type->_name == declared->_name)
 						::snprintf(buffer, 1024, "%s %s = %s;",
-							declared->_name.c_str(), name.c_str(), rht._value.c_str());
+							LocalTypeName(declared).c_str(), name.c_str(), rht._value.c_str());
 					else
 						::snprintf(buffer, 1024, "%s %s = hybpython::cast <%s,%s>::from (%s);",
 							declared->_name.c_str(), name.c_str(),

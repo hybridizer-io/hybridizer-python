@@ -103,6 +103,8 @@ hybridizer = Extension(
         "Backends/Cuda/CudaApi.cpp",
         "Backends/Hip/HipBackend.cpp",
         "Backends/Hip/HipApi.cpp",
+        "Backends/Metal/MetalDialect.cpp",
+        "Backends/Metal/MetalUnavailable.cpp",
         "Backends/DynamicLibrary.cpp",
         "Runtime/Backends.cpp",
     ],

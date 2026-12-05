@@ -1037,6 +1037,29 @@ struct Hybridizer
 	/// new Hybridizer() leaves plain members indeterminate rather than zeroed.
 	int _literalcounter = 0;
 
+	// The arenas a target whose dialect has blockParameters (Metal) takes
+	// storage from: bytes handed out so far, one arena per thread and one per
+	// block. Offsets are fixed when the code is generated, so every thread
+	// finds its storage at the same place in its own arena, and every
+	// function of a module takes from the same count -- two device functions
+	// never share a cell, unless one is recursive.
+	unsigned _threadArena = 0;
+	unsigned _groupArena = 0;
+
+	/// The offset in `arena` of `bytes` more, 16-aligned.
+	static unsigned TakeArena(unsigned& arena, unsigned bytes);
+
+	/// The type a local of type `type` is declared with: its name, except
+	/// for a string under a dialect with a stringType.
+	std::string LocalTypeName(HybType* type);
+
+	/// The declaration of a view called `name` in the thread's arena.
+	std::string ArenaView(const std::string& name);
+
+	/// Throws NOT_IMPLEMENTED, naming the target and its reason, when the
+	/// dialect refuses `name` -- a builtin, or "math.<name>".
+	void ThrowIfRefused(const std::string& name);
+
 	// for code organization purposes.
 	template <_expr_kind kind> TypedExpression Express(expr_ty expr);
 	HybridPythonResult Express(stmt_ty stmt, LinePrinterCallback cp);

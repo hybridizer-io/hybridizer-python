@@ -12,11 +12,9 @@
 // the rest of what is specific to its vendor (Backends/<vendor>/), and hands
 // it over through Backend::dialect(). The transcoder only reads it.
 //
-// Only the fields CUDA needs today are here. HIP will reuse CUDA's spellings
-// with its own name; Metal will need more (a thread context passed to device
-// functions, an argument block for the entry point, see
-// docs/plan-backends.md), and those fields arrive with it, shaped by what it
-// actually needs.
+// CUDA and HIP fill the first six fields, with the same spellings under two
+// names. The rest are Metal's, and null for the others: their zero is what
+// CUDA does.
 struct TargetDialect
 {
 	// "cuda". Written to hc["target"], and the key a per-target intrinsic is
@@ -37,5 +35,61 @@ struct TargetDialect
 
 	// Qualifies a block's shared-memory array.
 	const char* sharedQualifier;
+
+	// --- Metal's -----------------------------------------------------------
+
+	// How a double literal is written from its IEEE-754 bits: a printf format
+	// taking one unsigned long long. Null writes Python's own digits; MSL
+	// reads an unsuffixed literal as a float, which would round 0.1.
+	const char* doubleFromBits;
+
+	// The thread context: the parameter every generated device function takes
+	// first, and the argument a call to one passes for it. Null where the
+	// thread indices are globals. A target with a context has no function
+	// pointers to kernel code either, since one could not carry it.
+	const char* contextParameter;
+	const char* contextArgument;
+
+	// An entry point that receives its arguments as one block of bytes, a
+	// slot of sizeof(thing) per argument as the launcher marshals them, rather
+	// than a parameter each: the parameters it takes instead, and the
+	// statement that opens its body, a printf format given the per-thread and
+	// per-block arena sizes (two unsigned). Null for one parameter each.
+	//
+	// Such a target also takes from those arenas, instead of declaring them
+	// locally, everything a thing can point at: shared memory, a list
+	// literal's cells, a slice's view. It has a single address space for
+	// that (device), and its locals are in another.
+	const char* blockParameters;
+	const char* blockPrologue;
+
+	// The type a local holding a string literal is declared with, null for
+	// "const char*": in MSL a literal is in the constant address space.
+	const char* stringType;
+
+	// What this target refuses by name -- a builtin ("print") or a function
+	// of the math module ("math.erf") -- and why, ending with a null name.
+	struct Refusal
+	{
+		const char* name;
+		const char* why;
+	};
+	const Refusal* refused;
 };
+
+// Why `d` refuses `name`, or null when it does not.
+inline const char* RefusedWhy(const TargetDialect* d, const char* name)
+{
+	if ((d == nullptr) || (d->refused == nullptr))
+		return nullptr;
+	for (const TargetDialect::Refusal* r = d->refused; r->name != nullptr; ++r)
+	{
+		const char* a = r->name;
+		const char* b = name;
+		while ((*a != 0) && (*a == *b)) { ++a; ++b; }
+		if ((*a == 0) && (*b == 0))
+			return r->why;
+	}
+	return nullptr;
+}
 

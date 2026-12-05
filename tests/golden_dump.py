@@ -63,7 +63,7 @@ GOLDEN = os.path.join(HERE, "golden")
 # Every target is recorded. The first is recorded in full; for the others a
 # kernel whose source is the same as the first target's is marked so in the
 # index rather than written again, and only a source that differs gets a file.
-TARGETS = ("cuda", "hip")
+TARGETS = ("cuda", "hip", "metal")
 
 # The in-place build, the tests' helper modules (coverage.py imports
 # _device_functions), and the samples' common.py.

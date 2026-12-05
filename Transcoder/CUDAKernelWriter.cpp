@@ -425,6 +425,15 @@ PyObject* CUDAKernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* d
 		}
 		*/
 
+		if (dialect->contextParameter != nullptr)
+		{
+			// A lambda argument is a pointer to device code, which the target
+			// does not have -- and through which no thread context could pass.
+			PushError(std::string("a lambda passed to launch on the ") + dialect->name +
+				" target: it has no function pointers; call a device function instead");
+			throw HybridPythonResult::NOT_IMPLEMENTED;
+		}
+
 		char name[64];
 		::snprintf(name, 64, "lambda_%p", lambda);
 
@@ -711,11 +720,15 @@ static void DeclareFunctionPrototype(const TargetDialect* dialect, CUDAFunctorDe
 	buffer.printf("struct %s \n{\n\ttypedef %s return_t ; \n", func->holdertypename.c_str(), func->returntype->_name.c_str());
 	PyObject* capture = func->getcapture();
 	buffer.printf("\tstatic %s  %s  call (", dialect->deviceQualifier, func->returntype->_name.c_str());
+	// The thread context first, where the target has one.
+	const bool context = (dialect->contextParameter != nullptr);
+	if (context)
+		buffer.write(dialect->contextParameter);
 	if (capture != nullptr)
-		buffer.write("const hybpython::thing& __closure__ ");
+		buffer.printf("%sconst hybpython::thing& __closure__ ", context ? " , " : "");
 	for (int k = 0; k < func->args.size(); ++k)
 	{
-		if ((capture != nullptr) || (k != 0)) buffer.write(" , ");
+		if (context || (capture != nullptr) || (k != 0)) buffer.write(" , ");
 		buffer.printf("%s %s", func->args.args[k].type->_name.c_str(), func->args.args[k].name.c_str());
 		// The default goes on the declaration only. C++ forbids repeating it on
 		// the out-of-class definition below, which is why the two loops that
@@ -837,6 +850,7 @@ PyObject* CUDAKernelWriter::GetLambdaCUDA(CUDALambdaFunction* lambda)
 	{
 		CUDADeviceFunction* func = declaration_order[f];
 		buffer.printf("%s  %s  %s (", _dialect->deviceQualifier, func->returntype->_name.c_str(), func->getname().c_str());
+		WriteContextParameter(func->args.size() != 0, buffer);
 		for (int k = 0; k < func->args.size(); ++k)
 		{
 			if (k != 0) buffer.write(" , ");
@@ -980,6 +994,7 @@ PyObject* CUDAKernelWriter::GetModule()
 	{
 		CUDADeviceFunction* func = declaration_order[f];
 		buffer.printf("%s  %s  %s (", _dialect->deviceQualifier, func->returntype->_name.c_str(), func->getname().c_str());
+		WriteContextParameter(func->args.size() != 0, buffer);
 		for (int k = 0; k < func->args.size(); ++k)
 		{
 			if (k != 0) buffer.write(" , ");
@@ -999,6 +1014,11 @@ PyObject* CUDAKernelWriter::GetModule()
 	buffer.write("// declare global function \n");
 	buffer.write(_dialect->entryLinkage);
 	buffer.printf("%s %s (", _dialect->entryQualifier, _globalFunction.getname().c_str());
+	if (_dialect->blockParameters != nullptr)
+	{
+		WriteBlockEntry(buffer);
+		return FinishModule(result, buffer);
+	}
 	for (int k = 0; k < _globalFunction.args.size(); ++k)
 	{
 		if (k != 0) buffer.write(" , ");
@@ -1023,6 +1043,55 @@ PyObject* CUDAKernelWriter::GetModule()
 	buffer.write("}\n");
 	buffer.write("\n");
 
+	return FinishModule(result, buffer);
+}
+
+// The entry point of a target whose arguments arrive as one block (Metal):
+// its own parameters, a prologue that builds the thread context, then each
+// argument read from its slot -- sizeof(thing) bytes apiece, as the launcher
+// marshals them -- into a local of its declared type, so that the body reads
+// the same as CUDA's. The comment line is what the backend reads the
+// argument count and the arena sizes from.
+void CUDAKernelWriter::WriteBlockEntry(stringbuffer& buffer)
+{
+	const unsigned threadArena = _hybridizer->_threadArena;
+	const unsigned groupArena = _hybridizer->_groupArena;
+	buffer.write(_dialect->blockParameters);
+	buffer.write(") \n");
+	buffer.write("{\n");
+	buffer.printf("\t// hybridizer launch: arguments %d thread-arena %u group-arena %u\n",
+		_globalFunction.args.size(), threadArena, groupArena);
+	buffer.write("\t");
+	buffer.printf(_dialect->blockPrologue, threadArena, groupArena);
+	buffer.write("\n");
+	for (int k = 0; k < _globalFunction.args.size(); ++k)
+	{
+		const char* type = _globalFunction.args.args[k].type->_name.c_str();
+		buffer.printf("\t%s %s = *(hyb_global const %s*)(__hybargs + sizeof(hybpython::thing) * %d) ;\n",
+			type, _globalFunction.args.args[k].name.c_str(), type, k);
+	}
+	buffer.write("\ttypedef void return_t ;\n");
+	for (int k = 0; k < _globalFunction.statements.size(); ++k)
+	{
+		buffer.printf("\t%s\n", _globalFunction.statements[k].c_str());
+	}
+	buffer.write("}\n");
+	buffer.write("\n");
+}
+
+// The thread context as a function's first parameter, where the target has
+// one, and the separator when parameters follow.
+void CUDAKernelWriter::WriteContextParameter(bool more, stringbuffer& buffer)
+{
+	if (_dialect->contextParameter == nullptr)
+		return;
+	buffer.write(_dialect->contextParameter);
+	if (more)
+		buffer.write(" , ");
+}
+
+PyObject* CUDAKernelWriter::FinishModule(PyObject* result, stringbuffer& buffer)
+{
 	// SetOwned, not PyDict_SetItemString: a PyUnicode_FromString that fails
 	// returns nullptr, and text that is not valid UTF-8 used to take the
 	// interpreter down here rather than raise.
@@ -2002,6 +2071,16 @@ const char* CUDAKernelWriter::GetFunctionReturnType(const char* symbol, int argc
 		// not "takes nothing" -- and reading argtypes from it, as this loop
 		// used to do unconditionally, walked off the end of an empty vector
 		// whenever the same device function was called twice from one kernel.
+		// A function calling itself. MSL has no recursion, and the Metal
+		// compiler does not say so: it compiled this into a wrong answer.
+		if (foundfunc == _currentFunction)
+		{
+			const char* why = RefusedWhy(_dialect, "recursion");
+			if (why != nullptr)
+				throw new PythonException(HybridPythonResult::NOT_IMPLEMENTED,
+					std::string("recursion (") + symbol + " calls itself) on the " +
+					_dialect->name + " target: " + why);
+		}
 		const int declared = foundfunc->args.size();
 		if ((declared == 0) && (argcount > 0))
 		{

@@ -36,11 +36,14 @@ using namespace metal;
 #define HYBPY_ON_DEVICE 1
 #define HYBPY_HAS_ATOMIC_ADD_F64 0
 
+// MSL 3.2 (macOS 15) wants an address space on every pointer and reference.
 #define hyb_global device
+#define hyb_local thread
 #define hyb_literal constant
 #define HYBPY_HAS_TRAP 0
 #define HYBPY_HAS_LONG_LONG 0
 #define HYBPY_HAS_ATOMIC64 0
+#define HYBPY_HAS_FUNCTION_POINTERS 0
 #define HYBPY_TRIVIAL_THING 1
 
 #define hybpy_f64(bits, literal) hyb_double::from_bits(bits##UL)
@@ -65,6 +68,66 @@ inline void hybpy_raise_cas(int code)
 	{
 	}
 }
+
+// The thread context: Metal's thread indices are kernel parameters, not
+// globals, so the entry point gathers them here and passes this to every
+// generated function first (decision 2: the core's own functions do not need
+// it). The generated code writes CUDA's names, threadIdx.x, which the macros
+// below turn into __hyb.threadIdx.x. It also carries the thread's and the block's
+// arenas: everything a thing points at has to be in device memory, so shared
+// memory, list literals and slices are carved out of one buffer the backend
+// binds at index 1, at offsets the transcoder fixed.
+struct hyb_thread
+{
+	uint3 threadIdx, blockIdx, blockDim, gridDim;
+	device uchar* thread_arena;
+	device uchar* group_arena;
+};
+
+// The arena holds every block's part first, then every thread's.
+inline hyb_thread hyb_thread_of(uint3 tid, uint3 bid, uint3 bdim, uint3 gdim,
+	device uchar* arena, uint thread_bytes, uint group_bytes)
+{
+	hyb_thread h;
+	h.threadIdx = tid;
+	h.blockIdx = bid;
+	h.blockDim = bdim;
+	h.gridDim = gdim;
+	const ulong group = bid.x + (ulong)gdim.x * (bid.y + (ulong)gdim.y * bid.z);
+	const ulong groups = (ulong)gdim.x * gdim.y * gdim.z;
+	const ulong lanes = (ulong)bdim.x * bdim.y * bdim.z;
+	const ulong lane = tid.x + (ulong)bdim.x * (tid.y + (ulong)bdim.y * tid.z);
+	h.group_arena = arena + group * group_bytes;
+	h.thread_arena = arena + groups * group_bytes + (group * lanes + lane) * thread_bytes;
+	return h;
+}
+
+template <typename T>
+inline device T& hybpy_thread_slot(thread const hyb_thread& h, uint offset)
+{
+	return *(device T*)(h.thread_arena + offset);
+}
+
+template <typename T>
+inline device T& hybpy_group_slot(thread const hyb_thread& h, uint offset)
+{
+	return *(device T*)(h.group_arena + offset);
+}
+
+// syncthreads(). Shared memory is in device memory here, so the barrier
+// orders device memory too.
+inline void hybpy_syncthreads()
+{
+	threadgroup_barrier(mem_flags::mem_device | mem_flags::mem_threadgroup);
+}
+
+// CUDA's names, which hybridizer's intrinsics -- and a user's own -- emit.
+#define threadIdx (__hyb.threadIdx)
+#define blockIdx (__hyb.blockIdx)
+#define blockDim (__hyb.blockDim)
+#define gridDim (__hyb.gridDim)
+#define __syncthreads() hybpy_syncthreads()
+#define __threadfence() atomic_thread_fence(mem_flags::mem_device, memory_order_seq_cst, thread_scope_device)
 
 // What hybtrap<T> calls; TRAP() itself goes through raise_error. -66 is
 // raised_trap in hybpython.core.h.

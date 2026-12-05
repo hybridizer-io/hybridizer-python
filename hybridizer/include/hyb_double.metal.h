@@ -3,9 +3,8 @@
 // hyb_double: IEEE-754 binary64 emulated on 64-bit integers, for Apple GPUs,
 // which have no double. The Metal prelude (hybpython.metal.h) defines double
 // to it. Taken from the region "fp64 emulation" of Hybridizer's own Metal
-// header, with three changes: it is trivially copyable (no copy constructor
+// header, with two changes: it is trivially copyable (no copy constructor
 // per address space, which a member function's `this` could not bind to),
-// the compound assignments take a reference in the default address space,
 // and fmod, copysign, rint, ldexp and log2 are added.
 //
 // Its algorithms come from two libraries, whose notices are in NOTICE at the
@@ -549,13 +548,10 @@ inline bool operator<=(hyb_double a, hyb_double b) { return a < b || a == b; }
 inline bool operator>=(hyb_double a, hyb_double b) { return b < a || a == b; }
 
 // ---- Compound assignment as free functions --------
-// The reference is in the default address space, which binds a `thread`
-// object and a member of one reached through a reference parameter alike;
-// `thread hyb_double&` refused the second.
-inline hyb_double& operator+=(hyb_double& a, hyb_double b) { a = a + b; return a; }
-inline hyb_double& operator-=(hyb_double& a, hyb_double b) { a = a - b; return a; }
-inline hyb_double& operator*=(hyb_double& a, hyb_double b) { a = a * b; return a; }
-inline hyb_double& operator/=(hyb_double& a, hyb_double b) { a = a / b; return a; }
+inline thread hyb_double& operator+=(thread hyb_double& a, hyb_double b) { a = a + b; return a; }
+inline thread hyb_double& operator-=(thread hyb_double& a, hyb_double b) { a = a - b; return a; }
+inline thread hyb_double& operator*=(thread hyb_double& a, hyb_double b) { a = a * b; return a; }
+inline thread hyb_double& operator/=(thread hyb_double& a, hyb_double b) { a = a / b; return a; }
 
 // ---- Math functions ------------------------------------------------
 inline hyb_double fabs(hyb_double x)  { return hyb_double::from_bits(x.u & ~(1UL << 63)); }
@@ -1205,22 +1201,25 @@ inline hyb_double hyb_double_nan()    { return hyb_double::from_bits(0x7FF800000
 inline hyb_double hyb_double_posinf() { return hyb_double::from_bits(0x7FF0000000000000UL); }
 inline hyb_double hyb_double_neginf() { return hyb_double::from_bits(0xFFF0000000000000UL); }
 
-// Mixed-type arithmetic (int/float literal OP hyb_double)
-inline hyb_double operator+(int a, hyb_double b) { return hyb_double(a) + b; }
-inline hyb_double operator-(int a, hyb_double b) { return hyb_double(a) - b; }
-inline hyb_double operator*(int a, hyb_double b) { return hyb_double(a) * b; }
-inline hyb_double operator/(int a, hyb_double b) { return hyb_double(a) / b; }
-inline hyb_double operator+(float a, hyb_double b) { return hyb_double(a) + b; }
-inline hyb_double operator*(float a, hyb_double b) { return hyb_double(a) * b; }
-
-// Comparison with int
-inline bool operator<(hyb_double a,  int b) { return a < hyb_double(b); }
-inline bool operator>(hyb_double a,  int b) { return a > hyb_double(b); }
-inline bool operator<=(hyb_double a, int b) { return a <= hyb_double(b); }
-inline bool operator>=(hyb_double a, int b) { return a >= hyb_double(b); }
-inline bool operator==(hyb_double a, int b) { return a == hyb_double(b); }
-inline bool operator!=(hyb_double a, int b) { return a != hyb_double(b); }
-inline bool operator<(int a, hyb_double b)  { return hyb_double(a) < b; }
-inline bool operator>(int a, hyb_double b)  { return hyb_double(a) > b; }
+// Mixed-type arithmetic and comparisons: any other arithmetic type converts to
+// hyb_double first, as C++'s usual arithmetic conversions take it to double.
+// One template per operator rather than an overload per type, which left
+// long * hyb_double ambiguous between the int and the float overloads.
+#define HYBD_MIXED(op, R) \
+    template <typename A, metal::enable_if_t<metal::is_arithmetic_v<A>, int> = 0> \
+    inline R operator op(A a, hyb_double b) { return hyb_double(a) op b; } \
+    template <typename A, metal::enable_if_t<metal::is_arithmetic_v<A>, int> = 0> \
+    inline R operator op(hyb_double a, A b) { return a op hyb_double(b); }
+HYBD_MIXED(+, hyb_double)
+HYBD_MIXED(-, hyb_double)
+HYBD_MIXED(*, hyb_double)
+HYBD_MIXED(/, hyb_double)
+HYBD_MIXED(<, bool)
+HYBD_MIXED(>, bool)
+HYBD_MIXED(<=, bool)
+HYBD_MIXED(>=, bool)
+HYBD_MIXED(==, bool)
+HYBD_MIXED(!=, bool)
+#undef HYBD_MIXED
 
 #pragma endregion  // fp64 emulation

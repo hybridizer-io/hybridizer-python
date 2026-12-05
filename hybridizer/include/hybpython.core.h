@@ -200,7 +200,7 @@ namespace hybridizer
 		// HYBPYTHON_NO_BOUNDSCHECK removes the test and keeps the wrap, for
 		// a kernel whose indices are known good and whose inner loop cannot
 		// afford the branch. An index outside the array is then what it was.
-		hyb_inline hyb_hd bool py_index_in(int64_t& i, int64_t n, int code)
+		hyb_inline hyb_hd bool py_index_in(hyb_local int64_t& i, int64_t n, int code)
 		{
 			if (i < 0) i += n;
 			#ifndef HYBPYTHON_NO_BOUNDSCHECK
@@ -253,7 +253,7 @@ namespace hybridizer
 
 			hyb_hd complex(double r, double i) { re = r; im = i; }
 
-			hyb_hd complex(const thing& r, const thing& i);
+			hyb_hd complex(hyb_local const thing& r, hyb_local const thing& i);
 
 			hyb_hd complex conj() const { return complex(re, -im); }
 			hyb_hd double real() const { return re; }
@@ -271,7 +271,7 @@ namespace hybridizer
 				>>> 
 			*/
 			template<typename T>
-			hyb_hd T get_attribute(const conststr& attr) const
+			hyb_hd T get_attribute(hyb_local const conststr& attr) const
 			{
 				if (attr.equals("real")) return T(re);
 				else if (attr.equals("imag")) return T(im);
@@ -281,32 +281,32 @@ namespace hybridizer
 			}
 		};
 
-		hyb_hd complex operator+(const complex& x, const complex& y) { return complex(x.re + y.re, x.im + y.im); }
-		hyb_hd complex operator-(const complex& x, const complex& y) { return complex(x.re - y.re, x.im - y.im); }
-		hyb_hd complex operator*(const double& a, const complex& z) { return complex(a * z.re, a * z.im); }
-		hyb_hd complex operator*(const complex& x, const complex& y) { return complex(x.re * y.re - x.im * y.im, x.im * y.re + x.re * y.im); }
-		hyb_hd complex operator/(const complex& x, const complex& y)
+		hyb_hd complex operator+(hyb_local const complex& x, hyb_local const complex& y) { return complex(x.re + y.re, x.im + y.im); }
+		hyb_hd complex operator-(hyb_local const complex& x, hyb_local const complex& y) { return complex(x.re - y.re, x.im - y.im); }
+		hyb_hd complex operator*(hyb_local const double& a, hyb_local const complex& z) { return complex(a * z.re, a * z.im); }
+		hyb_hd complex operator*(hyb_local const complex& x, hyb_local const complex& y) { return complex(x.re * y.re - x.im * y.im, x.im * y.re + x.re * y.im); }
+		hyb_hd complex operator/(hyb_local const complex& x, hyb_local const complex& y)
 		{
 			double factor = 1.0 / (y.re*y.re + y.im*y.im);
 			return factor * x * y.conj();
 		}
-		hyb_hd complex operator/(const complex& x, const double& y)
+		hyb_hd complex operator/(hyb_local const complex& x, hyb_local const double& y)
 		{
 			double factor = 1.0 / y;
 			return factor * x;
 		}
-		hyb_hd bool operator!=(const complex& a, const complex& b)
+		hyb_hd bool operator!=(hyb_local const complex& a, hyb_local const complex& b)
 		{
 			if ((a.re == b.re) && (a.im == b.im)) return false;
 			return true;
 		}
-		hyb_hd bool operator==(const complex& a, const complex& b)
+		hyb_hd bool operator==(hyb_local const complex& a, hyb_local const complex& b)
 		{
 			if ((a.re == b.re) && (a.im == b.im)) return true;
 			return false;
 		}
 		// https://en.wikipedia.org/wiki/Complex_logarithm
-		hyb_hd complex log(const complex& a)
+		hyb_hd complex log(hyb_local const complex& a)
 		{
 			double r = ::sqrt(a.re * a.re + a.im * a.im);
 			complex res;
@@ -315,7 +315,7 @@ namespace hybridizer
 			return res;
 		}
 		// https://en.wikipedia.org/wiki/Exponential_function#Complex_plane
-		hyb_hd complex exp(const complex& a)
+		hyb_hd complex exp(hyb_local const complex& a)
 		{
 			complex res;
 			double r = ::exp(a.re);
@@ -330,20 +330,20 @@ namespace hybridizer
 
 		// Declared and, until now, never defined for anything but thing, so
 		// floordiv below linked to nothing for every arithmetic type.
-		template <typename T> hyb_inline hyb_hd T floor(const T& a);
-		template <typename T> hyb_inline hyb_hd T floor(const T& a) { return (T)::floor((double)a); }
+		template <typename T> hyb_inline hyb_hd T floor(hyb_local const T& a);
+		template <typename T> hyb_inline hyb_hd T floor(hyb_local const T& a) { return (T)::floor((double)a); }
 
-		template <> hyb_inline hyb_hd int floor<int>(const int& a) { return a; }
-		template <> hyb_inline hyb_hd int64_t floor<int64_t>(const int64_t& a) { return a; }
-		template <> hyb_inline hyb_hd double floor<double>(const double& a) { return ::floor(a); }
-		template <> hyb_inline hyb_hd complex floor<complex>(const complex& a) { TRAP(); return a; }
+		template <> hyb_inline hyb_hd int floor<int>(hyb_local const int& a) { return a; }
+		template <> hyb_inline hyb_hd int64_t floor<int64_t>(hyb_local const int64_t& a) { return a; }
+		template <> hyb_inline hyb_hd double floor<double>(hyb_local const double& a) { return ::floor(a); }
+		template <> hyb_inline hyb_hd complex floor<complex>(hyb_local const complex& a) { TRAP(); return a; }
 
-		template <typename T> hyb_inline hyb_hd T fmod(const T& a, const T& b);
+		template <typename T> hyb_inline hyb_hd T fmod(hyb_local const T& a, hyb_local const T& b);
 
-		template <> hyb_inline hyb_hd int fmod<int>(const int& a, const int& b) { return a % b; }
-		template <> hyb_inline hyb_hd int64_t fmod<int64_t>(const int64_t& a, const int64_t& b) { return a % b; }
-		template <> hyb_inline hyb_hd double fmod<double>(const double& a, const double& b) { return ::fmod(a,b); }
-		template <> hyb_inline hyb_hd complex fmod<complex>(const complex& a, const complex& b) { TRAP(); return a; }
+		template <> hyb_inline hyb_hd int fmod<int>(hyb_local const int& a, hyb_local const int& b) { return a % b; }
+		template <> hyb_inline hyb_hd int64_t fmod<int64_t>(hyb_local const int64_t& a, hyb_local const int64_t& b) { return a % b; }
+		template <> hyb_inline hyb_hd double fmod<double>(hyb_local const double& a, hyb_local const double& b) { return ::fmod(a,b); }
+		template <> hyb_inline hyb_hd complex fmod<complex>(hyb_local const complex& a, hyb_local const complex& b) { TRAP(); return a; }
 
 		#pragma endregion
 
@@ -453,20 +453,20 @@ namespace hybridizer
 
 		struct pyfuncptr
 		{
-			void* ptr;
+			hyb_global void* ptr;
 		};
 
 		struct pylambda
 		{
-			void* ptr;
+			hyb_global void* ptr;
 			hyb_global pylist* capture;
 		};
 
 		template <typename index_t, typename value_t>
 		struct pylist_accessor
 		{
-			static hyb_hd void set(const pylist& l, index_t i, const value_t& v);
-			static hyb_hd value_t get(const pylist& l, index_t i);
+			static hyb_hd void set(hyb_local const pylist& l, index_t i, hyb_local const value_t& v);
+			static hyb_hd value_t get(hyb_local const pylist& l, index_t i);
 		};
 
 		// pylist is a list of thing
@@ -564,7 +564,7 @@ namespace hybridizer
 				uint64_t _uint;
 				double _double;
 				complex _complex;
-				pydict* _dict;
+				hyb_global pydict* _dict;
 				hyb_global pylist* _list;
 				hyb_global pylist* _tuple;
 				hyb_global numpyndarraybase* _npbase;
@@ -584,43 +584,43 @@ namespace hybridizer
 
 			#define hyb_explicit explicit
 
-			hyb_hd hyb_explicit thing(bool const& i)
+			hyb_hd hyb_explicit thing(hyb_local bool const& i)
 			{
 				_type = pytype::py_bool;
 				_bool = i ? 1 : 0;
 			}
 
-			hyb_hd hyb_explicit thing(int const& i)
+			hyb_hd hyb_explicit thing(hyb_local int const& i)
 			{
 				_type = pytype::py_int;
 				_int = i;
 			}
 
-			hyb_hd hyb_explicit thing(unsigned int const & i)
+			hyb_hd hyb_explicit thing(hyb_local unsigned int const & i)
 			{
 				_type = pytype::py_int;
 				_int = i;
 			}
 
-			hyb_hd hyb_explicit thing(pylong const& i)
+			hyb_hd hyb_explicit thing(hyb_local pylong const& i)
 			{
 				_type = pytype::py_int;
 				_int = i;
 			}
 
-			hyb_hd hyb_explicit thing(pyulong const& i)
+			hyb_hd hyb_explicit thing(hyb_local pyulong const& i)
 			{
 				_type = pytype::py_int;
 				_uint = i;
 			}
 
-			hyb_hd hyb_explicit thing(double const& z)
+			hyb_hd hyb_explicit thing(hyb_local double const& z)
 			{
 				_type = pytype::py_double;
 				_double = z;
 			}
 
-			hyb_hd hyb_explicit thing(complex const& z)
+			hyb_hd hyb_explicit thing(hyb_local complex const& z)
 			{
 				_type = pytype::py_complex;
 				_complex = z;
@@ -640,7 +640,7 @@ namespace hybridizer
 			// all 24 bytes, the tag's upper half included.
 			#if !HYBPY_TRIVIAL_THING
 			// copy constructor
-			hyb_hd thing(thing const& t)
+			hyb_hd thing(hyb_local thing const& t)
 			{
 				_type = t._type;
 				_complex = t._complex;
@@ -660,42 +660,42 @@ namespace hybridizer
 
 			#pragma region Operator=
 
-			hyb_hd thing& operator=(bool const & i)
+			hyb_hd hyb_local thing& operator=(hyb_local bool const & i)
 			{
 				_type = pytype::py_bool;
 				_bool = i ? 1 : 0;
 				return *this;
 			}
 
-			hyb_hd thing& operator=(int const & i)
+			hyb_hd hyb_local thing& operator=(hyb_local int const & i)
 			{
 				_type = pytype::py_int;
 				_int = i;
 				return *this;
 			}
 
-			hyb_hd thing& operator=(unsigned int const & i)
+			hyb_hd hyb_local thing& operator=(hyb_local unsigned int const & i)
 			{
 				_type = pytype::py_int;
 				_int = i;
 				return *this;
 			}
 
-			hyb_hd thing& operator=(double const & z)
+			hyb_hd hyb_local thing& operator=(hyb_local double const & z)
 			{
 				_type = pytype::py_double;
 				_double = z;
 				return *this;
 			}
 
-			hyb_hd thing& operator=(complex const & z)
+			hyb_hd hyb_local thing& operator=(hyb_local complex const & z)
 			{
 				_type = pytype::py_complex;
 				_complex = z;
 				return *this;
 			}
 
-			hyb_hd thing& operator=(hyb_global pylist* const & l)
+			hyb_hd hyb_local thing& operator=(hyb_global pylist* const & l)
 			{
 				_type = pytype::py_list;
 				_list = l;
@@ -703,7 +703,7 @@ namespace hybridizer
 			}
 
 			#if !HYBPY_TRIVIAL_THING
-			hyb_hd thing& operator=(thing const & t)
+			hyb_hd hyb_local thing& operator=(hyb_local thing const & t)
 			{
 				_type = t._type;
 				_complex = t._complex;
@@ -712,7 +712,7 @@ namespace hybridizer
 			#endif
 
 			template<int dim>
-			hyb_hd thing& operator=(hyb_global numpyndarray<dim>* const & np)
+			hyb_hd hyb_local thing& operator=(hyb_global numpyndarray<dim>* const & np)
 			{
 				_type = (pytype)(pytype::py_numpyndarray_base | (dim & py_numpyndarray_dimmask));
 				_npbase = (hyb_global numpyndarraybase*)np;
@@ -741,7 +741,7 @@ namespace hybridizer
 			template<op_t op, typename T>
 			struct operateint <op, T, typename enable_if < is_integral<T>::value >::type >
 			{
-				static hyb_hd T eval(const T& left, const T& right)
+				static hyb_hd T eval(hyb_local const T& left, hyb_local const T& right)
 				{
 					switch (op)
 					{
@@ -761,7 +761,7 @@ namespace hybridizer
 			template<op_t op, typename T>
 			struct operateint <op, T, typename enable_if < !is_integral<T>::value >::type >
 			{
-				static hyb_hd T eval(const T& left, const T& right)
+				static hyb_hd T eval(hyb_local const T& left, hyb_local const T& right)
 				{
 					TRAP();
 					return left;
@@ -769,7 +769,7 @@ namespace hybridizer
 			};
 
 			template<op_t op, typename T>
-			hyb_hd static inline T operate(const thing& a, const thing& b, pytype type)
+			hyb_hd static inline T operate(hyb_local const thing& a, hyb_local const thing& b, pytype type)
 			{
 				T left = a.as<T>();
 				T right = b.as<T>();
@@ -804,7 +804,7 @@ namespace hybridizer
 			}
 
 			template<op_t op>
-			hyb_hd static inline thing operateany(const thing& a, const thing& b)
+			hyb_hd static inline thing operateany(hyb_local const thing& a, hyb_local const thing& b)
 			{
 				thing res;
 				if ((a._type & py_numericmask) == 0) return res;
@@ -846,7 +846,7 @@ namespace hybridizer
 			template<op_t op, typename T>
 			struct docompare <op, T, typename enable_if < is_orderable<T>::value >::type >
 			{
-				static hyb_hd bool eval(const thing& a, const thing& b)
+				static hyb_hd bool eval(hyb_local const thing& a, hyb_local const thing& b)
 				{
 					T left = a.as<T>();
 					T right = b.as<T>();
@@ -870,7 +870,7 @@ namespace hybridizer
 			template<op_t op, typename T>
 			struct docompare <op, T, typename enable_if < !is_orderable<T>::value >::type >
 			{
-				static hyb_hd bool eval(const thing& a, const thing& b)
+				static hyb_hd bool eval(hyb_local const thing& a, hyb_local const thing& b)
 				{
 					T left = a.as<T>();
 					T right = b.as<T>();
@@ -887,7 +887,7 @@ namespace hybridizer
 			};
 
 			template<op_t op>
-			hyb_hd static inline bool operatecompare(const thing& a, const thing& b)
+			hyb_hd static inline bool operatecompare(hyb_local const thing& a, hyb_local const thing& b)
 			{
 				// comparison is also supported for non numeric masks => yet not supported for now
 				if ((a._type & py_numericmask) == 0) TRAP();
@@ -931,28 +931,28 @@ namespace hybridizer
 			*/
 
 			template<typename T> 
-			hyb_hd thing operator+=(T const& val)
+			hyb_hd thing operator+=(hyb_local T const& val)
 			{
 				*this = *this + val;
 				return *this;
 			}
 
 			template<typename T>
-			hyb_hd thing operator-=(T const& val)
+			hyb_hd thing operator-=(hyb_local T const& val)
 			{
 				*this = *this - val;
 				return *this;
 			}
 
 			template<typename T>
-			hyb_hd thing operator*=(T const& val)
+			hyb_hd thing operator*=(hyb_local T const& val)
 			{
 				*this = *this * val;
 				return *this;
 			}
 
 			template<typename T>
-			hyb_hd thing operator/=(T const& val)
+			hyb_hd thing operator/=(hyb_local T const& val)
 			{
 				*this = *this / val;
 				return *this;
@@ -988,13 +988,13 @@ namespace hybridizer
 			hyb_hd bool operator!() const ;
 
 			// TODO
-			hyb_hd void set_field(hyb_literal const char* field, const thing& value);
+			hyb_hd void set_field(hyb_literal const char* field, hyb_local const thing& value);
 
 			hyb_hd pyaccessor get_field(hyb_literal const char* field);
 
 
 			template<typename T>
-			hyb_hd T get_attribute(const conststr& attr) const
+			hyb_hd T get_attribute(hyb_local const conststr& attr) const
 			{
 				if (attr.equals("real"))
 				{
@@ -1084,7 +1084,7 @@ namespace hybridizer
 
 		// used for capture parameter forwarding...
 		template<>
-		hyb_hd hybridizer::python::thing const& thing::as< hybridizer::python::thing const&>() const
+		hyb_hd hyb_local hybridizer::python::thing const& thing::as< hyb_local hybridizer::python::thing const&>() const
 		{
 			return *this;
 		}
@@ -1111,7 +1111,7 @@ namespace hybridizer
 		hyb_hd int hybstrcmp(hyb_literal const char* a, hyb_literal const char* b) { return 0; }
 
 
-		hyb_hd void thing::set_field(hyb_literal const char* field, const thing& value)
+		hyb_hd void thing::set_field(hyb_literal const char* field, hyb_local const thing& value)
 		{
 			if (hybstrcmp(field, "real") == 0)
 			{
@@ -1158,11 +1158,21 @@ namespace hybridizer
 				_view.data = _items;
 			}
 
-			hyb_hd void put(int64_t i, thing v) { _items[i] = v; }
+			// Under Metal a literal lives in the thread's arena, in device
+			// memory (where anything a thing points at has to be), and is
+			// never constructed: the generated code calls init instead. Hence
+			// the hyb_global on the members, which is `device` there.
+			hyb_hd void init() hyb_global
+			{
+				_view._size = N;
+				_view.data = _items;
+			}
 
-			hyb_hd thing as_list() { return thing(&_view); }
+			hyb_hd void put(int64_t i, thing v) hyb_global { _items[i] = v; }
 
-			hyb_hd thing as_tuple()
+			hyb_hd thing as_list() hyb_global { return thing(&_view); }
+
+			hyb_hd thing as_tuple() hyb_global
 			{
 				thing res(&_view);
 				res._type = pytype::py_tuple;
@@ -1199,7 +1209,7 @@ namespace hybridizer
 		// thing: the kernel carries on to its end, and arithmetic on a value
 		// with no type is a trap, which would cost the context the raise
 		// was there to save.
-		hyb_inline hyb_hd hyb_global thing* pylist_cell(const pylist& l, int64_t i)
+		hyb_inline hyb_hd hyb_global thing* pylist_cell(hyb_local const pylist& l, int64_t i)
 		{
 			return py_index_in(i, l._size, raised_list_index) ? (l.data + i) : nullptr;
 		}
@@ -1207,12 +1217,12 @@ namespace hybridizer
 		template <>
 		struct pylist_accessor<thing, thing>
 		{
-			static hyb_hd void set(const pylist& l, thing i, const thing& v)
+			static hyb_hd void set(hyb_local const pylist& l, thing i, hyb_local const thing& v)
 			{
 				hyb_global thing* cell = pylist_cell(l, py_index_of(i));
 				if (cell != nullptr) *cell = v;
 			}
-			static hyb_hd thing get(const pylist& l, thing i)
+			static hyb_hd thing get(hyb_local const pylist& l, thing i)
 			{
 				hyb_global thing* cell = pylist_cell(l, py_index_of(i));
 				return (cell != nullptr) ? *cell : thing((pylong)0);
@@ -1222,12 +1232,12 @@ namespace hybridizer
 		template <typename value_t>
 		struct pylist_accessor<thing, value_t>
 		{
-			static hyb_hd void set(const pylist& l, thing i, const value_t& v)
+			static hyb_hd void set(hyb_local const pylist& l, thing i, hyb_local const value_t& v)
 			{
 				hyb_global thing* cell = pylist_cell(l, py_index_of(i));
 				if (cell != nullptr) *cell = thing(v);
 			}
-			static hyb_hd thing get(const pylist& l, thing i)
+			static hyb_hd thing get(hyb_local const pylist& l, thing i)
 			{
 				hyb_global thing* cell = pylist_cell(l, py_index_of(i));
 				thing res = (cell != nullptr) ? *cell : thing((pylong)0);
@@ -1238,12 +1248,12 @@ namespace hybridizer
 		template <typename index_t>
 		struct pylist_accessor<index_t, thing>
 		{
-			static hyb_hd void set(const pylist& l, index_t i, const thing& v)
+			static hyb_hd void set(hyb_local const pylist& l, index_t i, hyb_local const thing& v)
 			{
 				hyb_global thing* cell = pylist_cell(l, (int64_t)i);
 				if (cell != nullptr) *cell = v;
 			}
-			static hyb_hd thing get(const pylist& l, index_t i)
+			static hyb_hd thing get(hyb_local const pylist& l, index_t i)
 			{
 				hyb_global thing* cell = pylist_cell(l, (int64_t)i);
 				return (cell != nullptr) ? *cell : thing((pylong)0);
@@ -1251,14 +1261,14 @@ namespace hybridizer
 		};
 
 		template <typename index_t, typename value_t>
-		hyb_hd void pylist_accessor<index_t, value_t>::set(const pylist& l, index_t i, const value_t& v)
+		hyb_hd void pylist_accessor<index_t, value_t>::set(hyb_local const pylist& l, index_t i, hyb_local const value_t& v)
 		{
 			hyb_global thing* cell = pylist_cell(l, (int64_t)i);
 			if (cell != nullptr) *cell = thing(v);
 		}
 
 		template <typename index_t, typename value_t>
-		hyb_hd value_t pylist_accessor<index_t, value_t>::get(const pylist& l, index_t i)
+		hyb_hd value_t pylist_accessor<index_t, value_t>::get(hyb_local const pylist& l, index_t i)
 		{
 			hyb_global thing* cell = pylist_cell(l, (int64_t)i);
 			thing res = (cell != nullptr) ? *cell : thing((pylong)0);
@@ -1412,14 +1422,14 @@ namespace hybridizer
 		// means there is no such cell and nothing may be read or written.
 		template <int dim, int axis>
 		hyb_inline hyb_hd bool np_byteoffset_of(hyb_global const numpyndarray<dim>* ar,
-			int64_t& offset)
+			hyb_local int64_t& offset)
 		{
 			return true;
 		}
 
 		template <int dim, int axis, typename first_t, typename ... rest_t>
 		hyb_inline hyb_hd bool np_byteoffset_of(hyb_global const numpyndarray<dim>* ar,
-			int64_t& offset, first_t i, rest_t ... rest)
+			hyb_local int64_t& offset, first_t i, rest_t ... rest)
 		{
 			int64_t at = np_at<first_t>::of(i);
 			if (!py_index_in(at, ar->shape[axis].shape, raised_array_index - axis))
@@ -1457,10 +1467,10 @@ namespace hybridizer
 		// CANNOT BE PASSED AS A PARAMETER : 
 		struct pyaccessor
 		{
-			thing* obj;
+			hyb_local thing* obj;
 			hyb_literal const char* field;
 
-			hyb_hd void operator=(const thing& value)
+			hyb_hd void operator=(hyb_local const thing& value)
 			{
 				obj->set_field(field, value);
 			}
@@ -1476,67 +1486,67 @@ namespace hybridizer
 
 		// #include <type_traits>
 
-		hyb_hd thing operator+(const thing& a, const thing& b) { return thing::operateany < thing::op_t::add >(a, b); }
-		hyb_hd thing operator-(const thing& a, const thing& b) { return thing::operateany < thing::op_t::sub >(a, b); }
-		hyb_hd thing operator*(const thing& a, const thing& b) { return thing::operateany < thing::op_t::mul >(a, b); }
-		hyb_hd thing operator/(const thing& a, const thing& b) { return thing::operateany < thing::op_t::div >(a, b); }
-		hyb_hd thing operator%(const thing& a, const thing& b) { return thing::operateany < thing::op_t::mod >(a, b); }
-		hyb_hd thing operator>>(const thing& a, const thing& b) { return thing::operateany < thing::op_t::rshift >(a, b); }
-		hyb_hd thing operator<<(const thing& a, const thing& b) { return thing::operateany < thing::op_t::lshift >(a, b); }
-		hyb_hd thing operator&(const thing& a, const thing& b) { return thing::operateany < thing::op_t::bitAnd >(a, b); }
-		hyb_hd thing operator|(const thing& a, const thing& b) { return thing::operateany < thing::op_t::bitOr >(a, b); }
-		hyb_hd thing operator^(const thing& a, const thing& b) { return thing::operateany < thing::op_t::bitXor >(a, b); }
-		hyb_hd bool operator<(const thing& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_lt >(a, b); }
-		hyb_hd bool operator>(const thing& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_gt >(a, b); }
-		hyb_hd bool operator<=(const thing& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_le >(a, b); }
-		hyb_hd bool operator>=(const thing& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_ge >(a, b); }
-		hyb_hd bool operator==(const thing& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_eq >(a, b); }
-		hyb_hd bool operator!=(const thing& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_neq >(a, b); }
+		hyb_hd thing operator+(hyb_local const thing& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::add >(a, b); }
+		hyb_hd thing operator-(hyb_local const thing& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::sub >(a, b); }
+		hyb_hd thing operator*(hyb_local const thing& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::mul >(a, b); }
+		hyb_hd thing operator/(hyb_local const thing& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::div >(a, b); }
+		hyb_hd thing operator%(hyb_local const thing& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::mod >(a, b); }
+		hyb_hd thing operator>>(hyb_local const thing& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::rshift >(a, b); }
+		hyb_hd thing operator<<(hyb_local const thing& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::lshift >(a, b); }
+		hyb_hd thing operator&(hyb_local const thing& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::bitAnd >(a, b); }
+		hyb_hd thing operator|(hyb_local const thing& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::bitOr >(a, b); }
+		hyb_hd thing operator^(hyb_local const thing& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::bitXor >(a, b); }
+		hyb_hd bool operator<(hyb_local const thing& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_lt >(a, b); }
+		hyb_hd bool operator>(hyb_local const thing& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_gt >(a, b); }
+		hyb_hd bool operator<=(hyb_local const thing& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_le >(a, b); }
+		hyb_hd bool operator>=(hyb_local const thing& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_ge >(a, b); }
+		hyb_hd bool operator==(hyb_local const thing& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_eq >(a, b); }
+		hyb_hd bool operator!=(hyb_local const thing& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_neq >(a, b); }
 		
-		hyb_hd bool operator||(const thing& a, const thing& b) { return a.as<bool>() || b.as<bool>(); }
-		hyb_hd bool operator&&(const thing& a, const thing& b) { return a.as<bool>() && b.as<bool>(); }
+		hyb_hd bool operator||(hyb_local const thing& a, hyb_local const thing& b) { return a.as<bool>() || b.as<bool>(); }
+		hyb_hd bool operator&&(hyb_local const thing& a, hyb_local const thing& b) { return a.as<bool>() && b.as<bool>(); }
 
-		template <typename T> hyb_hd thing operator+(const thing& a, const T& b) { return thing::operateany < thing::op_t::add >(a, thing(b)); }
-		template <typename T> hyb_hd thing operator-(const thing& a, const T& b) { return thing::operateany < thing::op_t::sub >(a, thing(b)); }
-		template <typename T> hyb_hd thing operator*(const thing& a, const T& b) { return thing::operateany < thing::op_t::mul >(a, thing(b)); }
-		template <typename T> hyb_hd thing operator/(const thing& a, const T& b) { return thing::operateany < thing::op_t::div >(a, thing(b)); }
-		template <typename T> hyb_hd thing operator%(const thing& a, const T& b) { return thing::operateany < thing::op_t::mod >(a, thing(b)); }
-		template <typename T> hyb_hd thing operator>>(const thing& a, const T& b) { return thing::operateany < thing::op_t::rshift >(a, thing(b)); }
-		template <typename T> hyb_hd thing operator<<(const thing& a, const T& b) { return thing::operateany < thing::op_t::lshift >(a, thing(b)); }
-		template <typename T> hyb_hd thing operator&(const thing& a, const T& b) { return thing::operateany < thing::op_t::bitAnd >(a, thing(b)); }
-		template <typename T> hyb_hd thing operator|(const thing& a, const T& b) { return thing::operateany < thing::op_t::bitOr >(a,  thing(b)); }
-		template <typename T> hyb_hd thing operator^(const thing& a, const T& b) { return thing::operateany < thing::op_t::bitXor >(a, thing(b)); }
-		template <typename T> hyb_hd bool operator<(const thing& a,  const T& b) { return thing::operatecompare < thing::op_t::comp_lt >(a, thing(b)); }
-		template <typename T> hyb_hd bool operator>(const thing& a,  const T& b) { return thing::operatecompare < thing::op_t::comp_gt >(a, thing(b)); }
-		template <typename T> hyb_hd bool operator<=(const thing& a, const T& b) { return thing::operatecompare < thing::op_t::comp_le >(a, thing(b)); }
-		template <typename T> hyb_hd bool operator>=(const thing& a, const T& b) { return thing::operatecompare < thing::op_t::comp_ge >(a, thing(b)); }
-		template <typename T> hyb_hd bool operator==(const thing& a, const T& b) { return thing::operatecompare < thing::op_t::comp_eq >(a, thing(b)); }
-		template <typename T> hyb_hd bool operator!=(const thing& a, const T& b) { return thing::operatecompare < thing::op_t::comp_neq >(a, thing(b)); }
+		template <typename T> hyb_hd thing operator+(hyb_local const thing& a, hyb_local const T& b) { return thing::operateany < thing::op_t::add >(a, thing(b)); }
+		template <typename T> hyb_hd thing operator-(hyb_local const thing& a, hyb_local const T& b) { return thing::operateany < thing::op_t::sub >(a, thing(b)); }
+		template <typename T> hyb_hd thing operator*(hyb_local const thing& a, hyb_local const T& b) { return thing::operateany < thing::op_t::mul >(a, thing(b)); }
+		template <typename T> hyb_hd thing operator/(hyb_local const thing& a, hyb_local const T& b) { return thing::operateany < thing::op_t::div >(a, thing(b)); }
+		template <typename T> hyb_hd thing operator%(hyb_local const thing& a, hyb_local const T& b) { return thing::operateany < thing::op_t::mod >(a, thing(b)); }
+		template <typename T> hyb_hd thing operator>>(hyb_local const thing& a, hyb_local const T& b) { return thing::operateany < thing::op_t::rshift >(a, thing(b)); }
+		template <typename T> hyb_hd thing operator<<(hyb_local const thing& a, hyb_local const T& b) { return thing::operateany < thing::op_t::lshift >(a, thing(b)); }
+		template <typename T> hyb_hd thing operator&(hyb_local const thing& a, hyb_local const T& b) { return thing::operateany < thing::op_t::bitAnd >(a, thing(b)); }
+		template <typename T> hyb_hd thing operator|(hyb_local const thing& a, hyb_local const T& b) { return thing::operateany < thing::op_t::bitOr >(a,  thing(b)); }
+		template <typename T> hyb_hd thing operator^(hyb_local const thing& a, hyb_local const T& b) { return thing::operateany < thing::op_t::bitXor >(a, thing(b)); }
+		template <typename T> hyb_hd bool operator<(hyb_local const thing& a,  hyb_local const T& b) { return thing::operatecompare < thing::op_t::comp_lt >(a, thing(b)); }
+		template <typename T> hyb_hd bool operator>(hyb_local const thing& a,  hyb_local const T& b) { return thing::operatecompare < thing::op_t::comp_gt >(a, thing(b)); }
+		template <typename T> hyb_hd bool operator<=(hyb_local const thing& a, hyb_local const T& b) { return thing::operatecompare < thing::op_t::comp_le >(a, thing(b)); }
+		template <typename T> hyb_hd bool operator>=(hyb_local const thing& a, hyb_local const T& b) { return thing::operatecompare < thing::op_t::comp_ge >(a, thing(b)); }
+		template <typename T> hyb_hd bool operator==(hyb_local const thing& a, hyb_local const T& b) { return thing::operatecompare < thing::op_t::comp_eq >(a, thing(b)); }
+		template <typename T> hyb_hd bool operator!=(hyb_local const thing& a, hyb_local const T& b) { return thing::operatecompare < thing::op_t::comp_neq >(a, thing(b)); }
 
-		template <typename T> hyb_hd bool operator||(const thing& a, const T& b) { return a.as<bool>() || thing(b).as<bool>(); }
-		template <typename T> hyb_hd bool operator&&(const thing& a, const T& b) { return a.as<bool>() && thing(b).as<bool>(); }
+		template <typename T> hyb_hd bool operator||(hyb_local const thing& a, hyb_local const T& b) { return a.as<bool>() || thing(b).as<bool>(); }
+		template <typename T> hyb_hd bool operator&&(hyb_local const thing& a, hyb_local const T& b) { return a.as<bool>() && thing(b).as<bool>(); }
 
-		template <typename T> hyb_hd thing operator+(const T& a, const thing& b) { return thing::operateany < thing::op_t::add >(thing(a), b); }
-		template <typename T> hyb_hd thing operator-(const T& a, const thing& b) { return thing::operateany < thing::op_t::sub >(thing(a), b); }
-		template <typename T> hyb_hd thing operator*(const T& a, const thing& b) { return thing::operateany < thing::op_t::mul >(thing(a), b); }
-		template <typename T> hyb_hd thing operator/(const T& a, const thing& b) { return thing::operateany < thing::op_t::div >(thing(a), b); }
-		template <typename T> hyb_hd thing operator%(const T& a, const thing& b) { return thing::operateany < thing::op_t::mod >(thing(a), b); }
-		template <typename T> hyb_hd thing operator>>(const T& a, const thing& b) { return thing::operateany < thing::op_t::rshift >(thing(a), b); }
-		template <typename T> hyb_hd thing operator<<(const T& a, const thing& b) { return thing::operateany < thing::op_t::lshift >(thing(a), b); }
-		template <typename T> hyb_hd thing operator&(const T& a, const thing& b) { return thing::operateany < thing::op_t::bitAnd >(thing(a), b); }
-		template <typename T> hyb_hd thing operator|(const T& a, const thing& b) { return thing::operateany < thing::op_t::bitOr > (thing(a), b); }
-		template <typename T> hyb_hd thing operator^(const T& a, const thing& b) { return thing::operateany < thing::op_t::bitXor >(thing(a), b); }
-		template <typename T> hyb_hd bool operator<(const  T& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_lt >(thing(a), b); }
-		template <typename T> hyb_hd bool operator>(const  T& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_gt >(thing(a), b); }
-		template <typename T> hyb_hd bool operator<=(const T& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_le >(thing(a), b); }
-		template <typename T> hyb_hd bool operator>=(const T& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_ge >(thing(a), b); }
-		template <typename T> hyb_hd bool operator==(const T& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_eq >(thing(a), b); }
-		template <typename T> hyb_hd bool operator!=(const T& a, const thing& b) { return thing::operatecompare < thing::op_t::comp_neq >(thing(a), b); }
+		template <typename T> hyb_hd thing operator+(hyb_local const T& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::add >(thing(a), b); }
+		template <typename T> hyb_hd thing operator-(hyb_local const T& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::sub >(thing(a), b); }
+		template <typename T> hyb_hd thing operator*(hyb_local const T& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::mul >(thing(a), b); }
+		template <typename T> hyb_hd thing operator/(hyb_local const T& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::div >(thing(a), b); }
+		template <typename T> hyb_hd thing operator%(hyb_local const T& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::mod >(thing(a), b); }
+		template <typename T> hyb_hd thing operator>>(hyb_local const T& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::rshift >(thing(a), b); }
+		template <typename T> hyb_hd thing operator<<(hyb_local const T& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::lshift >(thing(a), b); }
+		template <typename T> hyb_hd thing operator&(hyb_local const T& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::bitAnd >(thing(a), b); }
+		template <typename T> hyb_hd thing operator|(hyb_local const T& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::bitOr > (thing(a), b); }
+		template <typename T> hyb_hd thing operator^(hyb_local const T& a, hyb_local const thing& b) { return thing::operateany < thing::op_t::bitXor >(thing(a), b); }
+		template <typename T> hyb_hd bool operator<(hyb_local const  T& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_lt >(thing(a), b); }
+		template <typename T> hyb_hd bool operator>(hyb_local const  T& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_gt >(thing(a), b); }
+		template <typename T> hyb_hd bool operator<=(hyb_local const T& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_le >(thing(a), b); }
+		template <typename T> hyb_hd bool operator>=(hyb_local const T& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_ge >(thing(a), b); }
+		template <typename T> hyb_hd bool operator==(hyb_local const T& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_eq >(thing(a), b); }
+		template <typename T> hyb_hd bool operator!=(hyb_local const T& a, hyb_local const thing& b) { return thing::operatecompare < thing::op_t::comp_neq >(thing(a), b); }
 
-		template <typename T> hyb_hd bool operator||(const T& a, const thing& b) { return thing(a).as<bool>() || b.as<bool>(); }
-		template <typename T> hyb_hd bool operator&&(const T& a, const thing& b) { return thing(a).as<bool>() && b.as<bool>(); }
+		template <typename T> hyb_hd bool operator||(hyb_local const T& a, hyb_local const thing& b) { return thing(a).as<bool>() || b.as<bool>(); }
+		template <typename T> hyb_hd bool operator&&(hyb_local const T& a, hyb_local const thing& b) { return thing(a).as<bool>() && b.as<bool>(); }
 
-		hyb_hd thing operator++(thing& a)
+		hyb_hd thing operator++(hyb_local thing& a)
 		{
 			switch (a._type)
 			{
@@ -1556,7 +1566,7 @@ namespace hybridizer
 			return a;
 		}
 
-		hyb_hd complex::complex(const thing& r, const thing& i)
+		hyb_hd complex::complex(hyb_local const thing& r, hyb_local const thing& i)
 		{
 			re = r.as<double>();
 			im = i.as<double>();
@@ -1689,6 +1699,10 @@ namespace hybridizer
 				return res;
 			}
 		};
+
+		// The Metal transcoder reserves this much of a thread's arena for a
+		// view (Hybridizer::ArenaView).
+		static_assert(sizeof(npview1d) == 32, "INCONSISTENT SIZEOF npview1d");
 
 		#pragma region atomics
 
@@ -1915,7 +1929,7 @@ namespace hybridizer
 			}
 
 			// TODO: other overloads? 
-			hyb_hd static void set(array_t* ar, index_t i, value_t v)
+			hyb_hd static void set(hyb_local array_t* ar, index_t i, value_t v)
 			{
 				ar->set_Item(i, v);
 			}
@@ -1925,7 +1939,7 @@ namespace hybridizer
 				return ar.get_Item(i);
 			}
 
-			hyb_hd static value_t get(array_t* ar, index_t i)
+			hyb_hd static value_t get(hyb_local array_t* ar, index_t i)
 			{
 				return ar->get_Item(i);
 			}
@@ -2311,7 +2325,7 @@ namespace hybridizer
 			template <typename T, typename U>
 			struct gt
 			{
-				static hyb_inline hyb_hd bool compare(const T& a, const U& b)
+				static hyb_inline hyb_hd bool compare(hyb_local const T& a, hyb_local const U& b)
 				{
 					return a > b;
 				}
@@ -2320,7 +2334,7 @@ namespace hybridizer
 			template <typename T, typename U>
 			struct gte
 			{
-				static hyb_inline hyb_hd bool compare(const T& a, const U& b)
+				static hyb_inline hyb_hd bool compare(hyb_local const T& a, hyb_local const U& b)
 				{
 					return a >= b;
 				}
@@ -2329,7 +2343,7 @@ namespace hybridizer
 			template <typename T, typename U>
 			struct lt
 			{
-				static hyb_inline hyb_hd bool compare(const T& a, const U& b)
+				static hyb_inline hyb_hd bool compare(hyb_local const T& a, hyb_local const U& b)
 				{
 					return a < b;
 				}
@@ -2338,7 +2352,7 @@ namespace hybridizer
 			template <typename T, typename U>
 			struct lte
 			{
-				static hyb_inline hyb_hd bool compare(const T& a, const U& b)
+				static hyb_inline hyb_hd bool compare(hyb_local const T& a, hyb_local const U& b)
 				{
 					return a <= b;
 				}
@@ -2347,7 +2361,7 @@ namespace hybridizer
 			template <typename T, typename U>
 			struct eq
 			{
-				static hyb_inline hyb_hd bool compare(const T& a, const U& b)
+				static hyb_inline hyb_hd bool compare(hyb_local const T& a, hyb_local const U& b)
 				{
 					return a == b;
 				}
@@ -2356,7 +2370,7 @@ namespace hybridizer
 			template <typename T, typename U>
 			struct noteq
 			{
-				static hyb_inline hyb_hd bool compare(const T& a, const U& b)
+				static hyb_inline hyb_hd bool compare(hyb_local const T& a, hyb_local const U& b)
 				{
 					return a != b;
 				}
@@ -2381,7 +2395,7 @@ namespace hybridizer
 			struct minus
 			{
 				typedef T result_t;
-				static hyb_inline hyb_hd T eval(const T& a)
+				static hyb_inline hyb_hd T eval(hyb_local const T& a)
 				{
 					return -a;
 				}
@@ -2390,7 +2404,7 @@ namespace hybridizer
 			struct invert
 			{
 				typedef T result_t;
-				static hyb_inline hyb_hd T eval(const T& a)
+				static hyb_inline hyb_hd T eval(hyb_local const T& a)
 				{
 					return ~a;
 				}
@@ -2402,7 +2416,7 @@ namespace hybridizer
 			struct not_op
 			{
 				typedef bool result_t;
-				static hyb_inline hyb_hd bool eval(const T& a)
+				static hyb_inline hyb_hd bool eval(hyb_local const T& a)
 				{
 					return !a;
 				}
@@ -2440,7 +2454,7 @@ namespace hybridizer
 			struct add
 			{
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return (V)(a + b);
 				}
@@ -2450,7 +2464,7 @@ namespace hybridizer
 			struct sub
 			{
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return (V)(a - b);
 				}
@@ -2460,7 +2474,7 @@ namespace hybridizer
 			struct mul
 			{
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return (V)(a * b);
 				}
@@ -2470,22 +2484,22 @@ namespace hybridizer
 			struct div
 			{
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return (V)(a / b);
 				}
 			};
 
 			// needed for Python 3 behavior
-			template <> hyb_inline hyb_hd double div<int, int, double>::eval(const int& a, const int& b)
+			template <> hyb_inline hyb_hd double div<int, int, double>::eval(hyb_local const int& a, hyb_local const int& b)
 			{
 				return (double)a / (double)b;
 			}
-			template <> hyb_inline hyb_hd double div<int64_t, int, double>::eval(const int64_t& a, const int& b)
+			template <> hyb_inline hyb_hd double div<int64_t, int, double>::eval(hyb_local const int64_t& a, hyb_local const int& b)
 			{
 				return (double)a / (double)b;
 			}
-			template <> hyb_inline hyb_hd double div<int, int64_t, double>::eval(const int& a, const int64_t& b)
+			template <> hyb_inline hyb_hd double div<int, int64_t, double>::eval(hyb_local const int& a, hyb_local const int64_t& b)
 			{
 				return (double)a / (double)b;
 			}
@@ -2507,14 +2521,14 @@ namespace hybridizer
 			template <typename V>
 			struct pydivmod<V, true>
 			{
-				static hyb_inline hyb_hd V div(const V& a, const V& b)
+				static hyb_inline hyb_hd V div(hyb_local const V& a, hyb_local const V& b)
 				{
 					V q = a / b;
 					if (((a % b) != (V)0) && ((a < (V)0) != (b < (V)0)))
 						--q;
 					return q;
 				}
-				static hyb_inline hyb_hd V mod(const V& a, const V& b)
+				static hyb_inline hyb_hd V mod(hyb_local const V& a, hyb_local const V& b)
 				{
 					V r = a % b;
 					if ((r != (V)0) && ((r < (V)0) != (b < (V)0)))
@@ -2526,11 +2540,11 @@ namespace hybridizer
 			template <typename V>
 			struct pydivmod<V, false>
 			{
-				static hyb_inline hyb_hd V div(const V& a, const V& b)
+				static hyb_inline hyb_hd V div(hyb_local const V& a, hyb_local const V& b)
 				{
 					return (V)::floor((double)a / (double)b);
 				}
-				static hyb_inline hyb_hd V mod(const V& a, const V& b)
+				static hyb_inline hyb_hd V mod(hyb_local const V& a, hyb_local const V& b)
 				{
 					double r = ::fmod((double)a, (double)b);
 					if ((r != 0.0) && ((r < 0.0) != ((double)b < 0.0)))
@@ -2543,7 +2557,7 @@ namespace hybridizer
 			struct floordiv
 			{
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return pydivmod<V, is_integral<V>::value>::div((V)a, (V)b);
 				}
@@ -2553,7 +2567,7 @@ namespace hybridizer
 			struct mod
 			{
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return pydivmod<V, is_integral<V>::value>::mod((V)a, (V)b);
 				}
@@ -2571,7 +2585,7 @@ namespace hybridizer
 			struct pow
 			{
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return (V)::pow((double)a, (double)b);
 				}
@@ -2580,7 +2594,7 @@ namespace hybridizer
 			template <>
 			struct pow<double, double, double> {
 				typedef double result_t;
-				static hyb_inline hyb_hd double eval(const double& a, const double& b)
+				static hyb_inline hyb_hd double eval(hyb_local const double& a, hyb_local const double& b)
 				{
 					return ::pow(a, b);
 				}
@@ -2589,7 +2603,7 @@ namespace hybridizer
 			template <>
 			struct pow<float, float, float> {
 				typedef float result_t;
-				static hyb_inline hyb_hd float eval(const float& a, const float& b)
+				static hyb_inline hyb_hd float eval(hyb_local const float& a, hyb_local const float& b)
 				{
 					return hybpy_powf(a, b);
 				}
@@ -2599,7 +2613,7 @@ namespace hybridizer
 			struct lshift
 			{
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return a << b;
 				}
@@ -2609,7 +2623,7 @@ namespace hybridizer
 			struct rshift
 			{
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return a >> b;
 				}
@@ -2618,7 +2632,7 @@ namespace hybridizer
 			template <typename T, typename U, typename V>
 			struct bitOr {
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return a | b;
 				}
@@ -2627,7 +2641,7 @@ namespace hybridizer
 			template <typename T, typename U, typename V>
 			struct bitXor {
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return a ^ b;
 				}
@@ -2637,7 +2651,7 @@ namespace hybridizer
 			struct bitAnd
 			{
 				typedef V result_t;
-				static hyb_inline hyb_hd V eval(const T& a, const U& b)
+				static hyb_inline hyb_hd V eval(hyb_local const T& a, hyb_local const U& b)
 				{
 					return a & b;
 				}
@@ -2662,7 +2676,7 @@ namespace hybridizer
 			struct pow<thing, thing, thing> {
 				// https://docs.python.org/3/reference/expressions.html#the-power-operator
 				typedef thing result_t;
-				static hyb_inline hyb_hd thing eval(const thing& a, const thing& b)
+				static hyb_inline hyb_hd thing eval(hyb_local const thing& a, hyb_local const thing& b)
 				{
 					// depends on type -- both ints
 					pytype enclosing = (pytype)(a._type > b._type ? a._type : b._type);
@@ -2710,7 +2724,7 @@ namespace hybridizer
 		
 		#pragma region Math functions on thing
 
-		template<> hyb_inline hyb_hd thing floor(const thing& a)
+		template<> hyb_inline hyb_hd thing floor(hyb_local const thing& a)
 		{
 			thing res;
 			res._type = a._type;
@@ -2724,7 +2738,7 @@ namespace hybridizer
 			return res;
 		}
 
-		template<> hyb_inline hyb_hd thing fmod(const thing& a, const thing& b)
+		template<> hyb_inline hyb_hd thing fmod(hyb_local const thing& a, hyb_local const thing& b)
 		{
 			return thing::operateany<thing::op_t::mod>(a, b);
 		}
@@ -2738,7 +2752,7 @@ namespace hybridizer
 			// went through thing::operateany, whose arithmetic is C's, and
 			// truncated -7 // 3 to -2. operateany stays C's: math.fmod is
 			// built on it, and math.fmod is meant to be C's fmod.
-			static hyb_inline hyb_hd bool both_integral(const thing& a, const thing& b)
+			static hyb_inline hyb_hd bool both_integral(hyb_local const thing& a, hyb_local const thing& b)
 			{
 				return ((a._type == py_int) || (a._type == py_bool)) &&
 					((b._type == py_int) || (b._type == py_bool));
@@ -2748,7 +2762,7 @@ namespace hybridizer
 			struct floordiv<thing, thing, thing>
 			{
 				typedef thing result_t;
-				static hyb_inline hyb_hd thing eval(const thing& a, const thing& b)
+				static hyb_inline hyb_hd thing eval(hyb_local const thing& a, hyb_local const thing& b)
 				{
 					if (both_integral(a, b))
 						return thing(pydivmod<pylong, true>::div(a.as<pylong>(), b.as<pylong>()));
@@ -2760,7 +2774,7 @@ namespace hybridizer
 			struct mod<thing, thing, thing>
 			{
 				typedef thing result_t;
-				static hyb_inline hyb_hd thing eval(const thing& a, const thing& b)
+				static hyb_inline hyb_hd thing eval(hyb_local const thing& a, hyb_local const thing& b)
 				{
 					if (both_integral(a, b))
 						return thing(pydivmod<pylong, true>::mod(a.as<pylong>(), b.as<pylong>()));
@@ -2801,7 +2815,7 @@ namespace hybridizer
 				typename T, typename U, typename V>
 			struct from_binary
 			{
-				static hyb_inline hyb_hd void eval(T& t, const U& u)
+				static hyb_inline hyb_hd void eval(hyb_local T& t, hyb_local const U& u)
 				{
 					t = cast<T, V>::from(binop<T, U, V>::eval(t, u));
 				}
@@ -2825,7 +2839,7 @@ namespace hybridizer
 		struct assign_op
 		{
 			template <typename T, typename U>
-			static hyb_inline hyb_hd void eval(T& t, const U& u) { return op::eval(t, u); }
+			static hyb_inline hyb_hd void eval(hyb_local T& t, hyb_local const U& u) { return op::eval(t, u); }
 		};
 		#pragma endregion
 
@@ -2948,7 +2962,7 @@ namespace hybridizer
 		// for the single-argument calls, where Python appends a newline.
 		// -------------------------------------------------------------------
 
-		template<> struct print_helper<const char*> { static hyb_inline hyb_hd void print(const char* a) { hybpy_printf("%s\n", a); } };
+		template<> struct print_helper<hyb_literal const char*> { static hyb_inline hyb_hd void print(hyb_literal const char* a) { hybpy_printf("%s\n", a); } };
 		template<> struct print_helper<int> { static hyb_inline hyb_hd void print(int a) { hybpy_printf("%d\n", a); } };
 		#if HYBPY_HAS_LONG_LONG
 		template<> struct print_helper<pylong> { static hyb_inline hyb_hd void print(pylong a) { hybpy_printf("%lld\n", (long long)a); } };
@@ -3179,9 +3193,6 @@ namespace hybridizer
 
 		#pragma endregion
 
-		template<void*>
-		struct return_type { };
-
 		#pragma region function pointers and lambdas
 
 		template<int paramcount> struct functortype { };
@@ -3212,7 +3223,7 @@ namespace hybridizer
 			}
 
 			template<void(*funcptr)(args_t...), typename... things_t>
-			static hyb_hd thing capturecall(const thing& __closure__, things_t... things)
+			static hyb_hd thing capturecall(hyb_local const thing& __closure__, things_t... things)
 			{
 				funcptr(__closure__, things.template as<args_t>()...);
 				thing res;
@@ -3245,6 +3256,12 @@ namespace hybridizer
 		template<typename... args_t>
 		hyb_hd thing thing::operator()(args_t... args)
 		{
+			#if !HYBPY_HAS_FUNCTION_POINTERS
+			// Metal has none; the transcoder refuses the lambdas that would
+			// get here.
+			TRAP();
+			return thing();
+			#else
 			switch (_type)
 			{
 			case pytype::py_lambda:
@@ -3260,6 +3277,7 @@ namespace hybridizer
 				TRAP();
 			}
 			return thing();
+			#endif
 		}
 
 		#pragma endregion
