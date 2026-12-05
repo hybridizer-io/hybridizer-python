@@ -232,10 +232,16 @@ def check_coverage():
 
 @stage(5, "golden source")
 def check_golden():
-    code, out = run([sys.executable, os.path.join(HERE, "golden_dump.py"), "--check"],
-                    cwd=SRC, env={"PYTHONPATH": SRC})
+    # Four memory layouts, not one: the source must not depend on where the
+    # functions it is made from sit (see golden_dump.scramble).
+    for seed in ("0", "1", "2", "3"):
+        code, out = run([sys.executable, os.path.join(HERE, "golden_dump.py"), "--check"],
+                        cwd=SRC, env={"PYTHONPATH": SRC, "HYBRIDIZER_SCRAMBLE": seed})
+        if code != 0:
+            print(indent("\n".join(l for l in out.splitlines() if l.strip())[-4000:]))
+            return False, "differs with HYBRIDIZER_SCRAMBLE=%s, see above" % seed
     print(indent("\n".join(l for l in out.splitlines() if l.strip())[-4000:]))
-    return code == 0, "" if code == 0 else "see above"
+    return True, "the same under four memory layouts"
 
 
 # ---------------------------------------------------------------------------

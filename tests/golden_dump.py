@@ -136,10 +136,39 @@ def module_functions(module, names):
     return found, skipped
 
 
+# Kept alive for the life of the process: see scramble().
+_BALLAST = []
+
+
+def scramble():
+    """Move the test modules' functions around in memory, by HYBRIDIZER_SCRAMBLE.
+
+    The generated source must not depend on where the Python objects it is
+    made from happen to sit. It did: device functions were emitted in the
+    order of their PyObject* addresses, which matched on every machine the
+    tests ran on until a GitHub runner put two of them the other way round.
+    With HYBRIDIZER_SCRAMBLE=<n>, objects of n-dependent sizes are allocated
+    between importing the helper modules, in an n-dependent order, so that
+    one machine can try several layouts. tests/verify.py runs a few.
+    """
+    seed = int(os.environ.get("HYBRIDIZER_SCRAMBLE", "0") or 0)
+    if not seed:
+        return
+    import importlib
+    order = ["_device_inner", "_device_functions"]
+    if seed % 2:
+        order.reverse()
+    for k, name in enumerate(order):
+        _BALLAST.append([bytearray((seed * 7919 + k * 104729) % 4093 + 1)
+                         for _ in range((seed * 31 + k) % 257 + 1)])
+        importlib.import_module(name)
+
+
 def kernels():
     """(group, label, function) for every kernel, and the names skipped."""
     out, skipped = [], []
 
+    scramble()
     coverage = load(os.path.join(HERE, "coverage.py"), "_golden_coverage")
     for entry in coverage.CASES:
         out.append(("coverage", entry[0], entry[1]))

@@ -50,5 +50,11 @@ jobs:
         run: |
           python -m pip install setuptools numpy
           python setup.py build_ext --inplace
+      # Under four memory layouts: the source must not depend on where the
+      # functions it is made from sit (tests/golden_dump.py, scramble).
       - name: tests/golden_dump.py --check
-        run: python tests/golden_dump.py --check
+        shell: bash
+        run: |
+          for seed in 0 1 2 3; do
+            HYBRIDIZER_SCRAMBLE=$seed python tests/golden_dump.py --check
+          done
