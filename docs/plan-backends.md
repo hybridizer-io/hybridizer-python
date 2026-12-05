@@ -350,6 +350,8 @@ Chaque phase est une suite de petits commits au format Lore (AGENTS.md). Tailles
 
 ### Phase 6 — Packaging et CI à deux backends
 
+> **Faite le 2026-12-05.** Une roue par plateforme, construite sans aucun toolkit GPU (Linux manylinux_2_28, Windows x64, macOS arm64), qui sert CUDA et HIP. La version de NVRTC exigée est fixée par le paquet (`NVRTC_SERIES` = 13.0), et non plus par la machine de build. `release.yml` construit les roues et le sdist, vérifie la roue Linux sur une machine sans GPU (`tests/no_gpu_check.py`), lance les samples depuis la roue installée sur la 3060 Ti puis sur la RX 9060 XT, et publie sur PyPI pour un tag ; la release à blanc passe entièrement. `gpu.yml` lance à la demande toute la suite sur les deux cartes, à partir des sources, et passe. Les jobs GPU ne tournent que tant que le dépôt est privé : le groupe de runners de l'organisation refuse les dépôts publics, ces jobs sont donc sautés au lieu d'attendre. Ils n'utilisent que des images publiques. `gpu.yml` a révélé un bug préexistant, corrigé test d'abord (`2e52ad0`, `f64c985`) : les fonctions device étaient émises dans l'ordre de leurs adresses mémoire. La vérification des références tourne désormais sous quatre dispositions mémoire (`HYBRIDIZER_SCRAMBLE`). Reste à faire par Antoine : déclarer le trusted publisher sur PyPI.
+
 Détail au §4. **Critère de fin** : une roue Linux installée par `pip` dans un conteneur vierge fait tourner les samples sur la 3060 Ti *et*, dans l'image ROCm, sur la RX 9060 XT ; `import hybridcuda` réussit sur une machine sans aucun GPU et `backends()` dit pourquoi chacun est indisponible. **Taille** : M.
 
 ### Phase 7 — Exploration Metal, avec critères d'arrêt
