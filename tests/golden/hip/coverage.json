@@ -2237,5 +2237,38 @@
   "slug": "math-erf-and-erfc-every-branch-of-fdlibm-s",
   "source": "same as cuda",
   "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_inverse_hyperbolic",
+  "label": "math: log1p, asinh, acosh and atanh, every branch",
+  "raises": [],
+  "slug": "math-log1p-asinh-acosh-and-atanh-every-branch",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_gamma_branches",
+  "label": "math: gamma and lgamma, both signs, small and large",
+  "raises": [],
+  "slug": "math-gamma-and-lgamma-both-signs-small-and-large",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_remainder_hypot",
+  "label": "math: remainder and hypot, halfway and extreme cases",
+  "raises": [],
+  "slug": "math-remainder-and-hypot-halfway-and-extreme-cases",
+  "source": "same as cuda",
+  "target": "hip"
  }
 ]

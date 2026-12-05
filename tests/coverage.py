@@ -2176,6 +2176,86 @@ def k_math_erf(out):
     out[13] = math.erfc(30.0)
 
 
+@case("math: log1p, asinh, acosh and atanh, every branch",
+      [math.log1p(1e-20), math.log1p(1e-9), math.log1p(-0.25), math.log1p(0.4),
+       math.log1p(3.0), math.log1p(1e300), math.asinh(1e-10), math.asinh(-0.5),
+       math.asinh(1.5), math.asinh(-1e300), math.acosh(1.0), math.acosh(1.5),
+       math.acosh(5.0), math.acosh(1e300), math.atanh(-0.25), math.atanh(0.99999)],
+      works=True, shape=16)
+def k_math_inverse_hyperbolic(out):
+    # One argument in each interval msun treats apart: the tiny ones, the
+    # middle ones, and those where the function is a log of 2|x|.
+    out[0] = math.log1p(1e-20)
+    out[1] = math.log1p(1e-9)
+    out[2] = math.log1p(-0.25)
+    out[3] = math.log1p(0.4)
+    out[4] = math.log1p(3.0)
+    out[5] = math.log1p(1e300)
+    out[6] = math.asinh(1e-10)
+    out[7] = math.asinh(-0.5)
+    out[8] = math.asinh(1.5)
+    out[9] = math.asinh(-1e300)
+    out[10] = math.acosh(1.0)
+    out[11] = math.acosh(1.5)
+    out[12] = math.acosh(5.0)
+    out[13] = math.acosh(1e300)
+    out[14] = math.atanh(-0.25)
+    out[15] = math.atanh(0.99999)
+
+
+@case("math: gamma and lgamma, both signs, small and large",
+      [math.gamma(0.5), math.gamma(5.0), math.gamma(-1.5), math.gamma(-0.5),
+       math.gamma(10.3), math.gamma(30.7) * 1e-31, math.gamma(150.5) * 1e-261,
+       math.gamma(-150.5) * 1e264, math.gamma(1e-25) * 1e-25,
+       math.lgamma(0.5), math.lgamma(1.0), math.lgamma(-2.5), math.lgamma(3.5),
+       math.lgamma(100.0), math.lgamma(1e-25)],
+      works=True, shape=15)
+def k_math_gamma_branches(out):
+    # Python computes both itself, with Lanczos' approximation, rather than
+    # calling the C library: integers from a table, a reflection for x < 0,
+    # and pow split in two above 140. Large results are scaled for the check.
+    out[0] = math.gamma(0.5)
+    out[1] = math.gamma(5.0)
+    out[2] = math.gamma(-1.5)
+    out[3] = math.gamma(-0.5)
+    out[4] = math.gamma(10.3)
+    out[5] = math.gamma(30.7) * 1e-31
+    out[6] = math.gamma(150.5) * 1e-261
+    out[7] = math.gamma(-150.5) * 1e264
+    out[8] = math.gamma(1e-25) * 1e-25
+    out[9] = math.lgamma(0.5)
+    out[10] = math.lgamma(1.0)
+    out[11] = math.lgamma(-2.5)
+    out[12] = math.lgamma(3.5)
+    out[13] = math.lgamma(100.0)
+    out[14] = math.lgamma(1e-25)
+
+
+@case("math: remainder and hypot, halfway and extreme cases",
+      [math.remainder(10.0, 3.0), math.remainder(11.0, 3.0),
+       math.remainder(7.0, 2.0), math.remainder(5.0, 2.0),
+       math.remainder(-7.5, 2.0), math.remainder(1e300, 7.0),
+       math.hypot(3.0, 4.0), math.hypot(-5.0, 12.0), math.hypot(0.0, 2.5),
+       math.hypot(1e300, 1e300) * 1e-300, math.hypot(1e-300, 2e-300) * 1e300,
+       math.hypot(1e-10, 1.0)],
+      works=True, shape=12)
+def k_math_remainder_hypot(out):
+    # remainder rounds the quotient to even on a tie (7 / 2 and 5 / 2), and is
+    # exact; hypot neither overflows nor underflows where its result does not.
+    out[0] = math.remainder(10.0, 3.0)
+    out[1] = math.remainder(11.0, 3.0)
+    out[2] = math.remainder(7.0, 2.0)
+    out[3] = math.remainder(5.0, 2.0)
+    out[4] = math.remainder(-7.5, 2.0)
+    out[5] = math.remainder(1e300, 7.0)
+    out[6] = math.hypot(3.0, 4.0)
+    out[7] = math.hypot(-5.0, 12.0)
+    out[8] = math.hypot(0.0, 2.5)
+    out[9] = math.hypot(1e300, 1e300) * 1e-300
+    out[10] = math.hypot(1e-300, 2e-300) * 1e300
+    out[11] = math.hypot(1e-10, 1.0)
+
+
 # What Metal cannot run, and why: a failure there is reported with its reason
 # rather than as a regression (see may_fail). Here rather than on each case so
 # that no line the golden files record moved.

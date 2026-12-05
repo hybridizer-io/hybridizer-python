@@ -2019,5 +2019,20 @@
   "raises": [],
   "slug": "math-erf-and-erfc-every-branch-of-fdlibm-s",
   "target": "metal"
+ },
+ {
+  "label": "math: log1p, asinh, acosh and atanh, every branch",
+  "refused": "processfunction: not implemented: math.log1p on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
+  "slug": "math-log1p-asinh-acosh-and-atanh-every-branch"
+ },
+ {
+  "label": "math: gamma and lgamma, both signs, small and large",
+  "refused": "processfunction: not implemented: math.gamma on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
+  "slug": "math-gamma-and-lgamma-both-signs-small-and-large"
+ },
+ {
+  "label": "math: remainder and hypot, halfway and extreme cases",
+  "refused": "processfunction: not implemented: math.remainder on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
+  "slug": "math-remainder-and-hypot-halfway-and-extreme-cases"
  }
 ]
