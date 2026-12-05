@@ -36,6 +36,9 @@ is in `hybridizer.cuda`.
 
 ## Where to read next
 
+- [notebooks/api/API Description.ipynb](notebooks/api/API%20Description.ipynb)
+  -- a guided tour of the API, to run cell by cell; the other notebooks walk
+  through the Python language reference, intrinsics and marshalling.
 - [ARCHITECTURE.md](ARCHITECTURE.md) -- how a Python function becomes a
   kernel: the pipeline, typing, marshalling, errors on the device, costs.
 - [samples/README.md](samples/README.md) -- runnable, self-checking samples,
