@@ -712,6 +712,46 @@ def check_only():
     return "one thread of 32; a predicate; two threads of 8 through a barrier"
 
 
+def spin_at_barriers(n, out):
+    i = 0
+    while i < n:
+        syncthreads()
+        i += 1
+    out[threadIdx.x] = 1.0
+
+
+@check("interrupt: Ctrl-C stops a launch, in every schedule")
+def check_interrupt():
+    import _thread
+    import time
+
+    hc = kernel(spin_at_barriers)
+    before = threading.active_count()
+    took = []
+    for settings in ({}, {"free_running": True}, {"only": [(0, 0)]}):
+        timer = threading.Timer(0.5, _thread.interrupt_main)
+        start = time.perf_counter()
+        timer.start()
+        try:
+            with hp.options(**settings):
+                launch(hc, (100, 1), (32, 1), 10 ** 8, numpy.zeros(32))
+        except KeyboardInterrupt:
+            took.append(time.perf_counter() - start)
+        else:
+            raise AssertionError("%s: the launch ran to its end" % (settings,))
+        finally:
+            timer.cancel()
+        if took[-1] > 5.0:
+            raise AssertionError("%s: stopped %.1f s after the interrupt" % (settings, took[-1] - 0.5))
+    # They stop at their next barrier, some after the launch has raised.
+    deadline = time.monotonic() + 10.0
+    while threading.active_count() != before and time.monotonic() < deadline:
+        time.sleep(0.05)
+    if threading.active_count() != before:
+        raise AssertionError("%d threads left behind" % (threading.active_count() - before))
+    return "in %s s; no thread left behind" % ", ".join("%.1f" % t for t in took)
+
+
 @check("pdb: a conditional breakpoint stops one GPU thread")
 def check_pdb():
     # Line numbers matter: the breakpoints below are set at lines 12 and 23,

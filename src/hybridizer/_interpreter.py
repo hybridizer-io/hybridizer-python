@@ -38,6 +38,7 @@ import random
 import re
 import sys
 import threading
+import time
 import types
 import warnings
 
@@ -711,15 +712,18 @@ class _TakingTurns(object):
         self.state = [self.DONE] * count
         self.round = []
         self.position = 0
-        tracer = sys.gettrace() if getattr(threading, "_trace_hook", None) is None else None
-        self.workers = [threading.Thread(target=self._work, args=(k, tracer), daemon=True,
-                                         name="hybridizer python backend %d" % k)
-                        for k in range(count)]
-        for worker in self.workers:
-            worker.start()
+        self.workers = []
 
     def run(self):
         try:
+            # Started here, under the finally below, so that an interrupt
+            # while they start leaves none of them waiting for ever.
+            tracer = sys.gettrace() if getattr(threading, "_trace_hook", None) is None else None
+            for k in range(len(self.gpu)):
+                worker = threading.Thread(target=self._work, args=(k, tracer), daemon=True,
+                                          name="hybridizer python backend %d" % k)
+                worker.start()
+                self.workers.append(worker)
             for index, threads in self.schedule.blocks():
                 block = _Block(index)
                 for k, t in enumerate(threads):
@@ -743,9 +747,12 @@ class _TakingTurns(object):
             self.closing = True
             for event in self.turn:
                 event.set()
+            # A worker still in the kernel's code when the launch is given up
+            # finishes at its next barrier or at its end; one that never gets
+            # there is a daemon, and is not waited for past a second.
+            deadline = time.monotonic() + 1.0
             for worker in self.workers:
-                if worker is not threading.current_thread():
-                    worker.join(1.0)
+                worker.join(max(0.0, deadline - time.monotonic()))
 
     def _work(self, k, tracer):
         if tracer is not None:
@@ -755,9 +762,11 @@ class _TakingTurns(object):
         turn = self.turn[k]
         while True:
             turn.wait()
-            turn.clear()
             if self.closing:
                 return
+            turn.clear()
+            if self.launch.stop is not None:
+                continue                # given up: nothing more runs, wait to close
             gpu = self.gpu[k]
             threading.current_thread().name = gpu.name()
             self.launch.call(gpu)
@@ -767,9 +776,10 @@ class _TakingTurns(object):
         k = gpu.slot
         self._pass(k, self.PARKED)
         self.turn[k].wait()
-        self.turn[k].clear()
         if self.closing or self.launch.stop is not None:
+            # Left set, so that _work sees it too.
             raise _Aborted()
+        self.turn[k].clear()
 
     def _pass(self, k, state):
         """Thread k parks or ends; the next to run is given the turn."""
@@ -814,6 +824,7 @@ class _FreeRunning(object):
         before = sys.getswitchinterval()
         sys.setswitchinterval(_FREE_SWITCH)
         tracer = sys.gettrace() if getattr(threading, "_trace_hook", None) is None else None
+        workers = []
         try:
             for index, threads in self.schedule.blocks():
                 block = _Block(index)
@@ -837,6 +848,12 @@ class _FreeRunning(object):
             self.launch.stop = self.launch.stop or _Aborted()
             with self.cond:
                 self.cond.notify_all()
+            # Each stops at its next barrier or at its end; one that never
+            # gets there is a daemon, and is not waited for past a second.
+            deadline = time.monotonic() + 1.0
+            for worker in workers:
+                if worker.ident is not None:            # started
+                    worker.join(max(0.0, deadline - time.monotonic()))
             raise
         finally:
             sys.setswitchinterval(before)
@@ -859,6 +876,11 @@ class _FreeRunning(object):
 
     def barrier(self, gpu):
         with self.cond:
+            # Checked on the way in as well as while waiting: once the others
+            # have stopped, the last ones would open the barrier for each
+            # other for ever.
+            if self.launch.stop is not None:
+                raise _Aborted()
             generation = self.generation
             self.arrived += 1
             if self.arrived >= self.alive:
