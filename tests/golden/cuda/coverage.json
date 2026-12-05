@@ -2039,5 +2039,15 @@
   "raises": [],
   "slug": "of-two-untyped-values-signs-included-2",
   "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_erf",
+  "label": "math: erf and erfc, every branch of fdlibm's",
+  "raises": [],
+  "slug": "math-erf-and-erfc-every-branch-of-fdlibm-s",
+  "target": "cuda"
  }
 ]

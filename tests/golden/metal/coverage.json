@@ -2009,5 +2009,10 @@
   "raises": [],
   "slug": "of-two-untyped-values-signs-included-2",
   "target": "metal"
+ },
+ {
+  "label": "math: erf and erfc, every branch of fdlibm's",
+  "refused": "processfunction: not implemented: math.erf on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
+  "slug": "math-erf-and-erfc-every-branch-of-fdlibm-s"
  }
 ]

@@ -2151,6 +2151,31 @@ def k_floordiv_untyped(out):
     out[4] = _floordiv_untyped(7.5, -2.0)
 
 
+@case("math: erf and erfc, every branch of fdlibm's",
+      [math.erf(1e-300), math.erf(0.5), math.erf(-1.0), math.erf(2.0),
+       math.erf(-4.0), math.erf(7.0), math.erfc(0.1), math.erfc(0.5),
+       math.erfc(-1.0), math.erfc(2.0), math.erfc(5.0) * 1e12,
+       math.erfc(-7.0), math.erfc(27.0) * 1e300 * 1e18, math.erfc(30.0)],
+      works=True, shape=14)
+def k_math_erf(out):
+    # One argument in each interval s_erf.c treats apart; the tails of erfc
+    # are scaled, so that the absolute tolerance of the check still sees them.
+    out[0] = math.erf(1e-300)
+    out[1] = math.erf(0.5)
+    out[2] = math.erf(-1.0)
+    out[3] = math.erf(2.0)
+    out[4] = math.erf(-4.0)
+    out[5] = math.erf(7.0)
+    out[6] = math.erfc(0.1)
+    out[7] = math.erfc(0.5)
+    out[8] = math.erfc(-1.0)
+    out[9] = math.erfc(2.0)
+    out[10] = math.erfc(5.0) * 1e12
+    out[11] = math.erfc(-7.0)
+    out[12] = math.erfc(27.0) * 1e300 * 1e18   # a subnormal result
+    out[13] = math.erfc(30.0)
+
+
 # What Metal cannot run, and why: a failure there is reported with its reason
 # rather than as a regression (see may_fail). Here rather than on each case so
 # that no line the golden files record moved.
