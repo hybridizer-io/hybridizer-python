@@ -75,7 +75,7 @@ def check_numpy():
 def check_import():
     # In a checkout of the repository, its in-place build counts too, as it
     # does for common.py -- appended, so an installed package still wins.
-    source_tree = os.path.dirname(HERE)
+    source_tree = os.path.join(os.path.dirname(HERE), "src")
     if os.path.isfile(os.path.join(source_tree, "hybridizer", "__init__.py")):
         sys.path.append(source_tree)
     try:

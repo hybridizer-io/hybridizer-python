@@ -46,4 +46,4 @@ echo "building the extension against $("$PY" -V 2>&1)"
 "$PY" setup.py build_ext --inplace || exit 1
 echo
 
-PYTHONPATH="$SRC${PYTHONPATH:+:$PYTHONPATH}" "$PY" "$HERE/$SCRIPT" ${ARGS[@]+"${ARGS[@]}"}
+PYTHONPATH="$SRC/src${PYTHONPATH:+:$PYTHONPATH}" "$PY" "$HERE/$SCRIPT" ${ARGS[@]+"${ARGS[@]}"}

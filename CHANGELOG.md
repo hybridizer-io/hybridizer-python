@@ -37,6 +37,10 @@
   (the installed package); their helper modules are in `tests/fixtures`.
   `tests/run.sh` is `tests/native/ast_roundtrip.sh`, `tests/run_gpu.sh` is
   `tests/gpu/in_container.sh`. The recorded Metal sources end in `.metal`.
+- The Python package and `hybridizer_ast.py` are under `src/`, and
+  `build_ext --inplace` puts the binary in `src/hybridizer`. From a checkout,
+  `import hybridizer` needs `src` on `PYTHONPATH`; the installed package is
+  unchanged.
 - `ARCHITECTURE.md` is `docs/architecture.md`, and the design notes are in
   `docs/design/`.
 - Notebook file names have no spaces, and `notebooks/tests` is

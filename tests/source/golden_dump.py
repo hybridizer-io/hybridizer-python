@@ -61,6 +61,7 @@ TESTS = os.path.dirname(HERE)
 SRC = os.path.dirname(TESTS)
 SAMPLES = os.path.join(SRC, "samples")
 GOLDEN = os.path.join(HERE, "golden")
+PACKAGES = os.path.join(SRC, "src")
 GPU_TESTS = os.path.join(TESTS, "gpu")
 FIXTURES = os.path.join(TESTS, "fixtures")
 
@@ -72,10 +73,10 @@ TARGETS = ("cuda", "hip", "metal")
 # The extension of a recorded source file, by target.
 EXTENSIONS = {"metal": ".metal"}
 
-# The in-place build, the tests' helper modules (coverage.py imports
+# The in-place build (src/), the tests' helper modules (coverage.py imports
 # _device_functions), and the samples' common.py. Not tests/gpu: its
 # coverage.py would shadow the coverage package from PyPI.
-for path in (SRC, FIXTURES, SAMPLES):
+for path in (PACKAGES, FIXTURES, SAMPLES):
     if path not in sys.path:
         sys.path.insert(0, path)
 

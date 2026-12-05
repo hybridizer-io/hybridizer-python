@@ -2,12 +2,15 @@
 #
 # hybridizer_ast -- exports a Python AST as the JSON that HybAst.cpp reads.
 #
-# Deliberately NOT inside the hybridizer package. The round-trip test exercises
-# the front half of the pipeline -- source to JSON to C++ AST -- on a machine
-# with no GPU and no CUDA toolkit, and it imports this module. A submodule
-# cannot be imported without running the package __init__, and that __init__
-# loads the extension binary, which needs the toolkit. Tidiness here would cost
-# the only stage that runs anywhere.
+# A top-level module beside the hybridizer package, not inside it, for two
+# reasons. The C++ reader imports it by this name (HybAst.cpp,
+# PyImport_ImportModule("hybridizer_ast")). And the AST round trip
+# (tests/native/ast_roundtrip.sh) runs the front half of the pipeline --
+# source to JSON to C++ AST -- in an interpreter it embeds, with no extension
+# built: a submodule cannot be imported without running the package __init__,
+# and that __init__ loads the extension binary. The binary no longer needs a
+# GPU toolkit to load, which is what this comment used to say; it does still
+# have to have been built.
 #
 # This module is the single place where CPython version drift is absorbed. The
 # C++ transcoder speaks the 3.7 AST vocabulary (Num / Str / NameConstant /

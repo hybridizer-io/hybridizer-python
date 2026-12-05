@@ -64,6 +64,12 @@ With a C++ compiler, from the root of the repository:
 python setup.py build_ext --inplace
 ```
 
+The Python sources are under `src/`, and the binary is built into
+`src/hybridizer`: put `src` on `PYTHONPATH` to import the package from the
+checkout. `tests/verify.py`, `tests/source/golden_dump.py`,
+`tests/gpu/auto_backend.py` and the samples find it there themselves; the
+other GPU tests want `PYTHONPATH=src`.
+
 No CUDA toolkit is needed, on any system: the extension loads the NVIDIA
 driver and NVRTC the first time it needs them. On macOS it links the Metal
 framework, and needs Xcode's macOS 15 SDK or later. Without them, `import

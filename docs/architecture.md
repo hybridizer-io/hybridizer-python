@@ -136,7 +136,7 @@ HIP's name; Metal's differs in almost every field.
 
 **Reading the source.** The function's source is read with
 `inspect.getsource` and parsed by Python's own `ast` module.
-[hybridizer_ast.py](../hybridizer_ast.py) exports that tree as JSON,
+[src/hybridizer_ast.py](../src/hybridizer_ast.py) exports that tree as JSON,
 and [native/ast/HybAst.cpp](../native/ast/HybAst.cpp) rebuilds it as C++ nodes.
 
 The detour through JSON is deliberate. The transcoder was first written
@@ -329,13 +329,13 @@ the kernel raised.
 
 ## The runtime header
 
-[hybridizer/include/hybpython.core.h](../hybridizer/include/hybpython.core.h)
+[src/hybridizer/include/hybpython.core.h](../src/hybridizer/include/hybpython.core.h)
 is the Python semantics, written once in C++. Every kernel includes
 `hybpython.cuh`, which includes the target's prelude and then the core. The
 preludes say how a target spells qualifiers, thread indices, atomics, the
-trap and printf: [hybpython.cuda.h](../hybridizer/include/hybpython.cuda.h),
-[hybpython.hip.h](../hybridizer/include/hybpython.hip.h) and
-[hybpython.metal.h](../hybridizer/include/hybpython.metal.h). The headers are
+trap and printf: [hybpython.cuda.h](../src/hybridizer/include/hybpython.cuda.h),
+[hybpython.hip.h](../src/hybridizer/include/hybpython.hip.h) and
+[hybpython.metal.h](../src/hybridizer/include/hybpython.metal.h). The headers are
 shipped inside the package and handed to the compiler with every kernel.
 
 - **`thing`**: a type tag and a union -- 64-bit integer, double, bool,
@@ -392,7 +392,7 @@ deals with them.
 The GPU's own names reach a kernel through *intrinsics*: Python objects that
 declare "this name is that C++ name". The transcoder emits the C++ name
 instead of transcoding a body.
-[hybridizer/intrinsics.py](../hybridizer/intrinsics.py) declares the standard
+[src/hybridizer/intrinsics.py](../src/hybridizer/intrinsics.py) declares the standard
 ones: `threadIdx`, `blockIdx`, `blockDim`, `gridDim`, `syncthreads()`,
 `shared(dtype, count)` and `atomic_add(a, i, v)`, which every prelude
 defines. Its `intrinsic` and `intrinsic_type` decorators declare new ones,
@@ -405,7 +405,7 @@ a kernel can also be called as ordinary Python.
 
 ## The software double
 
-[hyb_double.metal.h](../hybridizer/include/hyb_double.metal.h) is binary64 on
+[hyb_double.metal.h](../src/hybridizer/include/hyb_double.metal.h) is binary64 on
 Apple GPUs. `+`, `-`, `*`, `/`, `sqrt`, the conversions, `floor`, `ceil`,
 `trunc` and `round` are correctly rounded, with subnormals, infinities and
 NaNs, so arithmetic gives Python's results bit for bit. Every function of
@@ -559,11 +559,11 @@ headers.
 | `native/transcoder/TranscoderApi.*` | The C entry points through which `KernelWriter` drives the `Transcoder` |
 | `native/transcoder/HybType.*` | The transcoder's model of C++ types |
 | `native/core/` | What every part shares: `Python.h` and the CPython and MSVC compatibility shims, `Errors.h` (the error codes and the error stack) and `TargetDialect.h` |
-| `native/ast/HybAst.*`, `hybridizer_ast.py` | The Python AST, from `ast` through JSON to C++ |
-| `hybridizer/__init__.py` | The package; points the loader at NVRTC (pip's or a toolkit's) before loading the binary |
-| `hybridizer/intrinsics.py` | The intrinsics a kernel imports, re-exported as `hybridizer.threadIdx`... |
-| `hybridizer/cuda.py` | What only the CUDA backend has: `initcuda`, `cudajitcode`, `ptxlinkcode` |
-| `hybridizer/include/` | The runtime headers: `hybpython.core.h`, shared, behind a prelude per target (`hybpython.cuda.h`, `.hip.h`, `.metal.h`); `hyb_double.metal.h` is binary64 in software for Metal |
+| `native/ast/HybAst.*`, `src/hybridizer_ast.py` | The Python AST, from `ast` through JSON to C++ |
+| `src/hybridizer/__init__.py` | The package; points the loader at NVRTC (pip's or a toolkit's) before loading the binary |
+| `src/hybridizer/intrinsics.py` | The intrinsics a kernel imports, re-exported as `hybridizer.threadIdx`... |
+| `src/hybridizer/cuda.py` | What only the CUDA backend has: `initcuda`, `cudajitcode`, `ptxlinkcode` |
+| `src/hybridizer/include/` | The runtime headers: `hybpython.core.h`, shared, behind a prelude per target (`hybpython.cuda.h`, `.hip.h`, `.metal.h`); `hyb_double.metal.h` is binary64 in software for Metal |
 | `samples` | Runnable, self-checking samples |
 | `docs` | This file; `docs/design/` keeps the working notes the backends were planned from |
 | `notebooks` | A guided tour of the API (`api/`), a sample (`samples/`), and the language reference walked through (`language-reference/`) |
@@ -579,6 +579,10 @@ compiler -- no GPU toolkit, see the README:
 ```
 python setup.py build_ext --inplace
 ```
+
+The binary lands in `src/hybridizer`, beside the Python sources; a script
+run from the checkout needs `src` on `PYTHONPATH`, unless it puts it there
+itself as `verify.py` and `golden_dump.py` do.
 
 On Windows this needs an "x64 Native Tools Command Prompt for VS 2022"; on
 macOS, Xcode's macOS 15 SDK or later. On Linux, `tests/gpu/in_container.sh`

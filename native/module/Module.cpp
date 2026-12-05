@@ -339,7 +339,7 @@ static PyMethodDef HybridizerMethods[] = {
 // CPython looks for PyInit__hybridizer -- the last dotted component, with the
 // package's own name nowhere in it. The package exists because the CUDA DLLs
 // have to be findable before this is loaded, which only Python code running
-// first can arrange; see hybridizer/__init__.py.
+// first can arrange; see src/hybridizer/__init__.py.
 static struct PyModuleDef hybridizermodule = {
 	PyModuleDef_HEAD_INIT,
 	"hybridizer._hybridizer",   /* name of module */

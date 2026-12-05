@@ -42,6 +42,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)
+PACKAGES = os.path.join(SRC, "src")   # the Python sources and the in-place build
 
 
 def runtime_header_dir():
@@ -49,7 +50,7 @@ def runtime_header_dir():
 
     The package directory, in a checkout and in an unpacked sdist alike.
     """
-    for candidate in (os.path.join(SRC, "hybridizer", "include"),):
+    for candidate in (os.path.join(SRC, "src", "hybridizer", "include"),):
         if os.path.isfile(os.path.join(candidate, "hybpython.cuh")):
             return os.path.abspath(candidate)
     return None
@@ -166,7 +167,7 @@ def check_roundtrip():
 
     # A relocatable interpreter needs telling where its stdlib is, or
     # Py_Initialize dies on "No module named 'encodings'".
-    code, out = run([exe, SRC], env={"PYTHONHOME": sys.base_prefix})
+    code, out = run([exe, PACKAGES], env={"PYTHONHOME": sys.base_prefix})
     if code != 0:
         # In hex as well: a Windows loader failure exits with a status like
         # 0xC0000135 and prints nothing, so the decimal alone says nothing and
@@ -216,7 +217,7 @@ def check_endtoend():
     if code != 0:
         return False, "building the extension failed:\n%s" % tail(out, 30)
     code, out = run([sys.executable, os.path.join(HERE, "gpu", "gpu_endtoend.py")],
-                    cwd=SRC, env={"PYTHONPATH": SRC})
+                    cwd=SRC, env={"PYTHONPATH": PACKAGES})
     print(indent(interesting(out)))
     return code == 0, "" if code == 0 else "see above"
 
@@ -224,7 +225,7 @@ def check_endtoend():
 @stage(4, "language coverage")
 def check_coverage():
     code, out = run([sys.executable, os.path.join(HERE, "gpu", "coverage.py")],
-                    cwd=SRC, env={"PYTHONPATH": SRC})
+                    cwd=SRC, env={"PYTHONPATH": PACKAGES})
     for line in out.splitlines():
         if ("cases work" in line or "record matches" in line
                 or "RECORD MISMATCH" in line or line.startswith("   ")):
@@ -238,7 +239,7 @@ def check_golden():
     # functions it is made from sit (see golden_dump.scramble).
     for seed in ("0", "1", "2", "3"):
         code, out = run([sys.executable, os.path.join(HERE, "source", "golden_dump.py"), "--check"],
-                        cwd=SRC, env={"PYTHONPATH": SRC, "HYBRIDIZER_SCRAMBLE": seed})
+                        cwd=SRC, env={"PYTHONPATH": PACKAGES, "HYBRIDIZER_SCRAMBLE": seed})
         if code != 0:
             print(indent("\n".join(l for l in out.splitlines() if l.strip())[-4000:]))
             return False, "differs with HYBRIDIZER_SCRAMBLE=%s, see above" % seed
