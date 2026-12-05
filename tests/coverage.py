@@ -2132,7 +2132,7 @@ def _floordiv_untyped(a, b):
 
 
 @case("% of two untyped values, signs included",
-      [7 % 3, -7 % 3, 7 % -3, -7.5 % 2.0, 7.5 % -2.0])
+      [7 % 3, -7 % 3, 7 % -3, -7.5 % 2.0, 7.5 % -2.0], works=True)
 def k_mod_untyped(out):
     out[0] = _mod_untyped(7, 3)
     out[1] = _mod_untyped(-7, 3)
@@ -2142,7 +2142,7 @@ def k_mod_untyped(out):
 
 
 @case("// of two untyped values, signs included",
-      [7 // 3, -7 // 3, 7 // -3, -7.5 // 2.0, 7.5 // -2.0])
+      [7 // 3, -7 // 3, 7 // -3, -7.5 // 2.0, 7.5 // -2.0], works=True)
 def k_floordiv_untyped(out):
     out[0] = _floordiv_untyped(7, 3)
     out[1] = _floordiv_untyped(-7, 3)

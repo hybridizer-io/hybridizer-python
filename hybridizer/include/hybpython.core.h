@@ -2719,14 +2719,40 @@ namespace hybridizer
 
 		namespace binaryops
 		{
-			// TODO : may need to also write other type combinations when type information is actually inferred
+			// // and % on two things, with Python's rules: the typed functors'
+			// pydivmod, on integers when both operands are, on doubles
+			// otherwise. % had no specialisation at all, so the generic one
+			// tried to convert a thing to double and nothing compiled; //
+			// went through thing::operateany, whose arithmetic is C's, and
+			// truncated -7 // 3 to -2. operateany stays C's: math.fmod is
+			// built on it, and math.fmod is meant to be C's fmod.
+			static hyb_inline hyb_hd bool both_integral(const thing& a, const thing& b)
+			{
+				return ((a._type == py_int) || (a._type == py_bool)) &&
+					((b._type == py_int) || (b._type == py_bool));
+			}
+
 			template <>
 			struct floordiv<thing, thing, thing>
 			{
 				typedef thing result_t;
 				static hyb_inline hyb_hd thing eval(const thing& a, const thing& b)
 				{
-					return thing::operateany<thing::op_t::floordiv>(a, b);
+					if (both_integral(a, b))
+						return thing(pydivmod<pylong, true>::div(a.as<pylong>(), b.as<pylong>()));
+					return thing(pydivmod<double, false>::div(a.as<double>(), b.as<double>()));
+				}
+			};
+
+			template <>
+			struct mod<thing, thing, thing>
+			{
+				typedef thing result_t;
+				static hyb_inline hyb_hd thing eval(const thing& a, const thing& b)
+				{
+					if (both_integral(a, b))
+						return thing(pydivmod<pylong, true>::mod(a.as<pylong>(), b.as<pylong>()));
+					return thing(pydivmod<double, false>::mod(a.as<double>(), b.as<double>()));
 				}
 			};
 		}
