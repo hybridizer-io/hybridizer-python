@@ -43,7 +43,7 @@ jobs:
       options: --device /dev/kfd --device /dev/dri
     env:
       HYBRIDIZER_BACKEND: hip
-      PYTHONPATH: ${{ github.workspace }}
+      PYTHONPATH: ${{ github.workspace }}/src
     steps:
       - run: |
           apt-get update -q

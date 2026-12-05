@@ -2084,7 +2084,7 @@ const char* KernelWriter::GetFunctionReturnType(const char* symbol, int argcount
 			// first lookup returned null and the second dereferenced it. A
 			// segmentation fault, from the obvious way to use the documented
 			// attribute. The convention needs two attributes and said so
-			// nowhere, which is also why hybridizer/intrinsics.py now ships a decorator that
+			// nowhere, which is also why src/hybridizer/intrinsics.py now ships a decorator that
 			// sets both.
 			PyObject* funcObject = PyObject_GetAttrString(func, HYBRID_CUDA_FUNC_ATTR_NAME);
 			if (funcObject == nullptr)

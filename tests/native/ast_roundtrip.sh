@@ -44,4 +44,4 @@ ${CXX:-c++} -std=c++14 -g -O0 \
     -o "$OUT/ast_roundtrip" || exit 1
 
 echo
-PYTHONHOME="$PREFIX" "$OUT/ast_roundtrip" "$SRC"
+PYTHONHOME="$PREFIX" "$OUT/ast_roundtrip" "$SRC/src"

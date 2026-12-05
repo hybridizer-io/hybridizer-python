@@ -6,7 +6,7 @@ must be kept with it.
 
 
 1. Berkeley SoftFloat Release 3
-   hybridizer/include/hyb_double.metal.h: addition, subtraction,
+   src/hybridizer/include/hyb_double.metal.h: addition, subtraction,
    multiplication, square root and the rounding and packing helpers of
    hyb_double follow its algorithms.
 
@@ -48,7 +48,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 2. fdlibm, as distributed in FreeBSD's msun
-   hybridizer/include/hyb_double.metal.h: exp, log, fmod, pow, the
+   src/hybridizer/include/hyb_double.metal.h: exp, log, fmod, pow, the
    trigonometric and hyperbolic functions and their inverses, expm1, log1p,
    erf, erfc and hypot of hyb_double follow its algorithms and constants.
 
@@ -61,7 +61,7 @@ is preserved.
 
 
 3. CPython, Modules/mathmodule.c
-   hybridizer/include/hyb_double.metal.h: remainder, gamma and lgamma of
+   src/hybridizer/include/hyb_double.metal.h: remainder, gamma and lgamma of
    hyb_double follow CPython's m_remainder, m_tgamma, m_lgamma, m_sinpi and
    lanczos_sum, which are what Python's math module computes on every
    platform. Changes made: rewritten in C++ templates on hyb_double, the

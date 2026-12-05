@@ -330,7 +330,7 @@ int main(int argc, char **argv)
 {
     Py_Initialize();
 
-    // hybridizer_ast.py sits next to the extension sources.
+    // The directory hybridizer_ast.py is in: src/ of the checkout.
     const char *dir = (argc > 1) ? argv[1] : ".";
     std::string bootstrap = "import sys; sys.path.insert(0, r'''";
     bootstrap += dir;

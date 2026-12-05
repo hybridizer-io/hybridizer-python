@@ -1,7 +1,7 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 //
 // The Metal dialect: what the shared transcoder writes differently for the
-// Metal Shading Language. The prelude (hybridizer/include/hybpython.metal.h)
+// Metal Shading Language. The prelude (src/hybridizer/include/hybpython.metal.h)
 // defines every name this row uses.
 
 #include "backends/metal/MetalDialect.h"

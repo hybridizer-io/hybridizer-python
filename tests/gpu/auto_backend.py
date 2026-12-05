@@ -26,7 +26,7 @@ import tempfile
 import textwrap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "src")
 
 PRELUDE = textwrap.dedent("""
     import os, sys, numpy

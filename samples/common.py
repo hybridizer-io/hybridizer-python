@@ -16,7 +16,8 @@ import sys
 import time
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_SOURCE_TREE = os.path.dirname(_HERE)
+# The Python sources of a checkout of the repository, if this is one.
+_SOURCE_TREE = os.path.join(os.path.dirname(_HERE), "src")
 
 try:
     import hybridizer  # noqa: F401

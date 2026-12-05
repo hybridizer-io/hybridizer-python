@@ -17,7 +17,7 @@ namespace hybpy
 		{
 			// The default directories plus every os.add_dll_directory the
 			// package made, which is where a pip-installed runtime and a
-			// toolkit's bin directory are put (hybridizer/__init__.py).
+			// toolkit's bin directory are put (src/hybridizer/__init__.py).
 			HMODULE lib = ::LoadLibraryExA(name.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
 			if (lib == nullptr)
 				*error = "Windows error " + std::to_string((unsigned long)::GetLastError());

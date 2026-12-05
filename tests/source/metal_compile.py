@@ -32,7 +32,7 @@ EXPECTED = {
         "the case gives Metal a spelling that names a stub which does not exist",
 }
 FLAGS = ["-std=metal3.2", "-mmacosx-version-min=15.0", "-fno-fast-math",
-         "-I", os.path.join(ROOT, "hybridizer", "include"), "-x", "metal"]
+         "-I", os.path.join(ROOT, "src", "hybridizer", "include"), "-x", "metal"]
 
 
 def compile_one(path, out_dir):
