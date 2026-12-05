@@ -312,6 +312,7 @@ below).
 |---|---|---|
 | `int`, `float`, `bool`, numpy scalar | `int`/`double` if annotated, else a `thing` | By value |
 | `numpy.ndarray` | A `thing` pointing at a descriptor: data pointer, and a byte stride and a length per axis. The same for a typed array, whose dtype is checked against its annotation first | **Mapped, by default.** The array's memory is made visible to the device for the launch: page-locked and mapped under CUDA and HIP, its pages wrapped in a buffer with no copy under Metal, whose memory is unified. With `arrays="copy"`, copied to device memory and back |
+| `DeviceArray`, from `device_array` | The same `thing` and descriptor as a numpy array, written when the device array was made, pointing at its device memory; a typed array's dtype is checked the same way | **Already there.** Nothing is mapped, copied or released, in either mode (see **Device arrays** below) |
 | `list`, `tuple` | A `thing` pointing at an array of things | Copied in; a list is read back afterwards |
 
 Mapping instead of copying means a kernel writes straight into the caller's
@@ -362,6 +363,50 @@ and say it of an output too. With `arrays="copy"`:
   nothing.
 - `Out` is refused by `launch`, naming the parameter's position, for what
   cannot come back: a number, a tuple, a read-only array.
+
+**Device arrays.** Every numpy array above is made visible to the device for
+one launch and released after it. An array a kernel works on launch after
+launch can stay on the device instead:
+
+```python
+buf = hybridizer.device_array(a)        # allocated on the device, a copied there once
+hybridizer.launch(hc, ..., n, buf)      # no transfer: the kernel works in device memory
+hybridizer.launch(hc, ..., n, buf)      # again, still none
+result = buf.to_host()                  # a new numpy array with what is there now
+```
+
+- `device_array(a, arrays="copy")` takes any array a kernel can hold, and
+  refuses what `launch` refuses in the same words -- an empty axis, a dtype
+  no kernel can hold, a byte order that is not native. A view that is not
+  contiguous (`a[::2]`, a column) is stored as its own cells, in C order.
+- It is a snapshot: `a` and the device array are independent from then on, on
+  every backend. On Metal, whose memory is unified, the copy is a `memcpy`;
+  one semantics everywhere was preferred to a zero-copy view on one backend.
+  `arrays="map"`, a device array that is a view of the host's memory, is
+  refused by name until it exists.
+- The object, `hybridizer.DeviceArray`, knows its `shape`, `dtype`, `ndim`,
+  `nbytes`, `backend` and `device`. `to_host()` returns a new numpy array (made
+  by numpy, which the extension does not link); `copy_from(a)` writes it again
+  from an array of the same shape and dtype; `free()` releases the device
+  memory, as collecting the object does. Using it after `free()` is refused;
+  a second `free()` does nothing.
+- As a launch argument it is accepted wherever a numpy array is, in either
+  `arrays` mode, and nothing is transferred for it whatever `In` or `Out`
+  say. Its descriptor is written once, when it is made, so a launch neither
+  allocates nor copies for it. The same device array passed for two
+  parameters is the same memory.
+- Like a loaded module, it belongs to the backend and the context it was
+  allocated in, and is refused anywhere else, saying why. A second `init`
+  under CUDA makes a new context on top of the old one, which is never
+  destroyed: a device array made before is refused, and its memory is left
+  to the old context rather than freed under one that does not own it, until
+  the process ends. HIP keeps each device's primary context, so a device
+  array stays usable across an `init` on the same device, and is refused on
+  another. Metal has one device for the life of the process.
+- `_transfer_info()` (internal) counts a device array's own copies with
+  `launch`'s: `device_array` and `copy_from` to the device, `to_host` back.
+  That is how the tests see that a launch given only device arrays moves
+  nothing.
 
 **The module is cached.** The loaded module is kept in the kernel dict and
 reused while the backend's context and the image are the same. A new `init`
@@ -571,6 +616,9 @@ These are whole launches, transfers included, on an RTX 3060 Ti with CUDA
 - **Copy** when it comes back to the same cells from far away or reads at
   random: a column of a large matrix, a gather, a lookup table. Every such
   read of a mapped array is a trip to the host.
+- **A device array** (see [4. launch](#4-launch-running-it)) when the same
+  array goes to launch after launch: it is copied once, and each launch then
+  reads it where a copied array is read, without the copies.
 
 A copy also needs the device to have room for the arrays, which mapping does
 not. On Apple Silicon the memory is unified: a mapped array is already where
@@ -586,6 +634,7 @@ headers.
 | `native/module/Module.cpp` | The extension module: its method table and init, the errors, backend selection; `Module.h` is what its files share |
 | `native/module/Compile.cpp` | `processfunction`, `compile`: transcode, JIT-compile, link |
 | `native/module/Launch.cpp` | `launch`: marshal, run, report what the kernel raised |
+| `native/module/DeviceArray.*` | `device_array` and `DeviceArray`: an array kept in device memory across launches; the header is what the marshaller reads |
 | `native/runtime/Backend.h` | What the extension asks of a GPU runtime; nothing else names one |
 | `native/runtime/BackendRegistry.cpp` | The registry: which backends exist, which one is active |
 | `native/runtime/Marshaller.*` | Python arguments to device parameters, and back |

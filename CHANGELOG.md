@@ -18,6 +18,20 @@
   around anything but `NDArray[...]` (`Out[int]`). Refused by `launch`,
   naming its position: an `Out` parameter given a number, a tuple or a
   read-only array.
+- `device_array(a, arrays="copy")` makes a `DeviceArray`: `a`'s cells copied
+  once to device memory, contiguous, where they stay across launches. It is
+  a snapshot on every backend, Metal included. `launch` takes it wherever it
+  takes a numpy array, in either `arrays` mode, and moves nothing for it --
+  no mapping, no copy in or back, whatever `In` or `Out` say; a typed
+  parameter checks its dtype and rank as it does a numpy array's. It has
+  `shape`, `dtype`, `ndim`, `nbytes`, `backend` and `device`, `to_host()`
+  (a new numpy array), `copy_from(a)` and `free()`, and is released when
+  collected. Refused: `arrays="map"`, by name, until it exists; what `launch`
+  refuses in an array (an empty axis, a dtype no kernel can hold, a byte
+  order that is not native), in the same words; using it after `free()`, or
+  under another backend or context than the one it was allocated in (on
+  CUDA, after the next `init()`). `_transfer_info()` counts its copies with
+  `launch`'s.
 
 ### Removed
 

@@ -241,6 +241,10 @@ that reads its arrays at random or returns to the same cells from far away.
 Then `In` and `Out` on a parameter save the copy it does not need: an
 `x: In[NDArray[numpy.float64]]` is not copied back, a `y: Out[...]` is not
 copied to the GPU (see below).
+An array the kernel works on launch after launch can stay on the GPU instead:
+`d = hybridizer.device_array(x)` copies `x` there once, `launch` takes `d`
+where it takes `x` and moves nothing, and `d.to_host()` reads it back (see
+below).
 `print(hc["source"])` after `processfunction` shows the source generated for
 the GPU.
 
@@ -321,6 +325,19 @@ seconds = k.launch(grid=(128, 1), block=(256, 1), args=(n, 2.0, x, y))
   seen. `Out` on a number (`n: Out[int]`) is refused, and so is `launch`
   given a number, a tuple or a read-only array for an `Out` parameter. An
   `In` list is not read back.
+- **A device array stays on the GPU between launches.**
+  `d = hybridizer.device_array(x)` copies `x`'s cells to GPU memory once --
+  a view such as `x[::2]` as its own cells -- and from then on `x` and `d` are
+  independent, on a Mac too. Pass `d` to `launch` wherever an array goes, in
+  either `arrays` mode: nothing is mapped or copied, whatever `In` or `Out`
+  say, and what the kernel wrote is there for the next launch.
+  `d.to_host()` returns a new numpy array with what it holds now,
+  `d.copy_from(a)` writes it again from an array of the same shape and dtype,
+  and `d.free()` releases it (so does dropping the last reference). `d` knows
+  its `shape`, `dtype`, `ndim`, `nbytes`, `backend` and `device`. It is only
+  usable under the backend and on the device that made it, and on CUDA only
+  until the next `init()`, which makes a new context: anywhere else it is
+  refused, and making it again is the fix.
 - **Array indices must be integers**, as in numpy. `a[i / 2]` is refused when
   the kernel is compiled, with a message saying so; write `a[i // 2]` or
   `a[int(x)]`.
