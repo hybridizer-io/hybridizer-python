@@ -2204,5 +2204,27 @@
   "label": "an intrinsic with no spelling for cuda",
   "refused": "processfunction: not implemented: the intrinsic 'metal_only_barrier' has no spelling for target 'hip'",
   "slug": "an-intrinsic-with-no-spelling-for-cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_mod_untyped",
+  "label": "% of two untyped values, signs included",
+  "raises": [],
+  "slug": "of-two-untyped-values-signs-included",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_floordiv_untyped",
+  "label": "// of two untyped values, signs included",
+  "raises": [],
+  "slug": "of-two-untyped-values-signs-included-2",
+  "source": "same as cuda",
+  "target": "hip"
  }
 ]

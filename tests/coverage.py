@@ -2116,6 +2116,42 @@ def k_intrinsic_no_cuda(out):
 
 
 # ---------------------------------------------------------------------------
+# % and // on untyped values -- a device function's parameters are things --
+# with Python's rules: % takes the divisor's sign, // floors. The typed cases
+# above go through another path. Down here so that adding them moved no line
+# the golden files record.
+# ---------------------------------------------------------------------------
+
+
+def _mod_untyped(a, b):
+    return a % b
+
+
+def _floordiv_untyped(a, b):
+    return a // b
+
+
+@case("% of two untyped values, signs included",
+      [7 % 3, -7 % 3, 7 % -3, -7.5 % 2.0, 7.5 % -2.0])
+def k_mod_untyped(out):
+    out[0] = _mod_untyped(7, 3)
+    out[1] = _mod_untyped(-7, 3)
+    out[2] = _mod_untyped(7, -3)
+    out[3] = _mod_untyped(-7.5, 2.0)
+    out[4] = _mod_untyped(7.5, -2.0)
+
+
+@case("// of two untyped values, signs included",
+      [7 // 3, -7 // 3, 7 // -3, -7.5 // 2.0, 7.5 // -2.0])
+def k_floordiv_untyped(out):
+    out[0] = _floordiv_untyped(7, 3)
+    out[1] = _floordiv_untyped(-7, 3)
+    out[2] = _floordiv_untyped(7, -3)
+    out[3] = _floordiv_untyped(-7.5, 2.0)
+    out[4] = _floordiv_untyped(7.5, -2.0)
+
+
+# ---------------------------------------------------------------------------
 # harness
 # ---------------------------------------------------------------------------
 
