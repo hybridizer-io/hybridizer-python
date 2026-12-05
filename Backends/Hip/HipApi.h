@@ -61,6 +61,7 @@ namespace hiprt
 	extern hipError_t (*hipFree)(void* ptr);
 	extern hipError_t (*hipMemcpyHtoD)(hipDeviceptr_t dst, const void* src, size_t bytes);
 	extern hipError_t (*hipMemcpyDtoH)(void* dst, hipDeviceptr_t src, size_t bytes);
+	extern hipError_t (*hipMemGetInfo)(size_t* freeBytes, size_t* totalBytes);
 	extern hipError_t (*hipHostRegister)(void* p, size_t bytes, unsigned int flags);
 	extern hipError_t (*hipHostUnregister)(void* p);
 	extern hipError_t (*hipHostGetDevicePointer)(void** dptr, void* p, unsigned int flags);

@@ -30,6 +30,7 @@ namespace hiprt
 	hipError_t (*hipFree)(void*) = nullptr;
 	hipError_t (*hipMemcpyHtoD)(hipDeviceptr_t, const void*, size_t) = nullptr;
 	hipError_t (*hipMemcpyDtoH)(void*, hipDeviceptr_t, size_t) = nullptr;
+	hipError_t (*hipMemGetInfo)(size_t*, size_t*) = nullptr;
 	hipError_t (*hipHostRegister)(void*, size_t, unsigned int) = nullptr;
 	hipError_t (*hipHostUnregister)(void*) = nullptr;
 	hipError_t (*hipHostGetDevicePointer)(void**, void*, unsigned int) = nullptr;
@@ -107,6 +108,7 @@ namespace hiprt
 		ok &= Bind(lib, "hipFree", hipFree, &missing);
 		ok &= Bind(lib, "hipMemcpyHtoD", hipMemcpyHtoD, &missing);
 		ok &= Bind(lib, "hipMemcpyDtoH", hipMemcpyDtoH, &missing);
+		ok &= Bind(lib, "hipMemGetInfo", hipMemGetInfo, &missing);
 		ok &= Bind(lib, "hipHostRegister", hipHostRegister, &missing);
 		ok &= Bind(lib, "hipHostUnregister", hipHostUnregister, &missing);
 		ok &= Bind(lib, "hipHostGetDevicePointer", hipHostGetDevicePointer, &missing);

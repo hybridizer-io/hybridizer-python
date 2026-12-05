@@ -95,6 +95,9 @@ namespace hybpy
 		virtual void release(devptr p) = 0;
 		virtual Status toDevice(devptr dst, const void* src, size_t bytes) = 0;
 		virtual Status toHost(void* dst, devptr src, size_t bytes) = 0;
+		// The device's memory, free and total, as its runtime reports it: the
+		// whole device, other processes included.
+		virtual Status memoryInfo(size_t* freeBytes, size_t* totalBytes) = 0;
 		// Page-locks a host range and answers the device address it is
 		// mapped at, or 0. A range overlapping one already mapped is not a
 		// failure: two arguments can be views of one array.

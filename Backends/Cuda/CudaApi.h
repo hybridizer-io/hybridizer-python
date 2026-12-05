@@ -88,6 +88,7 @@ namespace cudrv
 	extern CUresult (*cuMemFree)(CUdeviceptr dptr);
 	extern CUresult (*cuMemcpyHtoD)(CUdeviceptr dst, const void* src, size_t bytes);
 	extern CUresult (*cuMemcpyDtoH)(void* dst, CUdeviceptr src, size_t bytes);
+	extern CUresult (*cuMemGetInfo)(size_t* freeBytes, size_t* totalBytes);
 	extern CUresult (*cuMemHostRegister)(void* p, size_t bytes, unsigned int flags);
 	extern CUresult (*cuMemHostUnregister)(void* p);
 	extern CUresult (*cuMemHostGetDevicePointer)(CUdeviceptr* dptr, void* p, unsigned int flags);

@@ -36,6 +36,7 @@ namespace cudrv
 	CUresult (*cuMemFree)(CUdeviceptr) = nullptr;
 	CUresult (*cuMemcpyHtoD)(CUdeviceptr, const void*, size_t) = nullptr;
 	CUresult (*cuMemcpyDtoH)(void*, CUdeviceptr, size_t) = nullptr;
+	CUresult (*cuMemGetInfo)(size_t*, size_t*) = nullptr;
 	CUresult (*cuMemHostRegister)(void*, size_t, unsigned int) = nullptr;
 	CUresult (*cuMemHostUnregister)(void*) = nullptr;
 	CUresult (*cuMemHostGetDevicePointer)(CUdeviceptr*, void*, unsigned int) = nullptr;
@@ -141,6 +142,7 @@ namespace cudrv
 		ok &= Bind(lib, "cuMemFree_v2", cuMemFree, &missing);
 		ok &= Bind(lib, "cuMemcpyHtoD_v2", cuMemcpyHtoD, &missing);
 		ok &= Bind(lib, "cuMemcpyDtoH_v2", cuMemcpyDtoH, &missing);
+		ok &= Bind(lib, "cuMemGetInfo_v2", cuMemGetInfo, &missing);
 		ok &= Bind(lib, "cuMemHostRegister_v2", cuMemHostRegister, &missing);
 		ok &= Bind(lib, "cuMemHostUnregister", cuMemHostUnregister, &missing);
 		ok &= Bind(lib, "cuMemHostGetDevicePointer_v2", cuMemHostGetDevicePointer, &missing);

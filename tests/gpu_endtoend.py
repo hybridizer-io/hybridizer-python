@@ -600,13 +600,13 @@ def run_misuse():
 
 
 def device_memory_used():
-    try:
-        out = subprocess.run(
-            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=30)
-        return int(out.stdout.strip().splitlines()[0])
-    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
-        return None
+    """MiB in use on the device, from the backend's own runtime.
+
+    It was read from nvidia-smi, so on any other GPU the stage measured
+    nothing and passed.
+    """
+    free, total = hybridizer._hybridizer._memory_info()
+    return (total - free) // (1 << 20)
 
 
 @stage("leaks: 2000 launches hold no device memory")
@@ -616,8 +616,6 @@ def run_leaks(k):
     y = numpy.ones(n)
     k.launch((1, 1), (n, 1), n, 2.0, x, y)
     before = device_memory_used()
-    if before is None:
-        return "skipped: nvidia-smi would not say"
     for _ in range(2000):
         k.launch((1, 1), (n, 1), n, 2.0, x, y)
     grown = device_memory_used() - before

@@ -148,35 +148,35 @@
     "thread three",
     "raising",
     "gpu_endtoend.py",
-    703
+    701
    ],
    [
     "AssertionError",
     "too many threads",
     "raising",
     "gpu_endtoend.py",
-    705
+    703
    ],
    [
     "HomeMadeError",
     "mine",
     "raising",
     "gpu_endtoend.py",
-    710
+    708
    ],
    [
     "KeyError",
     "",
     "raising",
     "gpu_endtoend.py",
-    713
+    711
    ],
    [
     "ValueError",
     "negative",
     "checked_half",
     "gpu_endtoend.py",
-    695
+    693
    ]
   ],
   "slug": "raising",
@@ -248,7 +248,7 @@
     "five",
     "raise_after_writing",
     "gpu_endtoend.py",
-    918
+    916
    ]
   ],
   "slug": "raise-after-writing",

@@ -769,6 +769,18 @@ static PyObject* hybridizer_init(PyObject* self, PyObject* args, PyObject* kwarg
 	return nullptr;
 }
 
+// _memory_info(): (free, total) bytes of the device the initialised backend
+// runs on -- the whole device, other processes included. Internal: what the
+// leak test reads, the same way on every backend.
+static PyObject* hybridizer_memory_info(PyObject* self, PyObject* args)
+{
+	size_t freeBytes = 0, totalBytes = 0;
+	const hybpy::Status status = hybpy::ActiveBackend().memoryInfo(&freeBytes, &totalBytes);
+	if (!status.ok())
+		return SetBackendError("_memory_info", status);
+	return Py_BuildValue("(KK)", (unsigned long long)freeBytes, (unsigned long long)totalBytes);
+}
+
 // backends(): [(name, usable, detail)] for every backend this build has --
 // the versions found for a usable one, what is missing for the others.
 static PyObject* hybridizer_backends(PyObject* self, PyObject* args)
@@ -1286,6 +1298,7 @@ static PyMethodDef HybridCUDAMethods[] = {
 		""},
 	{"_disassemble", hybridizer_disassemble, METH_VARARGS, "INTERNAL USE ONLY." },
 	{"_inspect", hybridizer_inspect, METH_VARARGS, "INTERNAL USE ONLY." },
+	{"_memory_info", hybridizer_memory_info, METH_NOARGS, "INTERNAL USE ONLY: (free, total) device bytes." },
 
 	 // ...
     {NULL, NULL, 0, NULL}        /* Sentinel */

@@ -321,6 +321,14 @@ namespace hybpy
 			return Check(hipMemcpyDtoH(dst, (hipDeviceptr_t)(uintptr_t)src, bytes));
 		}
 
+		Status memoryInfo(size_t* freeBytes, size_t* totalBytes) override
+		{
+			Status s;
+			if (!Runtime(&s))
+				return s;
+			return Check(hipMemGetInfo(freeBytes, totalBytes));
+		}
+
 		devptr mapHost(void* host, size_t bytes) override
 		{
 			Status s;

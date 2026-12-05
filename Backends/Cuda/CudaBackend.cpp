@@ -535,6 +535,14 @@ namespace hybpy
 			return Check(cuMemcpyDtoH(dst, (CUdeviceptr)src, bytes));
 		}
 
+		Status memoryInfo(size_t* freeBytes, size_t* totalBytes) override
+		{
+			Status unavailable;
+			if (!Driver(&unavailable))
+				return unavailable;
+			return Check(cuMemGetInfo(freeBytes, totalBytes));
+		}
+
 		devptr mapHost(void* host, size_t bytes) override
 		{
 			Status unavailable;
