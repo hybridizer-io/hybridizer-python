@@ -166,15 +166,3 @@ inline uint hybpy_atomic_cas(device uint* p, uint expected, uint desired)
 	}
 	return expected;
 }
-
-// The math functions hyb_double does not have yet, declared and never
-// defined: the core names them, and the transcoder refuses math.log1p and its
-// siblings by name on Metal before a kernel could call one.
-hyb_double log1p(hyb_double);
-hyb_double lgamma(hyb_double);
-hyb_double tgamma(hyb_double);
-hyb_double asinh(hyb_double);
-hyb_double acosh(hyb_double);
-hyb_double atanh(hyb_double);
-hyb_double remainder(hyb_double, hyb_double);
-hyb_double hypot(hyb_double, hyb_double);

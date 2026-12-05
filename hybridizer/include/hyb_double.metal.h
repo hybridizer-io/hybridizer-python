@@ -7,12 +7,15 @@
 // per address space, which a member function's `this` could not bind to),
 // and fmod, copysign, rint, ldexp and log2 are added.
 //
-// Its algorithms come from two libraries, whose notices are in NOTICE at the
+// Its algorithms come from three libraries, whose notices are in NOTICE at the
 // root of the repository and must travel with this file:
 // - Berkeley SoftFloat 3 (BSD-3-Clause, The Regents of the University of
 //   California): add, sub, mul, sqrt, the rounding and packing helpers;
-// - fdlibm (Sun Microsystems), through FreeBSD msun: exp, log, fmod, the
-//   trigonometric and hyperbolic functions, expm1, erf and erfc.
+// - fdlibm (Sun Microsystems), through FreeBSD msun: exp, log, fmod,
+//   pow, the trigonometric and hyperbolic functions and their inverses,
+//   expm1, log1p, erf, erfc and hypot;
+// - CPython (Python Software Foundation): remainder, gamma and lgamma, which
+//   are Python's own on every platform.
 #pragma once
 #include <metal_stdlib>
 using namespace metal;
@@ -23,9 +26,9 @@ using namespace metal;
 //  sqrt, the conversions, floor, ceil, trunc and round are correctly
 //  rounded (to nearest, ties to even), with subnormals, infinities
 //  and NaNs; exp, log, sin, cos, tan, asin, acos, atan, atan2 are
-//  fdlibm's (within 1 ulp), as are expm1, erf and erfc, sinh, cosh
-//  and tanh too (within 2);
-//  pow goes through exp and log.
+//  fdlibm's (within 1 ulp), as are pow, expm1, log1p, erf, erfc,
+//  asinh, acosh, atanh and hypot, sinh, cosh and tanh too (within 2);
+//  remainder, gamma and lgamma are CPython's.
 // ================================================================
 
 // ---- IEEE-754 binary64 on 64-bit integers, correctly rounded (round to nearest, ties to even) ---------------
@@ -612,18 +615,6 @@ static inline ulong hybd_ldexp(ulong x, int n) {
 inline hyb_double ldexp(hyb_double x, int n) { return hyb_double::from_bits(hybd_ldexp(x.u, n)); }
 inline hyb_double min(hyb_double a, hyb_double b) { return hybd_isnan(a.u) || hybd_isnan(b.u) ? hyb_double::from_bits(hybd_propagate_nan(a.u, b.u)) : (b < a ? b : a); }
 inline hyb_double max(hyb_double a, hyb_double b) { return hybd_isnan(a.u) || hybd_isnan(b.u) ? hyb_double::from_bits(hybd_propagate_nan(a.u, b.u)) : (a < b ? b : a); }
-
-// pow through exp and log in double precision: within a few ulps for moderate results, the error growing with
-// |y log x|; the special cases of C's pow
-inline hyb_double pow(hyb_double x, hyb_double y) {
-    if ((y.u & 0x7FFFFFFFFFFFFFFFUL) == 0UL || x.u == HYBD_ONE) return hyb_double::from_bits(HYBD_ONE);
-    if (hybd_isnan(x.u) || hybd_isnan(y.u)) return hyb_double::from_bits(hybd_propagate_nan(x.u, y.u));
-    bool integral = hybd_is_integral(y.u);
-    bool odd = integral && HYBD_EXP(y.u) - 0x3FF < 53 && (hybd_to_long(fabs(y).u) & 1L) != 0L;
-    if (HYBD_SIGN(x.u) != 0u && (x.u & 0x7FFFFFFFFFFFFFFFUL) != 0UL && !integral) return hyb_double::from_bits(HYBD_DEFAULT_NAN);
-    hyb_double r = exp(y * log(fabs(x)));
-    return HYBD_SIGN(x.u) != 0u && odd ? -r : r;
-}
 
 // ---- fdlibm's trigonometric and hyperbolic functions, on hyb_double -----------------------------------------
 // FreeBSD msun's sin, cos, tan, asin, acos, atan, atan2, expm1, sinh, cosh and tanh, within 1 ulp, on the operations
@@ -1284,6 +1275,503 @@ inline D erfc(D x) {
         return hx > 0 ? r : two - r;
     }
     return hx > 0 ? D::from_bits(0UL) : two;       // tiny * tiny underflows to 0, 2 - tiny rounds to 2
+}
+
+// ---- log1p, asinh, acosh, atanh and hypot: FreeBSD msun, on hyb_double -----------------------------------------
+// s_log1p.c, s_asinh.c, e_acosh.c, e_atanh.c and e_hypot.c, within 1 ulp; where they return x + tiny or huge * x
+// to raise a flag, hyb_double has no flags and returns the rounded value.
+static inline bool hybd_isfinite(ulong u) { return (u & 0x7FF0000000000000UL) != 0x7FF0000000000000UL; }
+#define HYBD_WITH_HI(x, hi) D::from_bits(((ulong)(uint)(hi) << 32) | ((x).u & 0xFFFFFFFFUL))
+#define HYBD_HI_ONLY(hi) D::from_bits((ulong)(uint)(hi) << 32)
+
+template <class D>
+static inline D hybd_log1p(D x) {
+    const D one = HYBD_K(0x3FF0000000000000), two = HYBD_K(0x4000000000000000), one_half = HYBD_K(0x3FE0000000000000);
+    const D zero = D::from_bits(0UL);
+    const D ln2_hi = HYBD_K(0x3FE62E42FEE00000), ln2_lo = HYBD_K(0x3DEA39EF35793C76);
+    const D Lp1 = HYBD_K(0x3FE5555555555593), Lp2 = HYBD_K(0x3FD999999997FA04), Lp3 = HYBD_K(0x3FD2492494229359), Lp4 = HYBD_K(0x3FCC71C51D8E78AF),
+        Lp5 = HYBD_K(0x3FC7466496CB03DE), Lp6 = HYBD_K(0x3FC39A09D078C69F), Lp7 = HYBD_K(0x3FC2F112DF3E5244);
+    int hx = HYBD_HI(x);
+    int ax = hx & 0x7FFFFFFF;
+    int k = 1, hu = 0;
+    D f = zero, c = zero;
+    if (hx < 0x3FDA827A) {                         // 1 + x < sqrt(2)+
+        if (ax >= 0x3FF00000) {                    // x <= -1
+            if (x == -one) return D::from_bits(0xFFF0000000000000UL);   // log1p(-1) = -inf
+            return (x - x) / (x - x);              // log1p(x < -1) = NaN
+        }
+        if (ax < 0x3E200000) {                     // |x| < 2^-29
+            if (ax < 0x3C900000) return x;         // |x| < 2^-54
+            return x - x * x * one_half;
+        }
+        if (hx > 0 || hx <= (int)0xBFD2BEC4u) {    // sqrt(2)/2- <= 1 + x < sqrt(2)+
+            k = 0; f = x; hu = 1;
+        }
+    }
+    if (hx >= 0x7FF00000) return x + x;
+    if (k != 0) {
+        D u;
+        if (hx < 0x43400000) {
+            u = one + x;
+            hu = HYBD_HI(u);
+            k = (hu >> 20) - 1023;
+            c = k > 0 ? one - (u - x) : x - (u - one);   // correction term
+            c = c / u;
+        } else {
+            u = x;
+            hu = HYBD_HI(u);
+            k = (hu >> 20) - 1023;
+            c = zero;
+        }
+        hu &= 0x000FFFFF;
+        if (hu < 0x6A09E) {                        // u ~< sqrt(2)
+            u = HYBD_WITH_HI(u, hu | 0x3FF00000);  // normalize u
+        } else {
+            k += 1;
+            u = HYBD_WITH_HI(u, hu | 0x3FE00000);  // normalize u / 2
+            hu = (0x00100000 - hu) >> 2;
+        }
+        f = u - one;
+    }
+    D hfsq = one_half * f * f;
+    D dk = D(k);
+    if (hu == 0) {                                 // |f| < 2^-20
+        if (f == zero) {
+            if (k == 0) return zero;
+            c = c + dk * ln2_lo;
+            return dk * ln2_hi + c;
+        }
+        D R = hfsq * (one - HYBD_K(0x3FE5555555555555) * f);
+        if (k == 0) return f - R;
+        return dk * ln2_hi - ((R - (dk * ln2_lo + c)) - f);
+    }
+    D s = f / (two + f);
+    D z = s * s;
+    D R = z * (Lp1 + z * (Lp2 + z * (Lp3 + z * (Lp4 + z * (Lp5 + z * (Lp6 + z * Lp7))))));
+    if (k == 0) return f - (hfsq - s * (hfsq + R));
+    return dk * ln2_hi - ((hfsq - (s * (hfsq + R) + (dk * ln2_lo + c))) - f);
+}
+
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D log1p(D x) { return hybd_log1p(x); }
+
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D asinh(D x) {
+    const D one = HYBD_K(0x3FF0000000000000), two = HYBD_K(0x4000000000000000), ln2 = HYBD_K(0x3FE62E42FEFA39EF);
+    int hx = HYBD_HI(x);
+    int ix = hx & 0x7FFFFFFF;
+    if (ix >= 0x7FF00000) return x + x;            // inf or NaN
+    if (ix < 0x3E300000) return x;                 // |x| < 2^-28
+    D w;
+    if (ix > 0x41B00000) {                         // |x| > 2^28
+        w = log(fabs(x)) + ln2;
+    } else if (ix > 0x40000000) {                  // 2^28 > |x| > 2
+        D t = fabs(x);
+        w = log(two * t + one / (sqrt(x * x + one) + t));
+    } else {                                       // 2 > |x| > 2^-28
+        D t = x * x;
+        w = hybd_log1p(fabs(x) + t / (one + sqrt(one + t)));
+    }
+    return hx > 0 ? w : -w;
+}
+
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D acosh(D x) {
+    const D one = HYBD_K(0x3FF0000000000000), two = HYBD_K(0x4000000000000000), ln2 = HYBD_K(0x3FE62E42FEFA39EF);
+    int hx = HYBD_HI(x);
+    uint lx = HYBD_LO(x);
+    if (hx < 0x3FF00000) return (x - x) / (x - x); // x < 1: NaN
+    if (hx >= 0x41B00000) {                        // x > 2^28
+        if (hx >= 0x7FF00000) return x + x;        // inf or NaN
+        return log(x) + ln2;                       // acosh(huge) = log(2x)
+    }
+    if (((hx - 0x3FF00000) | (int)lx) == 0) return D::from_bits(0UL);   // acosh(1) = 0
+    if (hx > 0x40000000) {                         // 2^28 > x > 2
+        D t = x * x;
+        return log(two * x - one / (x + sqrt(t - one)));
+    }
+    D t = x - one;                                 // 1 < x < 2
+    return hybd_log1p(t + sqrt(two * t + t * t));
+}
+
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D atanh(D x) {
+    const D one = HYBD_K(0x3FF0000000000000), one_half = HYBD_K(0x3FE0000000000000);
+    int hx = HYBD_HI(x);
+    int ix = hx & 0x7FFFFFFF;
+    uint lx = HYBD_LO(x);
+    if ((ix | (int)((lx | (0u - lx)) >> 31)) > 0x3FF00000) return (x - x) / (x - x);   // |x| > 1: NaN
+    if (ix == 0x3FF00000) return x / D::from_bits(0UL);                                // +-inf
+    if (ix < 0x3E300000) return x;                 // |x| < 2^-28
+    x = HYBD_WITH_HI(x, ix);                       // |x|
+    D t;
+    if (ix < 0x3FE00000) {                         // |x| < 0.5
+        t = x + x;
+        t = one_half * hybd_log1p(t + t * x / (one - x));
+    } else {
+        t = one_half * hybd_log1p((x + x) / (one - x));
+    }
+    return hx >= 0 ? t : -t;
+}
+
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D hypot(D x, D y) {
+    int ha = HYBD_HI(x) & 0x7FFFFFFF;
+    int hb = HYBD_HI(y) & 0x7FFFFFFF;
+    D a, b;
+    if (hb > ha) { a = y; b = x; int j = ha; ha = hb; hb = j; } else { a = x; b = y; }
+    a = fabs(a);
+    b = fabs(b);
+    if ((ha - hb) > 0x3C00000) return a + b;       // a / b > 2^60
+    int k = 0;
+    if (ha > 0x5F300000) {                         // a > 2^500
+        if (ha >= 0x7FF00000) {                    // inf or NaN: inf wins over NaN
+            D w = fabs(x) - fabs(y);
+            if (((ha & 0xFFFFF) | (int)HYBD_LO(a)) == 0) w = a;
+            if (((hb ^ 0x7FF00000) | (int)HYBD_LO(b)) == 0) w = b;
+            return w;
+        }
+        ha -= 0x25800000; hb -= 0x25800000; k += 600;   // scale a and b by 2^-600
+        a = HYBD_WITH_HI(a, ha);
+        b = HYBD_WITH_HI(b, hb);
+    }
+    if (hb < 0x20B00000) {                         // b < 2^-500
+        if (hb <= 0x000FFFFF) {                    // subnormal b or 0
+            if ((hb | (int)HYBD_LO(b)) == 0) return a;
+            D t1 = HYBD_HI_ONLY(0x7FD00000);       // 2^1022
+            b = b * t1;
+            a = a * t1;
+            k -= 1022;
+        } else {                                   // scale a and b by 2^600
+            ha += 0x25800000;
+            hb += 0x25800000;
+            k -= 600;
+            a = HYBD_WITH_HI(a, ha);
+            b = HYBD_WITH_HI(b, hb);
+        }
+    }
+    D w = a - b;                                   // medium size a and b
+    if (w > b) {
+        D t1 = HYBD_HI_ONLY(ha);
+        D t2 = a - t1;
+        w = sqrt(t1 * t1 - (b * (-b) - t2 * (a + t1)));
+    } else {
+        a = a + a;
+        D y1 = HYBD_HI_ONLY(hb);
+        D y2 = b - y1;
+        D t1 = HYBD_HI_ONLY(ha + 0x00100000);
+        D t2 = a - t1;
+        w = sqrt(t1 * y1 - (w * (-w) - (t1 * y2 + t2 * b)));
+    }
+    if (k != 0) return HYBD_HI_ONLY((1023 + k) << 20) * w;
+    return w;
+}
+
+// fdlibm's pow (e_pow.c), within 1 ulp: log2(x) on about 70 bits as t1 + t2, times y split as y1 + y2, then 2^z.
+// exp(y log x) in double loses |y log x| ulps, hundreds for gamma's pow(y, x - 0.5).
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D pow(D x, D y) {
+    const D zero = D::from_bits(0UL), one = HYBD_K(0x3FF0000000000000), two = HYBD_K(0x4000000000000000);
+    const D one_half = HYBD_K(0x3FE0000000000000), qrtr = HYBD_K(0x3FD0000000000000);
+    const D inf = D::from_bits(0x7FF0000000000000UL);
+    const D thrd = HYBD_K(0x3FD5555555555555), two53 = HYBD_K(0x4340000000000000);
+    const D L1 = HYBD_K(0x3FE3333333333303), L2 = HYBD_K(0x3FDB6DB6DB6FABFF), L3 = HYBD_K(0x3FD55555518F264D),
+        L4 = HYBD_K(0x3FD17460A91D4101), L5 = HYBD_K(0x3FCD864A93C9DB65), L6 = HYBD_K(0x3FCA7E284A454EEF);
+    const D P1 = HYBD_K(0x3FC555555555553E), P2 = HYBD_K(0xBF66C16C16BEBD93), P3 = HYBD_K(0x3F11566AAF25DE2C),
+        P4 = HYBD_K(0xBEBBBD41C5D26BF1), P5 = HYBD_K(0x3E66376972BEA4D0);
+    const D lg2 = HYBD_K(0x3FE62E42FEFA39EF), lg2_h = HYBD_K(0x3FE62E4300000000), lg2_l = HYBD_K(0xBE205C610CA86C39);
+    const D ovt = HYBD_K(0x3C971547652B82FE);
+    const D cp = HYBD_K(0x3FEEC709DC3A03FD), cp_h = HYBD_K(0x3FEEC709E0000000), cp_l = HYBD_K(0xBE3E2FE0145B01F5);
+    const D ivln2 = HYBD_K(0x3FF71547652B82FE), ivln2_h = HYBD_K(0x3FF7154760000000), ivln2_l = HYBD_K(0x3E54AE0BF85DDF44);
+    int hx = HYBD_HI(x), hy = HYBD_HI(y);
+    uint lx = HYBD_LO(x), ly = HYBD_LO(y);
+    int ix = hx & 0x7FFFFFFF, iy = hy & 0x7FFFFFFF;
+    if ((iy | (int)ly) == 0) return one;           // x ** 0 = 1
+    if (hx == 0x3FF00000 && lx == 0u) return one;  // 1 ** y = 1, even if y is NaN
+    if (ix > 0x7FF00000 || (ix == 0x7FF00000 && lx != 0u) || iy > 0x7FF00000 || (iy == 0x7FF00000 && ly != 0u))
+        return D::from_bits(hybd_propagate_nan(x.u, y.u));
+    int yisint = 0;                                // for x < 0: 0 y not an integer, 1 odd, 2 even
+    if (hx < 0) {
+        if (iy >= 0x43400000) yisint = 2;
+        else if (iy >= 0x3FF00000) {
+            int k = (iy >> 20) - 0x3FF;
+            if (k > 20) {
+                uint j = ly >> (52 - k);
+                if ((j << (52 - k)) == ly) yisint = 2 - (int)(j & 1u);
+            } else if (ly == 0u) {
+                int j = iy >> (20 - k);
+                if ((j << (20 - k)) == iy) yisint = 2 - (j & 1);
+            }
+        }
+    }
+    if (ly == 0u) {                                // special values of y
+        if (iy == 0x7FF00000) {                    // y = +-inf
+            if (((ix - 0x3FF00000) | (int)lx) == 0) return one;   // (-1) ** +-inf = 1
+            if (ix >= 0x3FF00000) return hy >= 0 ? y : zero;      // (|x| > 1) ** +-inf = inf, 0
+            return hy < 0 ? -y : zero;                            // (|x| < 1) ** -+inf = inf, 0
+        }
+        if (iy == 0x3FF00000) return hy < 0 ? one / x : x;        // y = +-1
+        if (hy == 0x40000000) return x * x;                       // y = 2
+        if (hy == 0x3FE00000 && hx >= 0) return sqrt(x);          // y = 0.5, x >= +0
+    }
+    D ax = fabs(x);
+    if (lx == 0u && (ix == 0x7FF00000 || ix == 0 || ix == 0x3FF00000)) {   // x = +-0, +-inf, +-1
+        D z = ax;
+        if (hy < 0) z = one / z;
+        if (hx < 0) {
+            if (((ix - 0x3FF00000) | yisint) == 0) z = (z - z) / (z - z);   // (-1) ** non-integer = NaN
+            else if (yisint == 1) z = -z;                                   // (x < 0) ** odd = -(|x| ** odd)
+        }
+        return z;
+    }
+    int n = (int)(((uint)hx >> 31) - 1u);
+    if ((n | yisint) == 0) return (x - x) / (x - x);   // (x < 0) ** non-integer = NaN
+    D s = one;                                     // the sign of the result
+    if ((n | (yisint - 1)) == 0) s = -one;          // (x < 0) ** odd integer
+    D t1, t2;
+    if (iy > 0x41E00000) {                         // |y| > 2^31
+        if (iy > 0x43F00000) {                     // |y| > 2^64: overflow or underflow
+            if (ix <= 0x3FEFFFFF) return hy < 0 ? inf : zero;
+            if (ix >= 0x3FF00000) return hy > 0 ? inf : zero;
+        }
+        if (ix < 0x3FEFFFFF) return hy < 0 ? s * inf : s * zero;   // x not close to 1
+        if (ix > 0x3FF00000) return hy > 0 ? s * inf : s * zero;
+        D t = ax - one;                            // |1 - x| <= 2^-20: log(x) by x - x^2/2 + x^3/3 - x^4/4
+        D w = (t * t) * (one_half - t * (thrd - t * qrtr));
+        D u = ivln2_h * t;
+        D v = t * ivln2_l - w * ivln2;
+        t1 = HYBD_CLEAR_LO(u + v);
+        t2 = v - (t1 - u);
+    } else {
+        n = 0;
+        if (ix < 0x00100000) { ax = ax * two53; n -= 53; ix = HYBD_HI(ax); }   // subnormal x
+        n += (ix >> 20) - 0x3FF;
+        int j = ix & 0x000FFFFF;
+        int k;
+        ix = j | 0x3FF00000;                       // normalize ix
+        if (j <= 0x3988E) k = 0;                   // |x| < sqrt(3/2)
+        else if (j < 0xBB67A) k = 1;               // |x| < sqrt(3)
+        else { k = 0; n += 1; ix -= 0x00100000; }
+        ax = HYBD_WITH_HI(ax, ix);
+        const D bp = k == 0 ? one : HYBD_K(0x3FF8000000000000);
+        const D dp_h = k == 0 ? zero : HYBD_K(0x3FE2B80340000000);
+        const D dp_l = k == 0 ? zero : HYBD_K(0x3E4CFDEB43CFD006);
+        D u = ax - bp;                             // ss = s_h + s_l = (x - 1) / (x + 1) or (x - 1.5) / (x + 1.5)
+        D v = one / (ax + bp);
+        D ss = u * v;
+        D s_h = HYBD_CLEAR_LO(ss);
+        D t_h = HYBD_HI_ONLY(((ix >> 1) | 0x20000000) + 0x00080000 + (k << 18));   // ax + bp, high part
+        D t_l = ax - (t_h - bp);
+        D s_l = v * ((u - s_h * t_h) - s_h * t_l);
+        D s2 = ss * ss;                            // log(ax)
+        D r = s2 * s2 * (L1 + s2 * (L2 + s2 * (L3 + s2 * (L4 + s2 * (L5 + s2 * L6)))));
+        r = r + s_l * (s_h + ss);
+        s2 = s_h * s_h;
+        t_h = HYBD_CLEAR_LO(HYBD_K(0x4008000000000000) + s2 + r);
+        t_l = r - ((t_h - HYBD_K(0x4008000000000000)) - s2);
+        u = s_h * t_h;                             // u + v = ss (1 + ...)
+        v = s_l * t_h + t_l * ss;
+        D p_h = HYBD_CLEAR_LO(u + v);              // 2 / (3 log 2) (ss + ...)
+        D p_l = v - (p_h - u);
+        D z_h = cp_h * p_h;
+        D z_l = cp_l * p_h + p_l * cp + dp_l;
+        D t = D(n);                                // log2(ax) = n + dp_h + z_h + z_l
+        t1 = HYBD_CLEAR_LO(((z_h + z_l) + dp_h) + t);
+        t2 = z_l - (((t1 - t) - dp_h) - z_h);
+    }
+    D y1 = HYBD_CLEAR_LO(y);                       // (y1 + y2) (t1 + t2)
+    D p_l = (y - y1) * t1 + y * t2;
+    D p_h = y1 * t1;
+    D z = p_l + p_h;
+    int j = HYBD_HI(z);
+    int i = (int)HYBD_LO(z);
+    if (j >= 0x40900000) {                         // z >= 1024
+        if (((j - 0x40900000) | i) != 0) return s * inf;
+        if (p_l + ovt > z - p_h) return s * inf;
+    } else if ((j & 0x7FFFFFFF) >= 0x4090CC00) {  // z <= -1075
+        if (((j - (int)0xC090CC00u) | i) != 0) return s * zero;
+        if (p_l <= z - p_h) return s * zero;
+    }
+    i = j & 0x7FFFFFFF;                            // 2 ** (p_h + p_l)
+    int k = (i >> 20) - 0x3FF;
+    n = 0;
+    if (i > 0x3FE00000) {                          // |z| > 0.5: n = [z + 0.5]
+        n = j + (0x00100000 >> (k + 1));
+        k = ((n & 0x7FFFFFFF) >> 20) - 0x3FF;
+        D t = HYBD_HI_ONLY(n & ~(0x000FFFFF >> k));
+        n = ((n & 0x000FFFFF) | 0x00100000) >> (20 - k);
+        if (j < 0) n = -n;
+        p_h = p_h - t;
+    }
+    D t = HYBD_CLEAR_LO(p_l + p_h);
+    D u = t * lg2_h;
+    D v = (p_l - (t - p_h)) * lg2 + t * lg2_l;
+    z = u + v;
+    D w = v - (z - u);
+    t = z * z;
+    t1 = z - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
+    D r = (z * t1) / (t1 - two) - (w + z * w);
+    z = one - (r - z);
+    j = HYBD_HI(z);
+    j += (int)((uint)n << 20);
+    if ((j >> 20) <= 0) z = ldexp(z, n);           // subnormal result
+    else z = HYBD_WITH_HI(z, j);
+    return s * z;
+}
+
+#undef HYBD_HI_ONLY
+#undef HYBD_WITH_HI
+
+// ---- remainder, gamma and lgamma: CPython's own (Modules/mathmodule.c), on hyb_double -------------------------
+// What math.remainder, math.gamma and math.lgamma compute on every platform, rather than the C library's:
+// remainder exactly, on fmod; gamma and lgamma by Lanczos' approximation, integers below 24 from a table.
+// m_sinpi rounds half away from zero, as C's round does, where hyb_double's round goes to even.
+constant ulong hybd_gamma_integral[23] = {
+    0x3FF0000000000000UL, 0x3FF0000000000000UL, 0x4000000000000000UL, 0x4018000000000000UL,
+    0x4038000000000000UL, 0x405E000000000000UL, 0x4086800000000000UL, 0x40B3B00000000000UL,
+    0x40E3B00000000000UL, 0x4116260000000000UL, 0x414BAF8000000000UL, 0x418308A800000000UL,
+    0x41BC8CFC00000000UL, 0x41F7328CC0000000UL, 0x42344C3B28000000UL, 0x4273077775800000UL,
+    0x42B3077775800000UL, 0x42F437EEECD80000UL, 0x4336BEECCA730000UL, 0x437B02B930689000UL,
+    0x43C0E1B3BE415A00UL, 0x4406283BE9B5C620UL, 0x444E77526159F06CUL };
+constant ulong hybd_lanczos_num[13] = {
+    0x4215EA5143C1A49EUL, 0x4223FC7075F54C57UL, 0x4220A132818AB61AUL, 0x4210B0B522E8261AUL,
+    0x41F67FC1B3A5A1E8UL, 0x41D57418F5D3F33FUL, 0x41ADAB0C7BB95F2AUL, 0x417DF876F95DCC98UL,
+    0x4145F1E95080F44CUL, 0x4106B6421F8787EBUL, 0x40BF87AC0858D804UL, 0x406A5A607BBC3B52UL,
+    0x40040D931FF62705UL };
+constant ulong hybd_lanczos_den[13] = {
+    0x0000000000000000UL, 0x418308A800000000UL, 0x419CBD6980000000UL, 0x41A1FDA6B0000000UL,
+    0x4199187170000000UL, 0x4185EEB690000000UL, 0x41697171E0000000UL, 0x41441F7B00000000UL,
+    0x4115D0BC00000000UL, 0x40DFE78000000000UL, 0x409E140000000000UL, 0x4050800000000000UL,
+    0x3FF0000000000000UL };
+
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D remainder(D x, D y) {
+    const D one = HYBD_K(0x3FF0000000000000), two = HYBD_K(0x4000000000000000), one_half = HYBD_K(0x3FE0000000000000);
+    if (hybd_isfinite(x.u) && hybd_isfinite(y.u)) {
+        if (y == D::from_bits(0UL)) return D::from_bits(HYBD_DEFAULT_NAN);
+        D absx = fabs(x), absy = fabs(y);
+        D m = fmod(absx, absy);
+        D c = absy - m;                            // m against absy / 2, without computing absy / 2
+        D r;
+        if (m < c) r = m;
+        else if (m > c) r = -c;
+        else r = m - two * fmod(one_half * (absx - m), absy);   // a tie: the even multiple
+        return copysign(one, x) * r;
+    }
+    if (hybd_isnan(x.u)) return x;
+    if (hybd_isnan(y.u)) return y;
+    if (!hybd_isfinite(x.u)) return D::from_bits(HYBD_DEFAULT_NAN);
+    return x;                                      // y infinite
+}
+
+// sin(pi x), exact at the integers and half-integers
+template <class D>
+static inline D hybd_sinpi(D x) {
+    const D one = HYBD_K(0x3FF0000000000000), two = HYBD_K(0x4000000000000000), one_half = HYBD_K(0x3FE0000000000000);
+    const D pi = HYBD_K(0x400921FB54442D18);
+    if (!hybd_isfinite(x.u)) return sin(x);
+    D y = fmod(fabs(x), two);
+    D v = two * y;
+    D t = floor(v);                                // C's round(v) for v >= 0
+    if (v - t >= one_half) t = t + one;
+    int n = (int)hybd_to_long(t.u);
+    D r;
+    switch (n) {
+        case 0: r = sin(pi * y); break;
+        case 1: r = cos(pi * (y - one_half)); break;
+        case 2: r = sin(pi * (one - y)); break;   // not -sin(pi (y - 1)), which gives -0 at y = 1
+        case 3: r = -cos(pi * (y - HYBD_K(0x3FF8000000000000))); break;
+        default: r = sin(pi * (y - two)); break;
+    }
+    return copysign(one, x) * r;
+}
+
+// Lanczos' sum L_g(x), for x > 0; in 1/x above 5, to keep it from overflowing
+template <class D>
+static inline D hybd_lanczos_sum(D x) {
+    D num = D::from_bits(0UL), den = D::from_bits(0UL);
+    if (x < HYBD_K(0x4014000000000000)) {
+        for (int i = 12; i >= 0; i--) {
+            num = num * x + D::from_bits(hybd_lanczos_num[i]);
+            den = den * x + D::from_bits(hybd_lanczos_den[i]);
+        }
+    } else {
+        for (int i = 0; i < 13; i++) {
+            num = num / x + D::from_bits(hybd_lanczos_num[i]);
+            den = den / x + D::from_bits(hybd_lanczos_den[i]);
+        }
+    }
+    return num / den;
+}
+
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D tgamma(D x) {
+    const D one = HYBD_K(0x3FF0000000000000), two = HYBD_K(0x4000000000000000);
+    const D zero = D::from_bits(0UL);
+    const D pi = HYBD_K(0x400921FB54442D18), lanczos_g = HYBD_K(0x40181945B9800000), lanczos_g_minus_half = HYBD_K(0x40161945B9800000);
+    if (!hybd_isfinite(x.u)) {
+        if (hybd_isnan(x.u) || x > zero) return x; // tgamma(nan) = nan, tgamma(inf) = inf
+        return D::from_bits(HYBD_DEFAULT_NAN);     // tgamma(-inf) = nan
+    }
+    if (x == zero) return copysign(D::from_bits(0x7FF0000000000000UL), x);   // tgamma(+-0) = +-inf
+    if (x == floor(x)) {                           // integers
+        if (x < zero) return D::from_bits(HYBD_DEFAULT_NAN);
+        if (x <= HYBD_K(0x4037000000000000)) return D::from_bits(hybd_gamma_integral[(int)hybd_to_long(x.u) - 1]);   // 23
+    }
+    D absx = fabs(x);
+    if (absx < HYBD_K(0x3BC79CA10C924223)) return one / x;   // tgamma(x) ~ 1/x near 0
+    if (absx > HYBD_K(0x4069000000000000)) {       // |x| > 200: overflow, or underflow to +-0
+        if (x < zero) return zero / hybd_sinpi(x);
+        return D::from_bits(0x7FF0000000000000UL);
+    }
+    D y = absx + lanczos_g_minus_half;
+    D z;
+    if (absx > lanczos_g_minus_half) {             // the error in y
+        D q = y - absx;
+        z = q - lanczos_g_minus_half;
+    } else {
+        D q = y - lanczos_g_minus_half;
+        z = q - absx;
+    }
+    z = z * lanczos_g / y;
+    D r;
+    if (x < zero) {
+        r = -pi / hybd_sinpi(absx) / absx * exp(y) / hybd_lanczos_sum(absx);
+        r = r - z * r;
+        if (absx < HYBD_K(0x4061800000000000)) {   // 140
+            r = r / pow(y, absx - HYBD_K(0x3FE0000000000000));
+        } else {
+            D sqrtpow = pow(y, absx / two - HYBD_K(0x3FD0000000000000));
+            r = r / sqrtpow;
+            r = r / sqrtpow;
+        }
+    } else {
+        r = hybd_lanczos_sum(absx) / exp(y);
+        r = r + z * r;
+        if (absx < HYBD_K(0x4061800000000000)) {
+            r = r * pow(y, absx - HYBD_K(0x3FE0000000000000));
+        } else {
+            D sqrtpow = pow(y, absx / two - HYBD_K(0x3FD0000000000000));
+            r = r * sqrtpow;
+            r = r * sqrtpow;
+        }
+    }
+    return r;
+}
+
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D lgamma(D x) {
+    const D one = HYBD_K(0x3FF0000000000000), two = HYBD_K(0x4000000000000000), one_half = HYBD_K(0x3FE0000000000000);
+    const D zero = D::from_bits(0UL), inf = D::from_bits(0x7FF0000000000000UL);
+    const D lanczos_g = HYBD_K(0x40181945B9800000), logpi = HYBD_K(0x3FF250D048E7A1BD);
+    if (!hybd_isfinite(x.u)) return hybd_isnan(x.u) ? x : inf;   // lgamma(+-inf) = inf
+    if (x == floor(x) && x <= two) return x <= zero ? inf : zero;   // lgamma(1) = lgamma(2) = 0
+    D absx = fabs(x);
+    if (absx < HYBD_K(0x3BC79CA10C924223)) return -log(absx);   // lgamma(x) ~ -log|x| near 0
+    D r = log(hybd_lanczos_sum(absx)) - lanczos_g;
+    r = r + (absx - one_half) * (log(absx + lanczos_g - one_half) - one);
+    if (x < zero) r = logpi - log(fabs(hybd_sinpi(absx))) - log(absx) - r;   // reflection
+    return r;
 }
 
 #undef HYBD_CLEAR_LO

@@ -2259,17 +2259,10 @@ def k_math_remainder_hypot(out):
 # What Metal cannot run, and why: a failure there is reported with its reason
 # rather than as a regression (see may_fail). Here rather than on each case so
 # that no line the golden files record moved.
-_NO_SOFT_DOUBLE = ("Metal has no double; hyb_double, the software one, does not have "
-                   "%s yet, which is refused by name (decision 4)")
 _NO_ATOMIC64 = ("Metal has no 64-bit atomics: an atomic add on a float64 or int64 cell "
                 "is refused with a TypeError")
 _METAL = {
     "print()": "a Metal kernel has no console in this version; print is refused by name",
-    "math: roots, powers and exponentials": _NO_SOFT_DOUBLE % "log1p",
-    "math: trigonometry": _NO_SOFT_DOUBLE % "hypot",
-    "math: hyperbolic": _NO_SOFT_DOUBLE % "asinh, acosh and atanh",
-    "math: error and gamma functions": _NO_SOFT_DOUBLE % "gamma and lgamma",
-    "math: sign, fmod and remainder": _NO_SOFT_DOUBLE % "remainder",
     "atomic_add, and the old value it answers": _NO_ATOMIC64,
     "atomic_add of a negative value": _NO_ATOMIC64,
     "atomic_add into an int64 array": _NO_ATOMIC64,

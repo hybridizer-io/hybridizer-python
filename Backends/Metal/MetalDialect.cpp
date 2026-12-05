@@ -14,14 +14,6 @@ namespace hybpy
 	static const TargetDialect::Refusal kMetalRefused[] = {
 		{ "print", "a Metal kernel has no console in this version" },
 		{ "recursion", "MSL has no recursive calls" },
-		{ "math.log1p", "Metal has no double, and hyb_double, the software one, does not have it yet" },
-		{ "math.lgamma", "Metal has no double, and hyb_double, the software one, does not have it yet" },
-		{ "math.gamma", "Metal has no double, and hyb_double, the software one, does not have it yet" },
-		{ "math.asinh", "Metal has no double, and hyb_double, the software one, does not have it yet" },
-		{ "math.acosh", "Metal has no double, and hyb_double, the software one, does not have it yet" },
-		{ "math.atanh", "Metal has no double, and hyb_double, the software one, does not have it yet" },
-		{ "math.remainder", "Metal has no double, and hyb_double, the software one, does not have it yet" },
-		{ "math.hypot", "Metal has no double, and hyb_double, the software one, does not have it yet" },
 		{ nullptr, nullptr },
 	};
 

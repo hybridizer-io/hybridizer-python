@@ -801,9 +801,14 @@
   "target": "metal"
  },
  {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_exp",
   "label": "math: roots, powers and exponentials",
-  "refused": "processfunction: not implemented: math.log1p on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
-  "slug": "math-roots-powers-and-exponentials"
+  "raises": [],
+  "slug": "math-roots-powers-and-exponentials",
+  "target": "metal"
  },
  {
   "argtypes": [
@@ -816,19 +821,34 @@
   "target": "metal"
  },
  {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_trig",
   "label": "math: trigonometry",
-  "refused": "processfunction: not implemented: math.hypot on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
-  "slug": "math-trigonometry"
+  "raises": [],
+  "slug": "math-trigonometry",
+  "target": "metal"
  },
  {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_hyperbolic",
   "label": "math: hyperbolic",
-  "refused": "processfunction: not implemented: math.asinh on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
-  "slug": "math-hyperbolic"
+  "raises": [],
+  "slug": "math-hyperbolic",
+  "target": "metal"
  },
  {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_gamma",
   "label": "math: error and gamma functions",
-  "refused": "processfunction: not implemented: math.gamma on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
-  "slug": "math-error-and-gamma-functions"
+  "raises": [],
+  "slug": "math-error-and-gamma-functions",
+  "target": "metal"
  },
  {
   "argtypes": [
@@ -841,9 +861,14 @@
   "target": "metal"
  },
  {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_fmod",
   "label": "math: sign, fmod and remainder",
-  "refused": "processfunction: not implemented: math.remainder on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
-  "slug": "math-sign-fmod-and-remainder"
+  "raises": [],
+  "slug": "math-sign-fmod-and-remainder",
+  "target": "metal"
  },
  {
   "argtypes": [
@@ -922,7 +947,7 @@
  },
  {
   "label": "math: too many arguments",
-  "refused": "processfunction: not implemented: math.hypot on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
+  "refused": "processfunction: not implemented: math.hypot with 3 arguments; it takes 2 here",
   "slug": "math-too-many-arguments"
  },
  {
@@ -2021,18 +2046,33 @@
   "target": "metal"
  },
  {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_inverse_hyperbolic",
   "label": "math: log1p, asinh, acosh and atanh, every branch",
-  "refused": "processfunction: not implemented: math.log1p on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
-  "slug": "math-log1p-asinh-acosh-and-atanh-every-branch"
+  "raises": [],
+  "slug": "math-log1p-asinh-acosh-and-atanh-every-branch",
+  "target": "metal"
  },
  {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_gamma_branches",
   "label": "math: gamma and lgamma, both signs, small and large",
-  "refused": "processfunction: not implemented: math.gamma on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
-  "slug": "math-gamma-and-lgamma-both-signs-small-and-large"
+  "raises": [],
+  "slug": "math-gamma-and-lgamma-both-signs-small-and-large",
+  "target": "metal"
  },
  {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_remainder_hypot",
   "label": "math: remainder and hypot, halfway and extreme cases",
-  "refused": "processfunction: not implemented: math.remainder on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
-  "slug": "math-remainder-and-hypot-halfway-and-extreme-cases"
+  "raises": [],
+  "slug": "math-remainder-and-hypot-halfway-and-extreme-cases",
+  "target": "metal"
  }
 ]

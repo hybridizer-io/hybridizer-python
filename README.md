@@ -36,10 +36,10 @@ is in `hybridizer.cuda`.
 Apple GPUs have no double, so on Metal a float is `hyb_double`, IEEE-754
 binary64 done in integer arithmetic: the results are Python's, bit for bit,
 and arithmetic-bound kernels pay for it (memory-bound ones barely notice).
-What Metal refuses, by name: `print`, recursion, an atomic add on a 64-bit
-cell (float64, int64), and the math functions the software double does not
-have yet (`gamma`, `lgamma`, `log1p`, `asinh`, `acosh`, `atanh`,
-`remainder`, `hypot`).
+Every function of `math` that the other backends map has a software
+version: fdlibm's, within 1 ulp (2 for the hyperbolic ones), and CPython's own
+for `remainder` (exact), `gamma` and `lgamma`. What Metal refuses, by name:
+`print`, recursion, and an atomic add on a 64-bit cell (float64, int64).
 
 ## Where to read next
 
