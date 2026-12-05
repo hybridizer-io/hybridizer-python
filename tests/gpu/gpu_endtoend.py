@@ -72,8 +72,8 @@ class hybridkernel(object):
         self.hc = hybridizer.processfunction(func)
         self.source = self.hc["source"]
         self.hc = hybridizer.compile(self.hc)
-        # PTX under CUDA, a code object (bytes) under HIP.
-        self.ptx = self.hc["intermediate"]
+        # PTX under CUDA, a code object (bytes) under HIP, nothing under python.
+        self.ptx = self.hc.get("intermediate", "")
 
     def launch(self, grid, block, *args, **launchoptions):
         self.hc = hybridizer.launch(
@@ -83,7 +83,7 @@ class hybridkernel(object):
 
     def __str__(self):
         return "%d chars of source, %d of %s" % (
-            len(self.source), len(self.ptx), "PTX" if BACKEND == "cuda" else "code object")
+            len(self.source), len(self.ptx), INTERMEDIATE.get(BACKEND, "code object"))
 
 
 # --------------------------------------------------------------------------
@@ -515,12 +515,12 @@ def run_wide_integers():
     out = numpy.zeros(3, dtype=numpy.int64)
     flags = numpy.zeros(64, dtype=numpy.int32)
     n = 2 ** 32 + 10
-    k.launch((1, 1), (64, 1), n, out, flags)
+    raises_here("n * n", OverflowError, k.launch, (1, 1), (64, 1), n, out, flags)
     expected = [10 ** 10, 4 * 10 ** 9, 0]
     # n * n is past 2**63, so only the two that fit are compared.
     if list(out[:2]) != expected[:2]:
         raise AssertionError("literal arithmetic gave %s" % (out[:2],))
-    if int(flags.sum()) != 64:
+    if int(flags.sum()) != here("n * n", 64, 63):
         raise AssertionError("i < 2**32 + 10 held for %d of 64 threads" % int(flags.sum()))
 
     # A list goes out as 64-bit integers and has to come home as such,
@@ -600,11 +600,11 @@ def run_misuse():
 
 
 def device_memory_used():
-    """MiB in use on the device, from the backend's own runtime.
-
-    It was read from nvidia-smi, so on any other GPU the stage measured
-    nothing and passed.
-    """
+    """MiB in use on the device, from the backend's own runtime; None under
+    python, which has none. It was read from nvidia-smi, so on any other GPU
+    the stage measured nothing and passed."""
+    if BACKEND == "python":
+        return None
     free, total = hybridizer._hybridizer._memory_info()
     return (total - free) // (1 << 20)
 
@@ -820,7 +820,7 @@ def run_indices():
 
     k = hybridkernel(from_the_end)
     k.launch((1, 1), (n, 1), n, a, m, [1, 2, 9], out)
-    if list(out) != [7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0]:
+    if list(out) != here("from_the_end", [7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0], LOCKSTEP):
         raise AssertionError("a[-(i + 1)] read %s" % (out,))
     if (a[0] != 9.0) or (m[2, 3] != 5.0) or (m[0, 2] != 6.0) or (field.sum() != 11.0):
         raise AssertionError("negative indices wrote a[0]=%s and %s" % (a[0], field.tolist()))
@@ -852,7 +852,7 @@ def run_indices():
             # threads went on to the end: a read outside gives a zero.
             if land.any() or field.any():
                 raise AssertionError("mode %d wrote outside: %s %s" % (mode, land, field.tolist()))
-            want = 2.0 if mode not in (5, 6) else 2.0
+            want = here("index outside", 2.0, [-1.0] * 8 if mode == 1 else [-1.0] + [2.0] * 7)
             if not (out == want).all():
                 raise AssertionError("mode %d left out as %s" % (mode, out))
         out[:] = 0.0
@@ -869,7 +869,7 @@ def run_indices():
     a[:] = numpy.arange(float(n))
     out[:] = 0.0
     hybridizer.launch(hc, 1, 1, 1, n, 1, 1, 0, 0, n, a, m, [1, 2, 9], out)
-    if list(out) != [7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0]:
+    if list(out) != here("from_the_end", [7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 0.0], LOCKSTEP):
         raise AssertionError("without the check a[-(i + 1)] read %s" % (out,))
     if hybridkernel(from_the_end).hc.get("boundscheck") is not True:
         raise AssertionError("the check is not on by default")
@@ -1094,7 +1094,7 @@ def run_typed_arrays():
     wide = src.astype(numpy.float64)
     want = (numpy.concatenate((wide[:1], wide[:-1])) + 2 * wide +
             numpy.concatenate((wide[1:], wide[-1:]))) / 4
-    if not numpy.allclose(results[1][0], want, rtol=0, atol=1e-12):
+    if not numpy.allclose(results[1][0], here("float32", want, FLOAT32(src, want)), rtol=0, atol=1e-12):
         raise AssertionError("the annotated stencil is not numpy's")
 
     # Two axes, a view that is not contiguous, and a copy as well as a map.
@@ -1128,8 +1128,8 @@ def run_typed_arrays():
             raise AssertionError("launch took %s" % said)
     try:
         k.launch((1, 1), (16, 1), 16, numpy.zeros((16, 2), dtype=numpy.float32), dst, counts)
-    except TypeError as exc:
-        if "annotation" not in str(exc):
+    except here("rank", TypeError, ValueError) as exc:
+        if here("rank", "annotation", "with a sequence") not in str(exc):
             raise AssertionError("the wrong rank, refused as: %s" % exc)
         refused += 1
     else:
@@ -1147,8 +1147,8 @@ def run_typed_arrays():
     except TypeError:
         refused += 1
     else:
-        raise AssertionError("a device function read an int32 array as float64: %s" % out[0])
-    if out[0] != 0.0:
+        expected_here("annotated device function", "a device function read an int32 array as float64: %s" % out[0])
+    if out[0] != here("annotated device function", 0.0, 3.0):
         raise AssertionError("the refused read answered %s, not zero" % out[0])
     # And the context is still there.
     k.launch((1, 1), (1, 1), out, numpy.full(4, 5.0))
@@ -1218,10 +1218,10 @@ def run_module_cache(k):
 @stage("targets: the backend's by default, unknown ones refused")
 def run_targets():
     hc = hybridizer.processfunction(saxpy)
-    if hc.get("target") != BACKEND:
+    if hc.get("target") != TARGET.get(BACKEND, BACKEND):
         raise AssertionError("the kernel dict says target %r" % hc.get("target"))
-    named = hybridizer.processfunction(saxpy, target=BACKEND)
-    if named["source"] != hc["source"] or named["target"] != BACKEND:
+    named = hybridizer.processfunction(saxpy, target=TARGET.get(BACKEND, BACKEND))
+    if named["source"] != hc["source"] or named["target"] != TARGET.get(BACKEND, BACKEND):
         raise AssertionError("target=%r generated something else than the default" % BACKEND)
     if hybridizer.processfunction(function=saxpy)["source"] != hc["source"]:
         raise AssertionError("the function passed by keyword generated something else")
@@ -1317,7 +1317,7 @@ def run_neutral_api():
         raise AssertionError("an unknown backend was accepted")
 
     hc = hybridizer.compile(hybridizer.processfunction(saxpy))
-    for key in ("source", "intermediate", "binary", "log", "linklog"):
+    for key in COMPILED.get(BACKEND, ("source", "intermediate", "binary", "log", "linklog")):
         if key not in hc:
             raise AssertionError("compile left no %r in the kernel dict" % key)
     if BACKEND == "cuda" and (hc["source"] != hc["cuda"] or hc["intermediate"] != hc["ptx"]
@@ -1382,7 +1382,7 @@ def main():
 
     run_wide_integers()
     run_misuse()
-    if ks is not None:
+    if ks is not None and not skipped_here("leaks"):
         run_leaks(ks)
     run_numpy_arguments()
     run_raise()
@@ -1402,10 +1402,10 @@ def main():
 
     # Last, because it makes a second context and everything above was built
     # in the first.
-    if ks is not None:
+    if ks is not None and not skipped_here("module cache"):
         run_module_cache(ks)
 
-    print()
+    report_differences()
     if FAILURES:
         print("FAILED: %s" % ", ".join(FAILURES))
     else:
@@ -1817,6 +1817,115 @@ def run_device_arrays():
     gc.collect()
     return "launches moved nothing; %d dtypes; %d refusals; %+d MiB over 400 arrays" % (
         len(dtypes), refused, grown)
+
+
+# --------------------------------------------------------------------------
+# The python backend's differences, down here for the same reason. It runs
+# the kernel's Python on the host (hybridizer.python): there is no device
+# memory, no module, nothing compiled, and it transcodes for CUDA to check
+# what a GPU would take. And it runs Python's semantics, not the generated
+# code's -- each place a stage depends on the device's is named in PYTHON,
+# with why, and checked only where it holds.
+# --------------------------------------------------------------------------
+
+INTERMEDIATE = {"cuda": "PTX", "python": "nothing compiled"}
+TARGET = {"python": "cuda"}
+COMPILED = {"python": ("source", "boundscheck")}
+
+PYTHON = {
+    "leaks": "no device memory to leak",
+    "module cache": "no module is loaded: the function runs as it is",
+    # The kernel's semantics, which are Python's here.
+    "n * n": "Python's integers are unbounded: n * n is past 2**64, which an int64 cell "
+             "cannot hold, so thread 0 raises OverflowError there, before it sets its "
+             "flag, where the device wraps",
+    "float32": "a float32 cell read here is numpy's float32 scalar, which numpy 2 adds to "
+               "and multiplies by a Python number in float32 (NEP 50) and numpy 1 in "
+               "float64; the device reads it as a double. Compared, exactly, with numpy's "
+               "own stencil in the same precision",
+    "index outside": "an index outside its array raises IndexError here, and the thread "
+                     "stops there; on the device the access is skipped, and the thread "
+                     "carries on to write its 2.0",
+    "rank": "the device finds an array of the wrong rank at the first subscript, and "
+            "raises TypeError; here the subscript gives a row, and storing it raises "
+            "numpy's ValueError",
+    "annotated device function": "a device function's NDArray annotation is checked by "
+                                 "the device at the subscript; here nothing reads "
+                                 "annotations, and the int32 array is read as it is",
+    # The order the threads run in.
+    "from_the_end": "a race in the kernel: thread 0 writes a[-n] while thread 7 reads "
+                    "a[-8], the same cell, with no barrier between. A GPU runs the "
+                    "warp's eight threads in step, so every read comes first; here "
+                    "thread 0 runs to its end first, and thread 7 reads what it wrote",
+}
+
+# What from_the_end reads when its threads run one after the other.
+LOCKSTEP = [7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 9.0]
+
+
+def FLOAT32(src, want):
+    """The stencil of typed arrays, as the python backend computes it: in
+    float32 under numpy 2, in float64 -- `want` -- under numpy 1."""
+    if int(numpy.__version__.split(".")[0]) < 2:
+        return want
+    left = numpy.concatenate((src[:1], src[:-1]))
+    right = numpy.concatenate((src[1:], src[-1:]))
+    return ((left + numpy.float32(2) * src + right) / numpy.float32(4)).astype(numpy.float64)
+
+
+# The differences met in this run, printed at the end.
+MET = []
+
+
+def report_differences():
+    """A blank line, then each difference met in this run with its reason --
+    in a function, so that main() keeps the length the golden files' line
+    numbers were recorded with."""
+    print()
+    for what in MET:
+        print("differs on %s, as recorded: %s -- %s" % (BACKEND, what, PYTHON[what]))
+    if MET:
+        print()
+
+
+def here(what, device, python):
+    """What a check expects: `device` on a GPU; `python` on the python
+    backend, for a difference PYTHON names with its reason."""
+    if BACKEND != "python":
+        return device
+    if what not in MET:
+        MET.append(what)
+    return python
+
+
+def expected_here(what, failure):
+    """A failure on a GPU; on the python backend, the difference PYTHON
+    names, with its reason."""
+    if BACKEND != "python":
+        raise AssertionError(failure)
+    here(what, None, None)
+
+
+def raises_here(what, kind, call, *args, **kwargs):
+    """call(), which on the python backend raises `kind` for the reason
+    PYTHON gives, and on a GPU raises nothing."""
+    if BACKEND != "python":
+        return call(*args, **kwargs)
+    try:
+        call(*args, **kwargs)
+    except kind:
+        here(what, None, None)
+        return None
+    raise AssertionError("%s: expected %s on python, and nothing was raised" % (what, kind.__name__))
+
+
+def skipped_here(what):
+    """Whether a stage, or a check inside one, depends on what this backend
+    does not have or does not do; if so, say so."""
+    reason = PYTHON.get(what) if BACKEND == "python" else None
+    if reason is not None:
+        print("%-36s skipped on %s: %s" % (what, BACKEND, reason))
+    return reason is not None
 
 
 if __name__ == "__main__":

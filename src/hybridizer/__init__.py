@@ -11,7 +11,8 @@
 The intrinsics a kernel is written against -- threadIdx, syncthreads, shared,
 atomic_add... -- are importable from here (they live in
 hybridizer.intrinsics). What only one backend has is in a module named after
-it: hybridizer.cuda.
+it: hybridizer.cuda, and hybridizer.python for the backend that runs kernels
+in this interpreter.
 
 This used to be the extension module itself. It is a package now for one
 reason: the CUDA libraries have to be findable before the binary asks for
@@ -131,7 +132,7 @@ _add_cuda_dll_directories(_PIP_NVRTC_DIRECTORY)
 # any machine; a missing runtime shows at init() and backends().
 from . import _hybridizer                                      # noqa: E402
 
-from . import cuda, intrinsics                                 # noqa: E402
+from . import cuda, intrinsics, python                         # noqa: E402
 
 # Re-exported by walking the binary rather than by listing its names, less
 # what a backend module takes: those are reached as hybridizer.cuda.<name>.
@@ -150,7 +151,14 @@ for _name in intrinsics.__all__:
     if not _name.startswith("_"):
         globals()[_name] = getattr(intrinsics, _name)
         __all__.append(_name)
-__all__ += ["cuda", "intrinsics"]
+__all__ += ["cuda", "intrinsics", "python"]
+
+# The six entry points the python backend (hybridizer.python) has to see
+# before the extension does, in place of the extension's own: each calls
+# through to it, arguments untouched, unless that backend is in use. Wrapped,
+# not listed: the names they replace came from the walk above.
+from ._dispatch import (backends, compile, devices, init, launch,   # noqa: E402
+                        processfunction)
 __all__.sort()
 
 del _name
