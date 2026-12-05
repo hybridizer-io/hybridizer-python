@@ -22,6 +22,9 @@ namespace cudrv
 	CUresult (*cuDriverGetVersion)(int*) = nullptr;
 	CUresult (*cuDeviceGet)(CUdevice*, int) = nullptr;
 	CUresult (*cuDeviceGetAttribute)(int*, CUdevice_attribute, CUdevice) = nullptr;
+	CUresult (*cuDeviceGetCount)(int*) = nullptr;
+	CUresult (*cuDeviceGetName)(char*, int, CUdevice) = nullptr;
+	CUresult (*cuDeviceTotalMem)(size_t*, CUdevice) = nullptr;
 	CUresult (*cuCtxCreate_v4)(CUcontext*, void*, unsigned int, CUdevice) = nullptr;
 	CUresult (*cuCtxCreate_v2)(CUcontext*, unsigned int, CUdevice) = nullptr;
 	CUresult (*cuCtxGetCurrent)(CUcontext*) = nullptr;
@@ -130,6 +133,9 @@ namespace cudrv
 		ok &= Bind(lib, "cuDriverGetVersion", cuDriverGetVersion, &missing);
 		ok &= Bind(lib, "cuDeviceGet", cuDeviceGet, &missing);
 		ok &= Bind(lib, "cuDeviceGetAttribute", cuDeviceGetAttribute, &missing);
+		ok &= Bind(lib, "cuDeviceGetCount", cuDeviceGetCount, &missing);
+		ok &= Bind(lib, "cuDeviceGetName", cuDeviceGetName, &missing);
+		ok &= Bind(lib, "cuDeviceTotalMem_v2", cuDeviceTotalMem, &missing);
 		ok &= Bind(lib, "cuCtxGetCurrent", cuCtxGetCurrent, &missing);
 		ok &= Bind(lib, "cuCtxGetDevice", cuCtxGetDevice, &missing);
 		ok &= Bind(lib, "cuCtxSynchronize", cuCtxSynchronize, &missing);

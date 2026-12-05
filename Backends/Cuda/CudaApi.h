@@ -71,6 +71,9 @@ namespace cudrv
 	extern CUresult (*cuInit)(unsigned int flags);
 	extern CUresult (*cuDriverGetVersion)(int* version);
 	extern CUresult (*cuDeviceGet)(CUdevice* device, int ordinal);
+	extern CUresult (*cuDeviceGetCount)(int* count);
+	extern CUresult (*cuDeviceGetName)(char* name, int length, CUdevice device);
+	extern CUresult (*cuDeviceTotalMem)(size_t* bytes, CUdevice device);
 	extern CUresult (*cuDeviceGetAttribute)(int* value, CUdevice_attribute attribute, CUdevice device);
 	// cuCtxCreate_v4 from CUDA 13 (a CUctxCreateParams*, null here, before the
 	// flags); cuCtxCreate_v2 before. One of the two is set.

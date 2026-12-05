@@ -135,13 +135,79 @@ static PyObject* hybridizer_version(PyObject * self, PyObject *args)
 	return PyLong_FromLong(res);
 }
 
-// The dialect a `target` keyword names, CUDA when there is none. Null, with
-// the Python exception set, for a name this build does not know: refused here,
+// The device HYBRIDIZER_DEVICE names into *device, left alone when it is not
+// set. False, with a ValueError set, for one that is not a device index.
+static bool DeviceFromEnvironment(int* device)
+{
+	const char* fromenv = ::getenv("HYBRIDIZER_DEVICE");
+	if ((fromenv == nullptr) || (*fromenv == '\0'))
+		return true;
+	char* end = nullptr;
+	const long value = ::strtol(fromenv, &end, 10);
+	if ((*end != '\0') || (value < 0) || (value > 1 << 20))
+	{
+		PyErr_Format(PyExc_ValueError, "HYBRIDIZER_DEVICE must be a device index, such as 0, not '%s'", fromenv);
+		return false;
+	}
+	*device = (int)value;
+	return true;
+}
+
+// Chooses and initialises a backend and a device, which the entry points then
+// use: `requested`, else the one HYBRIDIZER_BACKEND names, else the first
+// usable; `device`, else HYBRIDIZER_DEVICE, else the one with the most memory
+// (Runtime/Backends.cpp). Null, with a Python error saying why each candidate
+// could not be used, when none could.
+static hybpy::Backend* InitBackend(const char* requested, int device, const char* where)
+{
+	if ((requested == nullptr) || (*requested == '\0'))
+	{
+		const char* fromenv = ::getenv("HYBRIDIZER_BACKEND");
+		requested = ((fromenv != nullptr) && (*fromenv != '\0')) ? fromenv : nullptr;
+	}
+	if ((device < 0) && !DeviceFromEnvironment(&device))
+		return nullptr;
+	hybpy::Backend* only = nullptr;
+	if (requested != nullptr)
+	{
+		only = hybpy::BackendNamed(requested);
+		if (only == nullptr)
+		{
+			std::string known;
+			for (hybpy::Backend* b : hybpy::AllBackends())
+				known += std::string(known.empty() ? "" : ", ") + b->name();
+			PyErr_Format(PyExc_ValueError, "%s: unknown backend '%s'; this build knows: %s",
+				where, requested, known.c_str());
+			return nullptr;
+		}
+	}
+	std::string reasons;
+	hybpy::Backend* chosen = hybpy::InitFirstUsable(only, device, &reasons);
+	if (chosen == nullptr)
+		PyErr_Format(PyExc_RuntimeError, "%s: no backend could be initialised:%s", where, reasons.c_str());
+	return chosen;
+}
+
+// A backend for the entry points that need one, chosen as init() would when
+// none has been: so that init() is optional. False with a Python error set.
+static bool EnsureBackend(const char* where)
+{
+	return hybpy::HasActiveBackend() || (InitBackend(nullptr, -1, where) != nullptr);
+}
+
+// The dialect a `target` keyword names; when there is none, the backend in
+// use, choosing one as init() would if none has been -- and CUDA's when no
+// backend can be initialised, since transcoding needs no GPU. Null, with the
+// Python exception set, for a name this build does not know: refused here,
 // before anything is transcoded, rather than as a compile error later.
 static const TargetDialect* DialectArgument(PyObject* target)
 {
 	if (target == nullptr || target == Py_None)
+	{
+		if (!EnsureBackend("processfunction"))
+			PyErr_Clear();
 		return hybpy::ActiveBackend().dialect();
+	}
 	if (!PyUnicode_Check(target))
 	{
 		PyErr_SetString(PyExc_TypeError, "target must be a str, such as \"cuda\"");
@@ -164,7 +230,35 @@ static const TargetDialect* DialectArgument(PyObject* target)
 	return backend->dialect();
 }
 
-// processfunction(function, target="cuda")
+// `method` transcoded for `dialect`: the kernel dict, which keeps the function
+// under "function" so that compile and launch can transcode it again for
+// another backend. A new reference, or null with a Python error set.
+static PyObject* Transcode(PyObject* method, const TargetDialect* dialect, const char* where)
+{
+	try
+	{
+		// The kernel's names resolve against its own module, not the caller's.
+		KernelGlobalsScope scope(method);
+		PyObject* kernel = CUDAKernelWriter::BuildModule(method, dialect);
+		if ((kernel != nullptr) && PyDict_Check(kernel) &&
+			(PyDict_SetItemString(kernel, "function", method) != 0))
+		{
+			Py_DECREF(kernel);
+			return nullptr;
+		}
+		return kernel;
+	}
+	catch (HybridPythonResult er)
+	{
+		char buffer[1024];
+		::snprintf(buffer, 1024, "EXCEPTION in PROCESS FUNCTION : (%d)", er);
+		SetHybridErrorRaw(buffer);
+		return nullptr;
+	}
+	HYB_CATCH_ALL(where)
+}
+
+// processfunction(function, target=None): for the backend in use, or `target`'s
 static PyObject* hybridizer_processfunction(PyObject* self, PyObject* args, PyObject* kwargs)
 {
 	static const char* keywords[] = { "function", "target", nullptr };
@@ -176,29 +270,43 @@ static PyObject* hybridizer_processfunction(PyObject* self, PyObject* args, PyOb
 	const TargetDialect* dialect = DialectArgument(target);
 	if (dialect == nullptr)
 		return nullptr;
+	return Transcode(method, dialect, "processfunction");
+}
 
-	try
-	{
-		// The kernel's names resolve against its own module, not the caller's.
-		KernelGlobalsScope scope(method);
-		PyObject* kernel = CUDAKernelWriter::BuildModule(method, dialect);
+// The kernel's target name, or null for a kernel that does not say.
+static const char* KernelTarget(PyObject* kernel)
+{
+	PyObject* target = PyDict_GetItemString(kernel, "target");
+	return ((target != nullptr) && PyUnicode_Check(target)) ? PyUnicode_AsUTF8(target) : nullptr;
+}
 
-		return kernel;
-	}
-	catch (HybridPythonResult er)
+// A kernel transcoded for another backend than the one in use, transcoded
+// again for it, in place, from the function processfunction kept: the dict
+// is emptied and refilled, so what it held for the other backend goes. False
+// with a Python error set; a kernel with no function to transcode from is
+// refused, by its target's name.
+static bool MatchActiveBackend(PyObject* kernel, const char* where)
+{
+	hybpy::Backend& backend = hybpy::ActiveBackend();
+	const char* target = KernelTarget(kernel);
+	if ((target == nullptr) || (::strcmp(target, backend.name()) == 0))
+		return true;
+	PyObject* function = PyDict_GetItemString(kernel, "function");
+	if (function == nullptr)
 	{
-		char buffer[1024];
-		::snprintf(buffer, 1024, "EXCEPTION in PROCESS FUNCTION : (%d)", er);
-		SetHybridErrorRaw(buffer);
-		return nullptr;
+		PyErr_Format(PyExc_ValueError, "%s: the kernel was transcoded for %s, and the backend is %s",
+			where, target, backend.name());
+		return false;
 	}
-	HYB_CATCH_ALL("processfunction")
-	/*
-	if (nullptr == kernel)
-		return Py_None;
-	else
-		return PyLong_FromVoidPtr(kernel);
-		*/
+	Py_INCREF(function);   // the dict that holds it is about to be emptied
+	PyObject* fresh = Transcode(function, backend.dialect(), where);
+	Py_DECREF(function);
+	if (fresh == nullptr)
+		return false;
+	PyDict_Clear(kernel);
+	const bool ok = (PyDict_Update(kernel, fresh) == 0);
+	Py_DECREF(fresh);
+	return ok;
 }
 
 // processlambda(function, target="cuda")
@@ -420,7 +528,7 @@ static PyObject* KernelSource(PyObject* kernel)
 // and the choice is recorded so that launch knows whether there is anything to
 // read back and compiles the kernel's lambdas the same way. False with a
 // Python error set on failure.
-static bool JitKernel(PyObject* kernel, bool boundscheck, const char* where)
+static bool JitKernel(PyObject* kernel, bool boundscheck, const char* where, bool autoBackend = false)
 {
 	// Checked, because PyDict_GetItemString on something that is not a dict
 	// and PyUnicode_Check on the null a missing key answers are both a
@@ -430,6 +538,12 @@ static bool JitKernel(PyObject* kernel, bool boundscheck, const char* where)
 		PyErr_Format(PyExc_TypeError, "%s: expected the dict processfunction returns", where);
 		return false;
 	}
+	// compile chooses a backend if none has been, and transcodes the kernel
+	// again if it was written for another; cudajitcode, CUDA's own, does not.
+	if (autoBackend && !EnsureBackend(where))
+		return false;
+	if (!MatchActiveBackend(kernel, where))
+		return false;
 	PyObject* sourceString = KernelSource(kernel);
 	if (sourceString == nullptr)
 	{
@@ -437,14 +551,6 @@ static bool JitKernel(PyObject* kernel, bool boundscheck, const char* where)
 		return false;
 	}
 	hybpy::Backend& backend = hybpy::ActiveBackend();
-	PyObject* target = PyDict_GetItemString(kernel, "target");
-	if ((target != nullptr) && PyUnicode_Check(target) &&
-		(::strcmp(PyUnicode_AsUTF8(target), backend.name()) != 0))
-	{
-		PyErr_Format(PyExc_ValueError, "%s: the kernel was transcoded for %U, and the backend is %s",
-			where, target, backend.name());
-		return false;
-	}
 
 	const std::string source = CUDAKernelWriter::TO_STRING(sourceString);
 	std::map<std::string, std::string> headers = GetHybPythonHeaders();
@@ -586,7 +692,7 @@ static PyObject* hybridizer_compile(PyObject* self, PyObject* args, PyObject* kw
 
 	try
 	{
-		if (!JitKernel(dict, boundscheck != 0, "compile") || !LinkKernel(dict, "compile"))
+		if (!JitKernel(dict, boundscheck != 0, "compile", true) || !LinkKernel(dict, "compile"))
 			return nullptr;
 		Py_XINCREF(dict);
 		return dict;
@@ -616,6 +722,7 @@ static const char* const CACHED_MODULE_CAPSULE = "hybridizer.module";
 struct CachedModule
 {
 	hybpy::Module* handle;
+	hybpy::Backend* backend;   // the one that loaded it, and alone can unload it
 	uint64_t context;     // the backend's contextId() when it was loaded
 	PyObject* image;      // strong reference, or null on the lambda path
 	std::string source;   // empty unless compiled at launch
@@ -623,7 +730,9 @@ struct CachedModule
 
 static bool CachedModuleIsLive(const CachedModule* cached)
 {
-	return (cached->context != 0) && (cached->context == hybpy::ActiveBackend().contextId());
+	// Two backends' context ids can coincide: CUDA's first and HIP's are both 1.
+	return (cached->backend == &hybpy::ActiveBackend()) && (cached->context != 0) &&
+		(cached->context == cached->backend->contextId());
 }
 
 static void DestroyCachedModule(PyObject* capsule)
@@ -636,8 +745,9 @@ static void DestroyCachedModule(PyObject* capsule)
 	}
 	// Only in its own context. Anywhere else the handle means nothing to the
 	// driver, and the module goes with its context when that is destroyed.
-	if ((cached->handle != nullptr) && CachedModuleIsLive(cached))
-		hybpy::ActiveBackend().unloadModule(cached->handle);
+	if ((cached->handle != nullptr) && (cached->backend != nullptr) && (cached->context != 0) &&
+		(cached->context == cached->backend->contextId()))
+		cached->backend->unloadModule(cached->handle);
 	Py_XDECREF(cached->image);
 	delete cached;
 }
@@ -671,7 +781,8 @@ static bool StoreCachedModule(PyObject* kernel, const char* key, hybpy::Module* 
 {
 	CachedModule* cached = new CachedModule();
 	cached->handle = handle;
-	cached->context = hybpy::ActiveBackend().contextId();
+	cached->backend = &hybpy::ActiveBackend();
+	cached->context = cached->backend->contextId();
 	cached->image = image;
 	Py_XINCREF(image);
 	cached->source = source;
@@ -701,7 +812,7 @@ static bool StoreCachedModule(PyObject* kernel, const char* key, hybpy::Module* 
 static PyObject* hybridizer_initcuda(PyObject* self, PyObject* args)
 {
 	hybpy::Backend& cuda = hybpy::CudaBackendInstance();
-	const hybpy::Status status = cuda.init();
+	const hybpy::Status status = cuda.init(0);
 	if (status.kind == hybpy::Status::Unavailable)
 	{
 		PyErr_Format(PyExc_RuntimeError, "initcuda: %s", status.name.c_str());
@@ -712,63 +823,70 @@ static PyObject* hybridizer_initcuda(PyObject* self, PyObject* args)
 	return PyLong_FromLong(status.code);
 }
 
-// init(backend=None): a context on the first device of a backend, which the
-// other entry points then use. Answers the backend's name.
+// init(backend=None, device=None): a context on one device of a backend,
+// which the other entry points then use. Answers the backend's name.
 //
 // The backend is the one named, else the one HYBRIDIZER_BACKEND names, else
-// the first whose libraries are on this machine. Raises, saying why each one
-// could not be used, rather than answering a status code as initcuda does.
+// the first usable of CUDA, HIP and Metal. The device is the one named, else
+// the one HYBRIDIZER_DEVICE names, else the backend's with the most memory.
+// Raises, saying why each one could not be used, rather than answering a
+// status code as initcuda does. Optional: the first entry point that needs a
+// backend chooses one the same way.
 static PyObject* hybridizer_init(PyObject* self, PyObject* args, PyObject* kwargs)
 {
-	static const char* keywords[] = { "backend", nullptr };
+	static const char* keywords[] = { "backend", "device", nullptr };
 	const char* requested = nullptr;
-	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|z:init", const_cast<char**>(keywords), &requested))
+	PyObject* deviceobj = Py_None;
+	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|zO:init", const_cast<char**>(keywords),
+			&requested, &deviceobj))
 		return nullptr;
-	if ((requested == nullptr) || (*requested == '\0'))
+	int device = -1;
+	if (deviceobj != Py_None)
 	{
-		const char* fromenv = ::getenv("HYBRIDIZER_BACKEND");
-		if ((fromenv != nullptr) && (*fromenv != '\0'))
-			requested = fromenv;
-	}
-
-	std::vector<hybpy::Backend*> candidates;
-	if (requested != nullptr)
-	{
-		hybpy::Backend* named = hybpy::BackendNamed(requested);
-		if (named == nullptr)
+		const long value = PyLong_Check(deviceobj) ? PyLong_AsLong(deviceobj) : -1;
+		if (PyErr_Occurred() || (value < 0) || (value > 1 << 20))
 		{
-			std::string known;
-			for (hybpy::Backend* b : hybpy::AllBackends())
-				known += std::string(known.empty() ? "" : ", ") + b->name();
-			PyErr_Format(PyExc_ValueError, "init: unknown backend '%s'; this build knows: %s",
-				requested, known.c_str());
+			PyErr_Clear();
+			PyErr_Format(PyExc_ValueError, "init: device must be a device index, such as 0, not %R", deviceobj);
 			return nullptr;
 		}
-		candidates.push_back(named);
+		device = (int)value;
 	}
-	else
-		candidates = hybpy::AllBackends();
+	hybpy::Backend* chosen = InitBackend(requested, device, "init");
+	return (chosen == nullptr) ? nullptr : PyUnicode_FromString(chosen->name());
+}
 
-	std::string reasons;
-	for (hybpy::Backend* backend : candidates)
+// devices(): every GPU the usable backends see, as (backend, index, name,
+// memory in bytes, architecture, in use), in the order init() tries them --
+// so the first is the one init() picks when it can initialise it.
+static PyObject* hybridizer_devices(PyObject* self, PyObject* args)
+{
+	PyObject* list = PyList_New(0);
+	if (list == nullptr)
+		return nullptr;
+	for (hybpy::Backend* backend : hybpy::AllBackends())
 	{
 		std::string detail;
 		if (!backend->available(&detail))
-		{
-			reasons += std::string("\n  ") + backend->name() + ": " + detail;
 			continue;
-		}
-		const hybpy::Status status = backend->init();
-		if (status.ok())
+		const std::vector<hybpy::DeviceInfo> devices = backend->devices();
+		for (int index : hybpy::DeviceOrder(devices))
 		{
-			hybpy::SetActiveBackend(*backend);
-			return PyUnicode_FromString(backend->name());
+			const bool active = hybpy::HasActiveBackend() && (&hybpy::ActiveBackend() == backend) &&
+				(backend->device() == index);
+			PyObject* row = Py_BuildValue("(sisKsN)", backend->name(), index, devices[index].name.c_str(),
+				(unsigned long long)devices[index].totalMemory, devices[index].arch.c_str(),
+				PyBool_FromLong(active ? 1 : 0));
+			if ((row == nullptr) || (PyList_Append(list, row) != 0))
+			{
+				Py_XDECREF(row);
+				Py_DECREF(list);
+				return nullptr;
+			}
+			Py_DECREF(row);
 		}
-		reasons += std::string("\n  ") + backend->name() + ": " + status.name + " (" +
-			backend->codeLabel() + " " + std::to_string(status.code) + ")";
 	}
-	PyErr_Format(PyExc_RuntimeError, "init: no backend could be initialised:%s", reasons.c_str());
-	return nullptr;
+	return list;
 }
 
 // _memory_info(): (free, total) bytes of the device the initialised backend
@@ -996,6 +1114,26 @@ static PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwa
 	}
 
 	PyObject* kernel = PyTuple_GET_ITEM(args, 0);
+	// A backend chosen if none has been, and a kernel written for another one
+	// transcoded again -- and compiled again, if it had been compiled -- before
+	// anything is read from the dict, which that refills.
+	if (PyDict_Check(kernel))
+	{
+		if (!EnsureBackend("launch"))
+			return nullptr;
+		const char* target = KernelTarget(kernel);
+		if ((target != nullptr) && (::strcmp(target, hybpy::ActiveBackend().name()) != 0))
+		{
+			const bool compiled = (PyDict_GetItemString(kernel, "binary") != nullptr) ||
+				(PyDict_GetItemString(kernel, "cubin") != nullptr);
+			PyObject* bc = PyDict_GetItemString(kernel, "boundscheck");
+			const bool boundscheck = (bc == nullptr) || PyObject_IsTrue(bc);
+			if (!MatchActiveBackend(kernel, "launch"))
+				return nullptr;
+			if (compiled && (!JitKernel(kernel, boundscheck, "launch") || !LinkKernel(kernel, "launch")))
+				return nullptr;
+		}
+	}
 	PyObject* arglist = PyDict_Check(kernel) ? PyDict_GetItemString(kernel, "argtypes") : nullptr;
 	PyObject* kernelnameobject = PyDict_Check(kernel) ? PyDict_GetItemString(kernel, "kernelname") : nullptr;
 	if ((arglist == nullptr) || !PyList_Check(arglist) ||
@@ -1285,7 +1423,10 @@ static PyMethodDef HybridCUDAMethods[] = {
 	{"processlambda", (PyCFunction)(void(*)(void))hybridizer_processlambda, METH_VARARGS | METH_KEYWORDS,
 		"processlambda(function, target=\"cuda\"): transcode a lambda to a device function."},
 	{"init", (PyCFunction)(void(*)(void))hybridizer_init, METH_VARARGS | METH_KEYWORDS,
-		"init(backend=None): a context on the first device; answers the backend's name." },
+		"init(backend=None, device=None): a context on a device of a backend, the first usable and the one with the most memory unless named; answers the backend's name. Optional." },
+	{"devices", hybridizer_devices, METH_NOARGS,
+		"devices(): every GPU the usable backends see, as (backend, index, name, memory, arch, in use), "
+		"in the order init() tries them." },
 	{"backends", hybridizer_backends, METH_NOARGS,
 		"backends(): [(name, usable, detail)] for every backend this build has." },
 	{"compile", (PyCFunction)(void(*)(void))hybridizer_compile, METH_VARARGS | METH_KEYWORDS,

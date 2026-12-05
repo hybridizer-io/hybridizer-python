@@ -4,7 +4,7 @@ Write a GPU kernel as an ordinary Python function, and run it on an NVIDIA or an
 
 [hybridizer](https://pypi.org/project/hybridizer/), the Python side of
 [Hybridizer](https://docs.hybridizer.io/), transcodes the function to CUDA,
-compiles it with NVRTC for the GPU in your machine, and launches it on numpy
+compiles it at run time for the GPU in your machine, and launches it on numpy
 arrays. These samples show how, from a vector add to a tiled matrix multiply.
 Each one checks its own result against numpy on the CPU, so a sample that says
 `ok` has been verified on your machine, not just run.
@@ -168,9 +168,9 @@ def saxpy(n: int, a: float, x, y):
         i += blockDim.x * gridDim.x
 
 
-hybridizer.init()                                  # once per process
-hc = hybridizer.processfunction(saxpy)             # Python -> CUDA source
-hc = hybridizer.compile(hc)                        # -> a module for this GPU, with NVRTC
+hybridizer.init()                                  # optional: chooses the GPU once per process
+hc = hybridizer.processfunction(saxpy)             # Python -> source for this GPU
+hc = hybridizer.compile(hc)                        # -> a module for this GPU
 
 n = 1 << 20
 x, y = numpy.random.rand(n), numpy.random.rand(n)

@@ -314,6 +314,7 @@ namespace hybpy
 		// sits on top of the first, and on a thread where another is current.
 		std::map<CUcontext, uint64_t> _ids;
 		uint64_t _lastId = 0;
+		int _device = -1;
 
 		static Status Check(CUresult cures)
 		{
@@ -375,7 +376,37 @@ namespace hybpy
 			return true;
 		}
 
-		Status init() override
+		std::vector<DeviceInfo> devices() override
+		{
+			std::vector<DeviceInfo> found;
+			Status unavailable;
+			int count = 0;
+			if (!Driver(&unavailable) || (cuInit(0) != CUDA_SUCCESS) ||
+				(cuDeviceGetCount(&count) != CUDA_SUCCESS))
+				return found;
+			for (int i = 0; i < count; ++i)
+			{
+				DeviceInfo info;
+				CUdevice dev;
+				char name[256] = { 0 };
+				int major = 0, minor = 0;
+				if (cuDeviceGet(&dev, i) == CUDA_SUCCESS)
+				{
+					if (cuDeviceGetName(name, (int)sizeof(name) - 1, dev) == CUDA_SUCCESS)
+						info.name = name;
+					cuDeviceTotalMem(&info.totalMemory, dev);
+					if ((cuDeviceGetAttribute(&major, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR, dev) == CUDA_SUCCESS) &&
+						(cuDeviceGetAttribute(&minor, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR, dev) == CUDA_SUCCESS))
+						info.arch = "sm_" + std::to_string(major) + std::to_string(minor);
+				}
+				found.push_back(info);
+			}
+			return found;
+		}
+
+		int device() const override { return _device; }
+
+		Status init(int device) override
 		{
 			Status unavailable;
 			if (!Driver(&unavailable))
@@ -384,10 +415,17 @@ namespace hybpy
 			CUdevice dev;
 			CUcontext ctx = nullptr;
 
-			// create context
+			int count = 0;
+			if ((cures == CUDA_SUCCESS) && ((cures = cuDeviceGetCount(&count)) == CUDA_SUCCESS) &&
+				((device < 0) || (device >= count)))
+			{
+				Status s = Check(CUDA_ERROR_INVALID_VALUE);
+				s.name = "there is no device " + std::to_string(device) + ", CUDA sees " +
+					std::to_string(count) + (count == 1 ? " device" : " devices");
+				return s;
+			}
 			if (cures == CUDA_SUCCESS)
-				// at the moment, only use device zero
-				cures = cuDeviceGet(&dev, 0);
+				cures = cuDeviceGet(&dev, device);
 			if (cures == CUDA_SUCCESS)
 			{
 				// CUDA 13 renamed cuCtxCreate's implementation to _v4 and gave it a
@@ -402,7 +440,10 @@ namespace hybpy
 			// Every module loaded so far belongs to the context this one now
 			// sits on top of.
 			if (cures == CUDA_SUCCESS)
+			{
 				_ids[ctx] = ++_lastId;
+				_device = device;
+			}
 			return Check(cures);
 		}
 

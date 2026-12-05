@@ -30,6 +30,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: python3 setup.py build_ext --inplace
       - run: python3 tests/verify.py
+      - run: python3 tests/auto_backend.py
       - run: python3 samples/run_all.py
 
   # After cuda, never beside it: the two cards share one power supply.
@@ -52,4 +53,5 @@ jobs:
       - run: python3 tests/golden_dump.py --check
       - run: python3 tests/gpu_endtoend.py
       - run: python3 tests/coverage.py
+      - run: python3 tests/auto_backend.py
       - run: python3 samples/run_all.py

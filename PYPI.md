@@ -38,11 +38,14 @@ pip install hybridizer-python numpy
   `ROCM_PATH` or `/opt/rocm`.
 - **Apple Silicon** (macOS 15 or later): nothing; Metal is part of the
   system. A float is binary64 in software there (Apple GPUs have none), with
-  Python's results bit for bit; `print`, recursion, 64-bit atomics and a few
-  math functions (`erf`, `gamma`...) are refused by name.
+  Python's results bit for bit, and every function of `math`; `print`,
+  recursion and 64-bit atomics are refused by name.
 
-`hybridizer.init()` picks the first GPU it can use (or the one named in
-`HYBRIDIZER_BACKEND`); `hybridizer.backends()` says what it found. Without a
+The first call that needs a GPU picks one: the first usable of CUDA, HIP and
+Metal, and its GPU with the most memory. `hybridizer.init("hip", device=1)`,
+or `HYBRIDIZER_BACKEND` and `HYBRIDIZER_DEVICE`, choose another;
+`hybridizer.devices()` lists them and `hybridizer.backends()` says why a
+backend cannot be used. Without a
 GPU the package still imports and transcodes. Wheels are published for Linux
 x86_64, Windows x64 and macOS 15 arm64, CPython 3.9 to 3.14.
 

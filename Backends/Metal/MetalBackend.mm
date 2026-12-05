@@ -233,8 +233,32 @@ namespace hybpy
 			}
 		}
 
-		Status init() override
+		// Apple Silicon has one GPU, which Metal's default device is.
+		std::vector<DeviceInfo> devices() override
 		{
+			std::vector<DeviceInfo> found;
+			@autoreleasepool
+			{
+				id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+				if (device != nil)
+				{
+					DeviceInfo info;
+					info.name = device.name.UTF8String;
+					info.totalMemory = (size_t)device.recommendedMaxWorkingSetSize;
+					info.arch = [device supportsFamily:MTLGPUFamilyApple7] ? "apple7+" : "";
+					found.push_back(info);
+				}
+			}
+			return found;
+		}
+
+		int device() const override { return _device != nil ? 0 : -1; }
+
+		Status init(int index) override
+		{
+			if (index != 0)
+				return Failure(Status::InvalidValue, "there is no device " + std::to_string(index) +
+					", Metal sees 1 device");
 			if (_device != nil)
 				return Status();
 			@autoreleasepool

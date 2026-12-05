@@ -17,7 +17,7 @@ def saxpy(n: int, a: float, x, y):
         y[i] = a * x[i] + y[i]
         i += blockDim.x * gridDim.x
 
-hybridizer.init()                                  # the first usable backend
+hybridizer.init()                                  # optional: the first usable backend
 hc = hybridizer.processfunction(saxpy)             # Python -> source for that backend
 hc = hybridizer.compile(hc)                        # source -> a module for the GPU
 
@@ -99,9 +99,23 @@ same kernel does not load it again.
 The extension asks one interface, [Runtime/Backend.h](Runtime/Backend.h), for
 everything a GPU does: compile, link, load, allocate, copy, map host memory,
 launch, wait, read the error cell. Nothing outside `Backends/` names a vendor.
-`init(backend=None)` picks one -- the argument, else `HYBRIDIZER_BACKEND`,
-else the first usable -- and `backends()` says for each why it can or cannot
-be used on this machine.
+`init(backend=None, device=None)` picks one -- the argument, else
+`HYBRIDIZER_BACKEND`, else the first usable of CUDA, HIP and Metal, in that
+order of maturity -- and one of its GPUs: the argument, else
+`HYBRIDIZER_DEVICE`, else the one with the most memory, the next being tried
+if a context cannot be made on it. Calling it is optional: `processfunction`,
+`compile` and `launch` make the same choice the first time they need a
+backend (`processfunction` falls back to writing CUDA when no GPU can be used,
+since transcoding needs none). `backends()` says for each backend why it can
+or cannot be used, and `devices()` lists every GPU the usable ones see, in
+the order they are tried, marking the one in use.
+
+A kernel dict keeps the function it was transcoded from. Compiled or
+launched under another backend than its target -- after an `init` that chose
+another, or when it was written with `target=` -- it is transcoded again for
+the backend in use, in place, and compiled again if it had been. A loaded
+module remembers the backend that loaded it: two backends' context ids can be
+equal, and a module is only ever used, and unloaded, by its own.
 
 | Backend | Compiler | Runtime | Loaded | Where |
 |---|---|---|---|---|
@@ -572,6 +586,7 @@ chooses one.
 | `tests/metal_compile.py` | Those Metal sources compiled as MSL 3.2, for macOS 15 | Xcode's Metal toolchain |
 | `tests/no_gpu_check.py` | What a machine without a GPU sees: it imports, it transcodes, and it says why each backend cannot run | The installed package |
 | `tests/gpu_endtoend.py` | Whole kernels, end to end, against numpy | A GPU |
+| `tests/auto_backend.py` | The backend and device chosen without `init`, kernels transcoded again for another backend, `devices()` | A GPU |
 | `tests/coverage.py` | One small kernel per language construct, each recorded as working or refused, per backend | A GPU |
 | `tests/verify.py` | All of the above, plus the header compiled offline by `nvcc` for host and device | A CUDA toolkit and GPU |
 | `tests/ptx_equiv.py` | The PTX of every kernel, to compare two trees when the runtime header changes | A CUDA GPU |

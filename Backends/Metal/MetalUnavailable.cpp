@@ -33,7 +33,9 @@ namespace hybpy
 			*detail = kNotHere;
 			return false;
 		}
-		Status init() override { return Unavailable(); }
+		std::vector<DeviceInfo> devices() override { return std::vector<DeviceInfo>(); }
+		Status init(int) override { return Unavailable(); }
+		int device() const override { return -1; }
 		uint64_t contextId() override { return 0; }
 		void compile(const std::string&, const std::map<std::string, std::string>&,
 			const std::vector<std::string>&, std::string* intermediate, std::string* log) override

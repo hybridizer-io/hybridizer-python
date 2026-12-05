@@ -41,8 +41,8 @@ namespace hiprt
 		HIPRTC_SUCCESS = 0,
 	};
 
-	// hipDeviceProp_tR0600: 1472 bytes on ROCm 7.2, gcnArchName (char[256])
-	// at byte 1160. Read through a buffer larger than the struct, and only
+	// hipDeviceProp_tR0600: 1472 bytes on ROCm 7.2, name (char[256]) first,
+	// gcnArchName (char[256]) at byte 1160. Read through a buffer larger than the struct, and only
 	// trusted when it starts with "gfx".
 	enum : size_t { kDevicePropBytes = 4096, kGcnArchNameOffset = 1160 };
 
@@ -51,6 +51,7 @@ namespace hiprt
 	extern hipError_t (*hipRuntimeGetVersion)(int* version);
 	extern hipError_t (*hipGetDeviceCount)(int* count);
 	extern hipError_t (*hipSetDevice)(int device);
+	extern hipError_t (*hipDeviceTotalMem)(size_t* bytes, int device);
 	extern hipError_t (*hipGetDevicePropertiesR0600)(void* prop, int device);
 	extern const char* (*hipGetErrorName)(hipError_t error);
 	extern hipError_t (*hipModuleLoadData)(hipModule_t* module, const void* image);

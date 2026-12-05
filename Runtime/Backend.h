@@ -48,6 +48,14 @@ namespace hybpy
 		bool ok() const { return kind == Ok; }
 	};
 
+	// One GPU, as its backend describes it.
+	struct DeviceInfo
+	{
+		std::string name;          // "NVIDIA GeForce RTX 3060 Ti"
+		size_t totalMemory = 0;    // bytes
+		std::string arch;          // "sm_86", "gfx1200"; empty where there is none to give
+	};
+
 	class Module;   // a loaded image, owned by the backend that loaded it
 	class Kernel;   // an entry point in a Module
 
@@ -67,8 +75,14 @@ namespace hybpy
 		// found when they are, what was looked for and where when not.
 		virtual bool available(std::string* detail) = 0;
 
-		// A context on the first device, current on this thread.
-		virtual Status init() = 0;
+		// The GPUs this backend sees, in its own order; empty when its runtime
+		// is not on this machine. An index into it is what init takes.
+		virtual std::vector<DeviceInfo> devices() = 0;
+		// A context on device `device`, current on this thread. One that is
+		// not there is InvalidValue, and its name says how many there are.
+		virtual Status init(int device) = 0;
+		// The device the last successful init chose; -1 before one.
+		virtual int device() const = 0;
 		// The current context: 0 for none, and a different value after every
 		// init. A module is only usable under the id it was loaded with.
 		virtual uint64_t contextId() = 0;
@@ -120,6 +134,21 @@ namespace hybpy
 	// one is.
 	Backend& ActiveBackend();
 	void SetActiveBackend(Backend& backend);
+	// Whether one has been initialised: by init, initcuda, or the first entry
+	// point that needed one.
+	bool HasActiveBackend();
+
+	// The order a backend's devices are tried in when none is named: the most
+	// memory first, then the lowest index. On a machine with identical GPUs,
+	// device 0.
+	std::vector<int> DeviceOrder(const std::vector<DeviceInfo>& devices);
+
+	// Chooses and initialises a backend and a device: `only`, or else every
+	// backend in AllBackends' order -- the most mature first, so a machine
+	// with an NVIDIA and an AMD GPU uses CUDA -- and `device`, or else each in
+	// DeviceOrder. Answers the backend, made active, or null, with why each
+	// candidate could not be used in `reasons`.
+	Backend* InitFirstUsable(Backend* only, int device, std::string* reasons);
 
 	// Each backend's instance, defined beside it.
 	Backend& CudaBackendInstance();

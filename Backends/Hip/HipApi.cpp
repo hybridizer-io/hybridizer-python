@@ -20,6 +20,7 @@ namespace hiprt
 	hipError_t (*hipRuntimeGetVersion)(int*) = nullptr;
 	hipError_t (*hipGetDeviceCount)(int*) = nullptr;
 	hipError_t (*hipSetDevice)(int) = nullptr;
+	hipError_t (*hipDeviceTotalMem)(size_t*, int) = nullptr;
 	hipError_t (*hipGetDevicePropertiesR0600)(void*, int) = nullptr;
 	const char* (*hipGetErrorName)(hipError_t) = nullptr;
 	hipError_t (*hipModuleLoadData)(hipModule_t*, const void*) = nullptr;
@@ -98,6 +99,7 @@ namespace hiprt
 		ok &= Bind(lib, "hipRuntimeGetVersion", hipRuntimeGetVersion, &missing);
 		ok &= Bind(lib, "hipGetDeviceCount", hipGetDeviceCount, &missing);
 		ok &= Bind(lib, "hipSetDevice", hipSetDevice, &missing);
+		ok &= Bind(lib, "hipDeviceTotalMem", hipDeviceTotalMem, &missing);
 		ok &= Bind(lib, "hipGetDevicePropertiesR0600", hipGetDevicePropertiesR0600, &missing);
 		ok &= Bind(lib, "hipGetErrorName", hipGetErrorName, &missing);
 		ok &= Bind(lib, "hipModuleLoadData", hipModuleLoadData, &missing);

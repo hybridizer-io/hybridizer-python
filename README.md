@@ -15,7 +15,7 @@ def saxpy(n: int, a: float, x, y):
         y[i] = a * x[i] + y[i]
         i += blockDim.x * gridDim.x
 
-hybridizer.init()                                   # the first usable backend
+hybridizer.init()          # optional: picks the GPU, else the first call that needs one does
 hc = hybridizer.compile(hybridizer.processfunction(saxpy))
 
 n = 1 << 20
@@ -28,9 +28,13 @@ belongs to an unrelated project); import it as `hybridizer`.
 
 Three backends: CUDA (NVIDIA, Linux and Windows), HIP (AMD, Linux with
 ROCm 7) and Metal (Apple Silicon, macOS 15 or later). One wheel serves every
-backend -- it loads the GPU's runtime when `init()` is called -- and
+backend -- it loads the GPU's runtime the first time it needs one -- and
 `hybridizer.backends()` says which backends this machine can use and why not
-the others. What only CUDA has -- the PTX itself, `initcuda`'s status code --
+the others. The backend is chosen for you: the first usable of CUDA, HIP and
+Metal, and its GPU with the most memory; `hybridizer.devices()` lists every
+GPU in that order, and `init("hip", device=1)`, or `HYBRIDIZER_BACKEND` and
+`HYBRIDIZER_DEVICE`, choose another. A kernel transcoded for one backend is
+transcoded again when it is compiled or launched under another. What only CUDA has -- the PTX itself, `initcuda`'s status code --
 is in `hybridizer.cuda`.
 
 Apple GPUs have no double, so on Metal a float is `hyb_double`, IEEE-754

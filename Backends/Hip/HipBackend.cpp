@@ -48,6 +48,7 @@ namespace hybpy
 	class HipBackend : public Backend
 	{
 		bool _initialised = false;
+		int _device = -1;
 
 		static Status Check(hipError_t e)
 		{
@@ -77,16 +78,24 @@ namespace hybpy
 			return s;
 		}
 
-		// The first device's architecture, "gfx1200", or empty.
-		static std::string GcnArch()
+		// A device's name and architecture ("gfx1200"); empty where its
+		// properties could not be read.
+		static void DeviceNames(int device, std::string* name, std::string* arch)
 		{
 			std::vector<char> prop(kDevicePropBytes, 0);
-			if (hipGetDevicePropertiesR0600(prop.data(), 0) != hipSuccess)
-				return std::string();
-			const char* arch = prop.data() + kGcnArchNameOffset;
-			if (::strncmp(arch, "gfx", 3) != 0)
-				return std::string();
-			return std::string(arch, ::strnlen(arch, 256));
+			if (hipGetDevicePropertiesR0600(prop.data(), device) != hipSuccess)
+				return;
+			*name = std::string(prop.data(), ::strnlen(prop.data(), 256));
+			const char* gcn = prop.data() + kGcnArchNameOffset;
+			if (::strncmp(gcn, "gfx", 3) == 0)
+				*arch = std::string(gcn, ::strnlen(gcn, 256));
+		}
+
+		static std::string GcnArch(int device)
+		{
+			std::string name, arch;
+			DeviceNames(device, &name, &arch);
+			return arch;
 		}
 
 	public:
@@ -118,39 +127,67 @@ namespace hybpy
 			int version = 0, major = 0, minor = 0;
 			hipRuntimeGetVersion(&version);
 			hiprtcVersion(&major, &minor);
-			const std::string arch = GcnArch();
+			const std::string arch = GcnArch(0);
 			*detail = "HIP runtime " + std::to_string(version / 10000000) + "." +
 				std::to_string((version / 100000) % 100) + ", hiprtc " + std::to_string(major) + "." +
 				std::to_string(minor) + (arch.empty() ? std::string() : ", " + arch);
 			return true;
 		}
 
-		Status init() override
+		std::vector<DeviceInfo> devices() override
+		{
+			std::vector<DeviceInfo> found;
+			Status s;
+			int count = 0;
+			if (!Runtime(&s) || (hipInit(0) != hipSuccess) || (hipGetDeviceCount(&count) != hipSuccess))
+				return found;
+			for (int i = 0; i < count; ++i)
+			{
+				DeviceInfo info;
+				DeviceNames(i, &info.name, &info.arch);
+				hipDeviceTotalMem(&info.totalMemory, i);
+				found.push_back(info);
+			}
+			return found;
+		}
+
+		int device() const override { return _device; }
+
+		Status init(int device) override
 		{
 			Status s;
 			if (!Runtime(&s))
 				return s;
 			s = Check(hipInit(0));
+			int count = 0;
 			if (s.ok())
 			{
-				int count = 0;
 				s = Check(hipGetDeviceCount(&count));
 				if (s.ok() && (count == 0))
 					s = Check(hipErrorNoDevice);
 			}
+			if (s.ok() && ((device < 0) || (device >= count)))
+			{
+				s = Check(hipErrorInvalidValue);
+				s.name = "there is no device " + std::to_string(device) + ", HIP sees " +
+					std::to_string(count) + (count == 1 ? " device" : " devices");
+			}
 			if (s.ok())
-				// at the moment, only use device zero
-				s = Check(hipSetDevice(0));
+				s = Check(hipSetDevice(device));
 			if (s.ok())
+			{
 				_initialised = true;
+				_device = device;
+			}
 			return s;
 		}
 
-		// HIP works in the device's primary context, which a second init does
-		// not replace: a module stays usable for the life of the process.
+		// HIP works in each device's primary context, which a second init does
+		// not replace: a module stays usable for the life of the process, on
+		// the device it was loaded on.
 		uint64_t contextId() override
 		{
-			return _initialised ? 1 : 0;
+			return _initialised ? 1 + (uint64_t)_device : 0;
 		}
 
 		void compile(const std::string& source, const std::map<std::string, std::string>& headers,
@@ -186,7 +223,7 @@ namespace hybpy
 			Status runtime;
 			if (Runtime(&runtime))
 			{
-				const std::string arch = GcnArch();
+				const std::string arch = GcnArch(_device < 0 ? 0 : _device);
 				if (!arch.empty())
 					owned.push_back("--offload-arch=" + arch);
 			}

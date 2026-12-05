@@ -4,7 +4,7 @@
     import hybridizer
     from hybridizer import threadIdx
 
-    hybridizer.init()                              # the first usable backend
+    hybridizer.init()                              # optional: the first usable GPU
     hc = hybridizer.compile(hybridizer.processfunction(kernel))
     hybridizer.launch(hc, 1, 1, 1, 256, 1, 1, 0, 0, out)
 
