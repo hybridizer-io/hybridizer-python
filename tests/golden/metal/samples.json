@@ -80,8 +80,20 @@
   "target": "metal"
  },
  {
+  "argtypes": [
+   "int",
+   "double",
+   "double",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "black_scholes",
   "label": "black_scholes/black_scholes",
-  "refused": "processfunction: not implemented: math.erf on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
-  "slug": "black-scholes-black-scholes"
+  "raises": [],
+  "slug": "black-scholes-black-scholes",
+  "target": "metal"
  }
 ]

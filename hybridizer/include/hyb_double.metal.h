@@ -12,7 +12,7 @@
 // - Berkeley SoftFloat 3 (BSD-3-Clause, The Regents of the University of
 //   California): add, sub, mul, sqrt, the rounding and packing helpers;
 // - fdlibm (Sun Microsystems), through FreeBSD msun: exp, log, fmod, the
-//   trigonometric and hyperbolic functions.
+//   trigonometric and hyperbolic functions, expm1, erf and erfc.
 #pragma once
 #include <metal_stdlib>
 using namespace metal;
@@ -23,7 +23,8 @@ using namespace metal;
 //  sqrt, the conversions, floor, ceil, trunc and round are correctly
 //  rounded (to nearest, ties to even), with subnormals, infinities
 //  and NaNs; exp, log, sin, cos, tan, asin, acos, atan, atan2 are
-//  fdlibm's (within 1 ulp), sinh, cosh and tanh too (within 2);
+//  fdlibm's (within 1 ulp), as are expm1, erf and erfc, sinh, cosh
+//  and tanh too (within 2);
 //  pow goes through exp and log.
 // ================================================================
 
@@ -1171,6 +1172,118 @@ inline D tanh(D x) {
         z = one;                                   // |x| >= 22: 1 - tiny rounds to 1
     }
     return jx >= 0 ? z : -z;
+}
+
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D expm1(D x) { return hybd_expm1(x); }
+
+// ---- fdlibm's erf and erfc (s_erf.c), on hyb_double ----------------------------------------------------------
+// The rational approximations of FreeBSD msun's s_erf.c, within 1 ulp. Each interval of |x| has its own
+// coefficients; above 1.25 the result is exp(-x^2 - 0.5625 + R/S) / x, with x^2 split as z^2 + (z - x)(z + x),
+// z being x with its low word cleared, so that exp sees -z^2 exactly. Where fdlibm returns 1 - tiny or tiny * tiny,
+// to raise the inexact and underflow flags, hyb_double has no flags and returns the rounded value.
+template <class D>
+static inline D hybd_erf_tail(D x, int ix, bool erfc_side) {   // exp(-x^2 - 0.5625 + R/S) / x, x = |x| in [1.25, 28)
+    const D one = HYBD_K(0x3FF0000000000000);
+    const D ra0 = HYBD_K(0xBF843412600D6435), ra1 = HYBD_K(0xBFE63416E4BA7360), ra2 = HYBD_K(0xC0251E0441B0E726),
+        ra3 = HYBD_K(0xC04F300AE4CBA38D), ra4 = HYBD_K(0xC0644CB184282266), ra5 = HYBD_K(0xC067135CEBCCABB2),
+        ra6 = HYBD_K(0xC054526557E4D2F2), ra7 = HYBD_K(0xC023A0EFC69AC25C), sa1 = HYBD_K(0x4033A6B9BD707687),
+        sa2 = HYBD_K(0x4061350C526AE721), sa3 = HYBD_K(0x407B290DD58A1A71), sa4 = HYBD_K(0x40842B1921EC2868),
+        sa5 = HYBD_K(0x407AD02157700314), sa6 = HYBD_K(0x405B28A3EE48AE2C), sa7 = HYBD_K(0x401A47EF8E484A93),
+        sa8 = HYBD_K(0xBFAEEFF2EE749A62);
+    const D rb0 = HYBD_K(0xBF84341239E86F4A), rb1 = HYBD_K(0xBFE993BA70C285DE), rb2 = HYBD_K(0xC031C209555F995A),
+        rb3 = HYBD_K(0xC064145D43C5ED98), rb4 = HYBD_K(0xC083EC881375F228), rb5 = HYBD_K(0xC09004616A2E5992),
+        rb6 = HYBD_K(0xC07E384E9BDC383F), sb1 = HYBD_K(0x403E568B261D5190), sb2 = HYBD_K(0x40745CAE221B9F0A),
+        sb3 = HYBD_K(0x409802EB189D5118), sb4 = HYBD_K(0x40A8FFB7688C246A), sb5 = HYBD_K(0x40A3F219CEDF3BE6),
+        sb6 = HYBD_K(0x407DA874E79FE763), sb7 = HYBD_K(0xC03670E242712D62);
+    D s = one / (x * x);
+    D R, S;
+    if (ix < (erfc_side ? 0x4006DB6D : 0x4006DB6E)) {   // |x| < 1 / 0.35
+        R = ra0 + s * (ra1 + s * (ra2 + s * (ra3 + s * (ra4 + s * (ra5 + s * (ra6 + s * ra7))))));
+        S = one + s * (sa1 + s * (sa2 + s * (sa3 + s * (sa4 + s * (sa5 + s * (sa6 + s * (sa7 + s * sa8)))))));
+    } else {
+        R = rb0 + s * (rb1 + s * (rb2 + s * (rb3 + s * (rb4 + s * (rb5 + s * rb6)))));
+        S = one + s * (sb1 + s * (sb2 + s * (sb3 + s * (sb4 + s * (sb5 + s * (sb6 + s * sb7))))));
+    }
+    D z = HYBD_CLEAR_LO(x);
+    D r = exp(-z * z - HYBD_K(0x3FE2000000000000)) * exp((z - x) * (z + x) + R / S);
+    return r / x;
+}
+
+template <class D>
+static inline D hybd_erf_small(D x) {                // x y with erf(x) = x + x y, for |x| < 0.84375
+    const D one = HYBD_K(0x3FF0000000000000);
+    const D pp0 = HYBD_K(0x3FC06EBA8214DB68), pp1 = HYBD_K(0xBFD4CD7D691CB913), pp2 = HYBD_K(0xBF9D2A51DBD7194F),
+        pp3 = HYBD_K(0xBF77A291236668E4), pp4 = HYBD_K(0xBEF8EAD6120016AC), qq1 = HYBD_K(0x3FD97779CDDADC09),
+        qq2 = HYBD_K(0x3FB0A54C5536CEBA), qq3 = HYBD_K(0x3F74D022C4D36B0F), qq4 = HYBD_K(0x3F215DC9221C1A10),
+        qq5 = HYBD_K(0xBED09C4342A26120);
+    D z = x * x;
+    D r = pp0 + z * (pp1 + z * (pp2 + z * (pp3 + z * pp4)));
+    D s = one + z * (qq1 + z * (qq2 + z * (qq3 + z * (qq4 + z * qq5))));
+    return x * (r / s);
+}
+
+template <class D>
+static inline D hybd_erf_mid(D x) {                  // P / Q, erf(|x|) being erx + P / Q, for |x| in [0.84375, 1.25)
+    const D one = HYBD_K(0x3FF0000000000000);
+    const D pa0 = HYBD_K(0xBF6359B8BEF77538), pa1 = HYBD_K(0x3FDA8D00AD92B34D), pa2 = HYBD_K(0xBFD7D240FBB8C3F1),
+        pa3 = HYBD_K(0x3FD45FCA805120E4), pa4 = HYBD_K(0xBFBC63983D3E28EC), pa5 = HYBD_K(0x3FA22A36599795EB),
+        pa6 = HYBD_K(0xBF61BF380A96073F), qa1 = HYBD_K(0x3FBB3E6618EEE323), qa2 = HYBD_K(0x3FE14AF092EB6F33),
+        qa3 = HYBD_K(0x3FB2635CD99FE9A7), qa4 = HYBD_K(0x3FC02660E763351F), qa5 = HYBD_K(0x3F8BEDC26B51DD1C),
+        qa6 = HYBD_K(0x3F888B545735151D);
+    D s = fabs(x) - one;
+    D P = pa0 + s * (pa1 + s * (pa2 + s * (pa3 + s * (pa4 + s * (pa5 + s * pa6)))));
+    D Q = one + s * (qa1 + s * (qa2 + s * (qa3 + s * (qa4 + s * (qa5 + s * qa6)))));
+    return P / Q;
+}
+
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D erf(D x) {
+    const D one = HYBD_K(0x3FF0000000000000);
+    const D erx = HYBD_K(0x3FEB0AC160000000), efx = HYBD_K(0x3FC06EBA8214DB69), efx8 = HYBD_K(0x3FF06EBA8214DB69);
+    int hx = HYBD_HI(x);
+    int ix = hx & 0x7FFFFFFF;
+    if (ix >= 0x7FF00000) return (hx < 0 ? -one : one) + one / x;   // erf(+-inf) = +-1, erf(NaN) = NaN
+    if (ix < 0x3FEB0000) {                         // |x| < 0.84375
+        if (ix < 0x3E300000) {                     // |x| < 2^-28
+            if (ix < 0x00800000) return (HYBD_K(0x4020000000000000) * x + efx8 * x) * HYBD_K(0x3FC0000000000000);
+            return x + efx * x;
+        }
+        return x + hybd_erf_small(x);
+    }
+    if (ix < 0x3FF40000) {                         // |x| < 1.25
+        D pq = hybd_erf_mid(x);
+        return hx >= 0 ? erx + pq : -erx - pq;
+    }
+    if (ix >= 0x40180000) return hx >= 0 ? one : -one;   // |x| >= 6: 1 - tiny rounds to 1
+    D r = hybd_erf_tail(fabs(x), ix, false);
+    return hx >= 0 ? one - r : r - one;
+}
+
+template <class D, metal::enable_if_t<metal::is_same_v<D, hyb_double>, int> = 0>
+inline D erfc(D x) {
+    const D one = HYBD_K(0x3FF0000000000000), two = HYBD_K(0x4000000000000000);
+    const D one_half = HYBD_K(0x3FE0000000000000);
+    const D erx = HYBD_K(0x3FEB0AC160000000);
+    int hx = HYBD_HI(x);
+    int ix = hx & 0x7FFFFFFF;
+    if (ix >= 0x7FF00000) return (hx < 0 ? two : D::from_bits(0UL)) + one / x;   // erfc(+inf) = 0, erfc(-inf) = 2
+    if (ix < 0x3FEB0000) {                         // |x| < 0.84375
+        if (ix < 0x3C700000) return one - x;       // |x| < 2^-56
+        D xy = hybd_erf_small(x);
+        if (hx < 0x3FD00000) return one - (x + xy);   // x < 1/4
+        return one_half - (xy + (x - one_half));
+    }
+    if (ix < 0x3FF40000) {                         // |x| < 1.25
+        D pq = hybd_erf_mid(x);
+        return hx >= 0 ? (one - erx) - pq : one + (erx + pq);
+    }
+    if (ix < 0x403C0000) {                         // |x| < 28
+        if (hx < 0 && ix >= 0x40180000) return two;   // x <= -6: 2 - tiny rounds to 2
+        D r = hybd_erf_tail(fabs(x), ix, true);
+        return hx > 0 ? r : two - r;
+    }
+    return hx > 0 ? D::from_bits(0UL) : two;       // tiny * tiny underflows to 0, 2 - tiny rounds to 2
 }
 
 #undef HYBD_CLEAR_LO

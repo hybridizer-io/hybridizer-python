@@ -2185,10 +2185,10 @@ _NO_ATOMIC64 = ("Metal has no 64-bit atomics: an atomic add on a float64 or int6
                 "is refused with a TypeError")
 _METAL = {
     "print()": "a Metal kernel has no console in this version; print is refused by name",
-    "math: roots, powers and exponentials": _NO_SOFT_DOUBLE % "expm1 and log1p",
+    "math: roots, powers and exponentials": _NO_SOFT_DOUBLE % "log1p",
     "math: trigonometry": _NO_SOFT_DOUBLE % "hypot",
     "math: hyperbolic": _NO_SOFT_DOUBLE % "asinh, acosh and atanh",
-    "math: error and gamma functions": _NO_SOFT_DOUBLE % "erf, erfc, gamma and lgamma",
+    "math: error and gamma functions": _NO_SOFT_DOUBLE % "gamma and lgamma",
     "math: sign, fmod and remainder": _NO_SOFT_DOUBLE % "remainder",
     "atomic_add, and the old value it answers": _NO_ATOMIC64,
     "atomic_add of a negative value": _NO_ATOMIC64,

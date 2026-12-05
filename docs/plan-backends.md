@@ -376,7 +376,7 @@ Aucune livraison : un répertoire `PCAPI/spikes/metal/` jetable et une note de r
 > 1. Le runtime Metal du C# (`hyb_metal_rt.cpp`) est relicencié en MIT ; ce qu'on en dérive ici est sous MIT.
 > 2. D6 : la cellule d'erreur passe par une constante de pipeline, et le contexte de thread n'est passé qu'aux fonctions générées. Cela remplace l'option A.
 > 3. Le header commun est adapté (composition au lieu de l'héritage, `thing` sans union), avec un PTX inchangé sous CUDA. Il n'y a pas de copie séparée pour Metal.
-> 4. Les fonctions mathématiques absentes pour `hyb_double` sont refusées par leur nom en première version, puis portées ensuite.
+> 4. Les fonctions mathématiques absentes pour `hyb_double` sont refusées par leur nom en première version, puis portées ensuite. `erf`, `erfc` (fdlibm `s_erf.c`) et `expm1` (déjà là pour `sinh`) le sont le 2026-12-05 : `black_scholes` tourne sous Metal. Sous 1,25, le résultat est identique bit à bit au `s_erf.c` compilé sur le CPU ; au-delà, il s'en écarte d'au plus 3 ulp, par l'`exp` de `hyb_double`. Contre `math.erf` de macOS : 4 ulp au plus pour `erf`, 7 pour `erfc`, 1 pour `expm1`.
 > 5. macOS 15 au minimum.
 
 Suppose un « go ». Contenu aligné sur le backend C#, écarts signalés.

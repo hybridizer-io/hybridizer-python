@@ -38,8 +38,8 @@ binary64 done in integer arithmetic: the results are Python's, bit for bit,
 and arithmetic-bound kernels pay for it (memory-bound ones barely notice).
 What Metal refuses, by name: `print`, recursion, an atomic add on a 64-bit
 cell (float64, int64), and the math functions the software double does not
-have yet (`erf`, `erfc`, `gamma`, `lgamma`, `expm1`, `log1p`, `asinh`,
-`acosh`, `atanh`, `remainder`, `hypot`).
+have yet (`gamma`, `lgamma`, `log1p`, `asinh`, `acosh`, `atanh`,
+`remainder`, `hypot`).
 
 ## Where to read next
 

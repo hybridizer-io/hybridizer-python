@@ -802,7 +802,7 @@
  },
  {
   "label": "math: roots, powers and exponentials",
-  "refused": "processfunction: not implemented: math.expm1 on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
+  "refused": "processfunction: not implemented: math.log1p on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
   "slug": "math-roots-powers-and-exponentials"
  },
  {
@@ -827,7 +827,7 @@
  },
  {
   "label": "math: error and gamma functions",
-  "refused": "processfunction: not implemented: math.erf on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
+  "refused": "processfunction: not implemented: math.gamma on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
   "slug": "math-error-and-gamma-functions"
  },
  {
@@ -2011,8 +2011,13 @@
   "target": "metal"
  },
  {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_erf",
   "label": "math: erf and erfc, every branch of fdlibm's",
-  "refused": "processfunction: not implemented: math.erf on the metal target: Metal has no double, and hyb_double, the software one, does not have it yet",
-  "slug": "math-erf-and-erfc-every-branch-of-fdlibm-s"
+  "raises": [],
+  "slug": "math-erf-and-erfc-every-branch-of-fdlibm-s",
+  "target": "metal"
  }
 ]
