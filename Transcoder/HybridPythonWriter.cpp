@@ -78,7 +78,6 @@ extern "C" __declspec(dllexport) void _cdecl HybridPython_DefineSymbol(Hybridize
 	hyb->DefineSymbol(symbol, t);
 }
 
-#ifndef PYTHON_27
 extern "C" __declspec(dllexport) Disassembler* _cdecl HybridPython_CreateDisassembler(PyObject* o)
 {
 	Disassembler* disasm = new Disassembler(o);
@@ -95,4 +94,3 @@ extern "C" __declspec(dllexport) void _cdecl HybridPython_DestroyDisassembler(Di
 {
 	delete disasm;
 }
-#endif

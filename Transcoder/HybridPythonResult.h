@@ -8,19 +8,11 @@
 
 // Python version : behavior is different between 2.x and 3.x, but there may be more
 #ifndef PYTHON_VERSION_MAJOR
-#ifdef PYTHON_27
-#define PYTHON_VERSION_MAJOR 2
-#else
 #define PYTHON_VERSION_MAJOR 3
-#endif
 #endif
 
 #ifndef PYTHON_VERSION_MINOR
-#ifdef PYTHON_27
-#define PYTHON_VERSION_MINOR 7
-#else
 #define PYTHON_VERSION_MINOR 6
-#endif
 #endif
 
 enum HybridPythonResult

@@ -50,8 +50,6 @@ extern "C" __declspec(dllexport) void _cdecl HybridPython_EnterFunctionScope(Hyb
 extern "C" __declspec(dllexport) void _cdecl HybridPython_LeaveFunctionScope(Hybridizer* hyb);
 extern "C" __declspec(dllexport) void _cdecl HybridPython_DefineSymbol(Hybridizer* hyb, std::string symbol, HybType* t);
 
-#ifndef PYTHON_27
 extern "C" __declspec(dllexport) Disassembler* _cdecl HybridPython_CreateDisassembler(PyObject* o);
 extern "C" __declspec(dllexport) stmt_ty _cdecl HybridPython_DisassemblerProcess(Disassembler* disasm);
 extern "C" __declspec(dllexport) void _cdecl HybridPython_DestroyDisassembler(Disassembler* disasm);
-#endif

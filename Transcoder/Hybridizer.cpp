@@ -107,11 +107,6 @@ bool Hybridizer::IsBuiltinFunc(std::string symbol)
 static std::string UNICODE_TO_STRING(PyObject* o)
 {
 	char buffer[1024];
-#ifdef PYTHON_27
-	char* ptr = PyString_AsString(PyObject_Str(o));
-	memcpy(buffer, ptr, strlen(ptr));
-	return std::string(ptr);
-#else
 	switch (PyUnicode_KIND(o))
 	{
 
@@ -125,7 +120,6 @@ static std::string UNICODE_TO_STRING(PyObject* o)
 	default:
 		ThrowNotImplemented();
 	}
-#endif
 }
 
 Hybridizer::IntrinsicKind Hybridizer::IsIntrinsic(expr_ty function, std::string* intrinsicname)
@@ -306,20 +300,7 @@ TypedExpression Hybridizer::ExpressNumericObject(PyObject* o)
 		res._value = (o == Py_True) ? "true" : "false";
 		return res;
 	}
-#ifdef PYTHON_27
-	if (PyInt_Check(o)) {
-		TypedExpression res;
-		res._type = HybType::builtin<int64_t>();
-		// long and %lld, not int and %d -- see the Python 3 branch below.
-		const long value = PyInt_AS_LONG(o);
-		::snprintf(buffer, 1024, "hybpython::pylong (%lldLL)", (long long)value);
-		res._value = std::string(buffer);
-		return res;
-	}
-	else if (PyLong_Check(o))
-#else
 	if (PyLong_Check(o))
-#endif
 	{
 		// The type says pylong, a 64-bit integer, and the literal has to arrive
 		// as one. It used to be read into an int and printed with %d, so every
@@ -462,9 +443,6 @@ static std::string RaiseStatement(const std::string& type, const std::string& me
 
 std::string GetPyObjectAsString(PyObject* o) 
 {
-#ifdef PYTHON_27
-	return UNICODE_TO_STRING(o);
-#else 
 	if (PyUnicode_CheckExact(o))
 	{
 		switch (PyUnicode_KIND(o))
@@ -480,7 +458,6 @@ std::string GetPyObjectAsString(PyObject* o)
 	}
 	else
 		ThrowNotImplemented();
-#endif
 }
 
 // Defined below, beside the math tables. Declared here because Name_kind is
@@ -498,12 +475,6 @@ template <> TypedExpression Hybridizer::Express<_expr_kind::Name_kind>(expr_ty e
 		// SMALL "hack/hardcoded constant" for lambda captures
 		if (symbol == "__closure__")
 			return TypedExpression::Build(HybType::getthing(), symbol);
-#ifdef PYTHON_27
-		if(symbol == "True")
-			return TypedExpression::Build(HybType::forge("bool"), "true");
-		if (symbol == "False")
-			return TypedExpression::Build(HybType::forge("bool"), "false");
-#endif
 		// GetType first, so a local wins: `pi = 3.0` shadows a `from math
 		// import pi` the same way it does in Python. Only a name the scopes do
 		// not know is worth asking the math module, or the module's own
@@ -541,7 +512,6 @@ template <> TypedExpression Hybridizer::Express<_expr_kind::Name_kind>(expr_ty e
 	}
 }
 
-#ifndef PYTHON_27
 
 static const char* StmtKindName(stmt_ty s)
 {
@@ -655,7 +625,6 @@ template <> TypedExpression Hybridizer::Express<_expr_kind::NameConstant_kind>(e
 		throw hpr;
 	}
 }
-#endif
 
 template <> TypedExpression Hybridizer::Express<_expr_kind::Str_kind>(expr_ty expr)
 {
@@ -663,23 +632,6 @@ template <> TypedExpression Hybridizer::Express<_expr_kind::Str_kind>(expr_ty ex
 	PyObject* o = expr->v.Str.s;
 
 	
-#ifdef PYTHON_27
-	std::string symbol = UNICODE_TO_STRING(o);
-
-
-	std::string str = "\"";
-	for (int k = 0; k < symbol.length(); ++k)
-	{
-		// TODO : check specials !
-		if (symbol[k] == '\t') str += "\\t";
-		else if (symbol[k] == '\n') str += "\\n";
-		else str += symbol[k];
-	}
-	str += "\"";
-
-	return TypedExpression::Build(HybType::builtin<const char*>(), str);
-
-#else
 	if (!PyUnicode_CheckExact(o))
 		ThrowNotImplemented("a string literal that is not a str");
 
@@ -727,7 +679,6 @@ template <> TypedExpression Hybridizer::Express<_expr_kind::Str_kind>(expr_ty ex
 	str += "\"";
 
 	return TypedExpression::Build(HybType::builtin<const char*>(), str);
-#endif
 }
 
 // The math module.
@@ -1439,7 +1390,6 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::Call_kind >(expr_t
 	} 
 	else 
 	{
-#ifndef PYTHON_27
 		HybType* sType = this->GetType(func._value);
 		// is func a local symbol ? => Don't use symbol mapping
 		if ((sType == HybType::forge("function")) || 
@@ -1447,9 +1397,6 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::Call_kind >(expr_t
 			callLine = GetCallSymbolMapping(func._value); 
 		else
 			callLine = func._value;
-#else
-		callLine = GetCallSymbolMapping(func._value);
-#endif
 	}
 
 	callLine += " ( ";
@@ -1927,41 +1874,6 @@ typedef enum _operator { Add=1, Sub=2, Mult=3, MatMult=4, Div=5, Mod=6, Pow=7,
 		FloorDiv = 12
 */
 
-#ifdef PYTHON_27
-static const char* S_BINARY_OPERATOR_FUNCTORS[] = {
-		0,
-		"hybpython::binaryops::add",
-		"hybpython::binaryops::sub",
-		"hybpython::binaryops::mul",
-		"hybpython::binaryops::div",
-		"hybpython::binaryops::mod",
-		"hybpython::binaryops::pow",
-		"hybpython::binaryops::lshift",
-		"hybpython::binaryops::rshift",
-		"hybpython::binaryops::bitOr",
-		"hybpython::binaryops::bitXor",
-		"hybpython::binaryops::bitAnd",
-		"hybpython::binaryops::floordiv",
-};
-
-
-// TODO : verify this !!!
-static const char* S_ASSIGN_OPERATOR_FUNCTORS[] = {
-		0,
-		"hybpython::assignops::add",
-		"hybpython::assignops::sub",
-		"hybpython::assignops::mul",
-		"hybpython::assignops::div",
-		"hybpython::assignops::mod",
-		"hybpython::assignops::pow",
-		"hybpython::assignops::lshift",
-		"hybpython::assignops::rshift",
-		"hybpython::assignops::bitOr",
-		"hybpython::assignops::bitXor",
-		"hybpython::assignops::bitAnd",
-		"hybpython::assignops::floordiv",
-};
-#else
 
 static const char* S_BINARY_OPERATOR_FUNCTORS[] = {
 		0,
@@ -2001,7 +1913,6 @@ static const char* S_ASSIGN_OPERATOR_FUNCTORS[] = {
 		"hybpython::assignops::bitAnd",
 		"hybpython::assignops::floordiv",
 };
-#endif
 
 // The functor for an augmented operator, or a refusal naming the operator.
 // Indexing the table without this put a null pointer into a %s, and @= is the
@@ -2242,11 +2153,7 @@ HybridPythonResult Hybridizer::ExpressLambdaAssignment(const std::string& name,
 	for (int k = 0; k < nbargs; ++k)
 	{
 		arg_ty a = (arg_ty)(la->args->elements[k]);
-#ifdef PYTHON_27
-		std::string pname = UNICODE_TO_STRING(a->Name);
-#else
 		std::string pname = UNICODE_TO_STRING(a->arg);
-#endif
 		DefineSymbol(pname, thingtype);
 		pnames.push_back(pname);
 	}
@@ -2303,9 +2210,7 @@ TypedExpression Hybridizer::Express(expr_ty expr)
 	case _expr_kind::Lambda_kind:		return Express< _expr_kind::Lambda_kind    >(expr);
 	case _expr_kind::List_kind:			return Express< _expr_kind::List_kind      >(expr);
 	case _expr_kind::Tuple_kind:		return Express< _expr_kind::Tuple_kind     >(expr);
-#ifndef PYTHON_27
 	case _expr_kind::NameConstant_kind:	return Express< _expr_kind::NameConstant_kind     >(expr);
-#endif
 	default:
 		ThrowNotImplemented(ExprKindName(expr));
 	}
@@ -2478,11 +2383,7 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 				auto value = statement->v.Return.value;
 				if (value != nullptr) {
 					TypedExpression te = Express(statement->v.Return.value);
-#ifndef PYTHON_27
 					::snprintf(buffer, 1024, "return hybpython::cast <return_t,%s>::from (%s) ;", te._type->_name.c_str(), te._value.c_str());
-#else
-					::snprintf(buffer, 1024, "return %s;", te._value.c_str());
-#endif
 					if (_returnStatementCallback != nullptr)
 						_returnStatementCallback(_handle, te._type->_name.c_str());
 				}
@@ -2903,15 +2804,11 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 
 				asdl_seq* args = functionDef.args->args;
 				asdl_seq* body = functionDef.body;
-#ifndef PYTHON_27
 				expr_ty returns = functionDef.returns;
 				if (returns == nullptr) {
 					throw HybridPythonResult::MISSING_RETURN_TYPE_ANNOTATION;
 				}
 				std::string returnTypeName = GetNameAsString(returns);
-#else
-				std::string returnTypeName = HybType::getthing()->_name;
-#endif
 
 				EnterFunctionScope();
 
@@ -2920,7 +2817,6 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 				std::vector<std::string> argNames;
 				for (int k = 0; k < argcount; ++k)
 				{
-#ifndef PYTHON_27
 					arg_ty arg = (arg_ty)(args->elements[k]);
 					if (arg->annotation != nullptr) {
 						if (arg->annotation->kind != _expr_kind::Name_kind)
@@ -2930,10 +2826,6 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 					HybType* argType = HybType::forge(annotation);
 					argTypes.push_back(argType->_name.c_str());
 					std::string argName = UNICODE_TO_STRING(arg->arg);
-#else
-					HybType* argType = HybType::getthing();
-					std::string argName = UNICODE_TO_STRING(((expr_ty)args->elements[k])->v.Name.id);
-#endif
 					argNames.push_back(argName);
 					DefineSymbol(argName.c_str(), argType);
 				}
@@ -3084,7 +2976,6 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 
 #pragma endregion
 
-#ifndef PYTHON_27
 #pragma region Disassembler
 
 Disassembler::Disassembler(PyObject* code)
@@ -5671,4 +5562,3 @@ stmt_ty Disassembler::GetFunctionDeclStatement()
 
 
 #pragma endregion
-#endif
