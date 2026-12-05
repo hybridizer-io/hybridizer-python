@@ -78,6 +78,11 @@ extern "C" __declspec(dllexport) void _cdecl HybridPython_DefineSymbol(Transcode
 	hyb->DefineSymbol(symbol, t);
 }
 
+extern "C" __declspec(dllexport) void _cdecl HybridPython_DefineInput(Transcoder* hyb, std::string symbol)
+{
+	hyb->DefineInput(symbol);
+}
+
 extern "C" __declspec(dllexport) Disassembler* _cdecl HybridPython_CreateDisassembler(PyObject* o)
 {
 	Disassembler* disasm = new Disassembler(o);

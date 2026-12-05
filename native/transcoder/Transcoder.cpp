@@ -1756,6 +1756,30 @@ static void CheckIndexTypes(const std::vector<TypedExpression>& axes)
 		CheckIndexType(axis);
 }
 
+// C#'s [In] says how an argument is marshalled and nothing else. Here the
+// body is at hand, so the direct contradiction is caught as well: a kernel
+// that writes into an In array has its writes dropped under arrays="copy",
+// and kept under "map", which is worse than either.
+void Transcoder::CheckNotInput(expr_ty target)
+{
+	expr_ty base = target;
+	while ((base != nullptr) && (base->kind == _expr_kind::Subscript_kind))
+		base = base->v.Subscript.value;
+	if ((base == nullptr) || (base->kind != _expr_kind::Name_kind))
+		return;
+	const std::string name = UNICODE_TO_STRING(base->v.Name.id);
+	for (auto iter = _scopes.begin(); iter != _scopes.end(); ++iter)
+	{
+		if ((*iter).GetSymbolType(name) == nullptr)
+			continue;
+		if ((*iter)._inputs.count(name) != 0)
+			throw new PythonException(HybridPythonResult::INVALID_ARGUMENT,
+				"a store into '" + name + "', a parameter annotated In; In says the "
+				"function does not write it -- remove In, or write into another array");
+		return;
+	}
+}
+
 // Every index of a tuple subscript, expressed once. Returned rather than
 // joined here because the caller needs the first one's type for the element
 // type callback, and expressing it a second time to get it would evaluate it
@@ -2589,6 +2613,7 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 				}
 				case _expr_kind::Subscript_kind:
 				{
+					CheckNotInput(target0);
 					asdl_seq* axes = MultiAxisIndex(target0->v.Subscript.slice);
 					if (axes != nullptr)
 					{
@@ -2685,6 +2710,7 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 					}
 					case _expr_kind::Subscript_kind:
 					{
+						CheckNotInput(target);
 						TypedExpression ar = ExpressIndexed(target->v.Subscript.value);
 						TypedExpression slice = Express(target->v.Subscript.slice);
 						CheckIndexType(slice);

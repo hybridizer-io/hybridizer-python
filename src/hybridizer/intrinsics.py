@@ -1,6 +1,7 @@
 # (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """The surface a kernel is written against: thread indices, barriers, shared
-memory, atomics. Importable as hybridizer.threadIdx and so on.
+memory, atomics, and In and Out for which way a parameter goes. Importable as
+hybridizer.threadIdx and so on.
 
 A kernel reaches CUDA's own names through intrinsics -- declarations that say
 "this Python name is that C++ name", so the transcoder emits the C++ one
@@ -38,6 +39,8 @@ __all__ = [
     "gridDim",
     "syncthreads",
     "__syncthreads",
+    "In",
+    "Out",
 ]
 
 
@@ -263,3 +266,55 @@ def syncthreads():
 # a class body, so `__syncthreads()` in a kernel written as a method would
 # become _ClassName__syncthreads and resolve to nothing.
 __syncthreads = syncthreads
+
+
+# --- which way a parameter goes --------------------------------------------
+
+
+class _Direction(object):
+    """What `In` and `Out` are: a marker read off a parameter's annotation.
+
+        from hybridizer import In, Out
+
+        def saxpy(n: int, a: float, x: In[NDArray[numpy.float64]], y: Out):
+            ...
+
+    C#'s [In] and [Out], in an annotation. With launch(..., arrays="copy"),
+    an `In` array is copied to the device and not back, an `Out` array is
+    allocated there and only copied back; a parameter with neither goes both
+    ways, as before. In the default arrays="map" nothing is copied, so the
+    direction changes no transfer. A store into an `In` parameter in the body
+    is refused when the kernel is transcoded.
+
+    The transcoder reads the annotation from the source, by name, the way it
+    reads NDArray[...]: what this object does at run time does not matter to
+    it, and under `from __future__ import annotations` it is never even
+    evaluated. It only has to exist, and to take a subscript when the
+    function is defined, so that the kernel can still be called as ordinary
+    Python.
+    """
+
+    def __init__(self, name):
+        self._name = name
+
+    def __getitem__(self, annotation):
+        return _Directed(self, annotation)
+
+    def __repr__(self):
+        return "hybridizer." + self._name
+
+
+class _Directed(object):
+    """`In[NDArray[numpy.float64]]` once evaluated: the direction and the
+    annotation it wraps, kept for whoever reads __annotations__."""
+
+    def __init__(self, direction, annotation):
+        self.direction = direction
+        self.annotation = annotation
+
+    def __repr__(self):
+        return "%r[%r]" % (self.direction, self.annotation)
+
+
+In = _Direction("In")
+Out = _Direction("Out")

@@ -2089,5 +2089,102 @@
   "raises": [],
   "slug": "abs-of-an-untyped-value-an-array-s-cell-a-device-function-s",
   "target": "cuda"
+ },
+ {
+  "argdirections": [
+   "out"
+  ],
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_out_typed",
+  "label": "In and Out: a typed array marked Out",
+  "raises": [],
+  "slug": "in-and-out-a-typed-array-marked-out",
+  "target": "cuda"
+ },
+ {
+  "argdirections": [
+   "out"
+  ],
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_out_bare",
+  "label": "In and Out: a bare Out, an untyped array",
+  "raises": [],
+  "slug": "in-and-out-a-bare-out-an-untyped-array",
+  "target": "cuda"
+ },
+ {
+  "argdirections": [
+   "out"
+  ],
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_out_dotted",
+  "label": "In and Out: spelled hybridizer.Out, around npt.NDArray",
+  "raises": [],
+  "slug": "in-and-out-spelled-hybridizer-out-around-npt-ndarray",
+  "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_in_device_parameter",
+  "label": "In and Out: In on a device function's parameter it only reads",
+  "raises": [],
+  "slug": "in-and-out-in-on-a-device-function-s-parameter-it-only-reads",
+  "target": "cuda"
+ },
+ {
+  "argdirections": [
+   "in"
+  ],
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_in_written_elsewhere",
+  "label": "In and Out: an In array written by a device function",
+  "raises": [],
+  "slug": "in-and-out-an-in-array-written-by-a-device-function",
+  "target": "cuda"
+ },
+ {
+  "label": "In and Out: a store into an In parameter",
+  "refused": "processfunction: invalid argument: a store into 'out', a parameter annotated In; In says the function does not write it -- remove In, or write into another array",
+  "slug": "in-and-out-a-store-into-an-in-parameter"
+ },
+ {
+  "label": "In and Out: an augmented store into an In parameter, two axes",
+  "refused": "processfunction: invalid argument: a store into 'out', a parameter annotated In; In says the function does not write it -- remove In, or write into another array",
+  "slug": "in-and-out-an-augmented-store-into-an-in-parameter-two-axes"
+ },
+ {
+  "label": "In and Out: a store into a subscript of an In parameter",
+  "refused": "processfunction: invalid argument: a store into 'out', a parameter annotated In; In says the function does not write it -- remove In, or write into another array",
+  "slug": "in-and-out-a-store-into-a-subscript-of-an-in-parameter"
+ },
+ {
+  "label": "In and Out: a store into a device function's In parameter",
+  "refused": "processfunction: invalid argument: a store into 'a', a parameter annotated In; In says the function does not write it -- remove In, or write into another array",
+  "slug": "in-and-out-a-store-into-a-device-function-s-in-parameter"
+ },
+ {
+  "label": "In and Out: Out on a number",
+  "refused": "processfunction: invalid argument: the annotation of 'n': Out[int]; a number is passed by value, and In and Out say which way an array or a list goes",
+  "slug": "in-and-out-out-on-a-number"
+ },
+ {
+  "label": "In and Out: In around something not an array",
+  "refused": "processfunction: invalid argument: the annotation of 'out': In[list]; In and Out wrap an NDArray[...] annotation, or stand alone for an untyped array or a list",
+  "slug": "in-and-out-in-around-something-not-an-array"
+ },
+ {
+  "label": "In and Out: an element type no kernel can hold, inside In",
+  "refused": "processfunction: not implemented: the annotation of 'out': NDArray[int] is not an array a kernel can hold; the element type is one of numpy's float64, float32, int64, int32, int16, int8, uint64, uint32, uint16, uint8 or bool_",
+  "slug": "in-and-out-an-element-type-no-kernel-can-hold-inside-in"
  }
 ]

@@ -15,7 +15,8 @@ Every kernel the tests and samples transcode goes through processfunction:
 
 Each is transcoded for every target (TARGETS). For a kernel that transcodes,
 hc["source"] goes to golden/<target>/<group>/<slug>.cu (.metal for Metal) and kernelname,
-argtypes and raises to golden/<target>/<group>.json -- except that a target
+argtypes and raises to golden/<target>/<group>.json, with argdirections for a
+kernel that has an In or an Out parameter -- except that a target
 other than the first whose source is the same as the first's is only marked
 "same as cuda" in its index. For one the
 transcoder refuses, the message goes to the index instead: a refusal is
@@ -248,13 +249,19 @@ def transcode(label, fn, target):
             entry[3] = os.path.basename(entry[3])
         raises.append([normalise(x, pointers) if isinstance(x, str) else x for x in entry])
     source = normalise(hc["source"], pointers)
-    return {
+    entry = {
         "label": label,
         "target": hc.get("target"),
         "kernelname": hc.get("kernelname"),
         "argtypes": list(hc.get("argtypes", ())),
         "raises": raises,
-    }, source
+    }
+    # Recorded only for a kernel with an In or an Out, so that the entries of
+    # every kernel without one read as they did before the key existed.
+    directions = list(hc.get("argdirections", ()))
+    if any(d != "inout" for d in directions):
+        entry["argdirections"] = directions
+    return entry, source
 
 
 def generate(reverse=False):

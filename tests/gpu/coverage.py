@@ -2409,5 +2409,104 @@ def main():
     return 0
 
 
+# ---------------------------------------------------------------------------
+# In and Out on a parameter, down here so that no line the golden files record
+# moved. The harness launches with arrays="map", where a direction changes no
+# transfer, so these record what the transcoder takes and what it refuses;
+# what a direction does to the copies is run in gpu_endtoend.py.
+# ---------------------------------------------------------------------------
+
+from hybridizer import In, Out  # noqa: E402
+
+
+@case("In and Out: a typed array marked Out", [3.0, 4.0], works=True)
+def k_out_typed(out: Out[NDArray[numpy.float64]]):
+    out[0] = 3.0
+    out[1] = out[0] + 1.0
+
+
+@case("In and Out: a bare Out, an untyped array", [5.0], works=True)
+def k_out_bare(out: Out):
+    out[0] = 5.0
+
+
+@case("In and Out: spelled hybridizer.Out, around npt.NDArray", [6.0], works=True)
+def k_out_dotted(out: hybridizer.Out[npt.NDArray[np.float64]]):
+    out[0] = 6.0
+
+
+def _first_doubled(a: In[NDArray[numpy.float64]]):
+    return a[0] * 2.0
+
+
+@case("In and Out: In on a device function's parameter it only reads", [4.0, 8.0],
+      works=True)
+def k_in_device_parameter(out):
+    out[0] = 4.0
+    out[1] = _first_doubled(out)
+
+
+def _write_first(a, v):
+    a[0] = v
+    return 0
+
+
+@case("In and Out: an In array written by a device function", [7.0], works=True)
+def k_in_written_elsewhere(out: In):
+    # Only a store in the function that declares In is refused; what the
+    # array is handed to is not followed. Mapped, the write lands.
+    _write_first(out, 7.0)
+
+
+@case("In and Out: a store into an In parameter", [1.0],
+      refused="a store into 'out', a parameter annotated In")
+def k_in_store(out: In[NDArray[numpy.float64]]):
+    out[0] = 1.0
+
+
+@case("In and Out: an augmented store into an In parameter, two axes", [1.0],
+      shape=(2, 2), refused="a store into 'out', a parameter annotated In")
+def k_in_augmented_store(out: In):
+    i = 0
+    while i < 2:
+        out[i, 1] += 1.0
+        i += 1
+
+
+@case("In and Out: a store into a subscript of an In parameter", [1.0],
+      refused="a store into 'out', a parameter annotated In")
+def k_in_nested_store(out: In):
+    out[0][0] = 1.0
+
+
+def _store_first(a: In, v):
+    a[0] = v
+    return 0
+
+
+@case("In and Out: a store into a device function's In parameter", [1.0],
+      refused="a store into 'a', a parameter annotated In")
+def k_in_device_store(out):
+    _store_first(out, 1.0)
+
+
+@case("In and Out: Out on a number", [1.0],
+      refused="the annotation of 'n': Out[int]; a number is passed by value")
+def k_out_number(out, n: Out[int]):
+    out[0] = n
+
+
+@case("In and Out: In around something not an array", [1.0],
+      refused="the annotation of 'out': In[list]; In and Out wrap an NDArray[...] annotation")
+def k_in_list_type(out: In[list]):
+    out[0] = 1.0
+
+
+@case("In and Out: an element type no kernel can hold, inside In", [1.0],
+      refused="NDArray[int] is not an array a kernel can hold")
+def k_in_typed_python_int(out: In[NDArray[int]]):
+    out[0] = 1.0
+
+
 if __name__ == "__main__":
     sys.exit(main())

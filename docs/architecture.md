@@ -85,6 +85,7 @@ state of a compiled kernel.
 | `target` | `processfunction` | The backend the source is written for: `"cuda"`, `"hip"` or `"metal"`; by default the active backend's (`processfunction(fn, target="metal")` writes for another) |
 | `kernelname` | `processfunction` | The function's name, which is the entry point's |
 | `argtypes` | `processfunction` | The C++ type of each parameter: `int`, `double`, `hybpython::thing`, or `hybpython::nparray<float>` for an array annotated with its element type |
+| `argdirections` | `processfunction` | Which way each parameter goes, from `In` or `Out` on its annotation: `"in"`, `"out"`, or `"inout"` for neither; what `launch(..., arrays="copy")` reads to skip a copy |
 | `source` | `processfunction` | The generated source; also under `cuda` for the CUDA target |
 | `raises` | `processfunction` | One `(type, message, function, file, line)` per `raise` and `assert` |
 | `boundscheck` | `compile` | Whether the kernel was compiled with index checking |
@@ -194,12 +195,27 @@ the platform. A device function's parameters can be annotated the same way,
 and a buffer from `shared(numpy.float32, 256)` is typed by the dtype written
 in the call.
 
+**In and Out.** `x: In[NDArray[numpy.float64]]` and `y: Out[NDArray[numpy.float64]]`
+say which way an array goes, as C#'s `[In]` and `[Out]` do; a bare `x: In`
+or `y: Out` says it of an untyped array or a list. Both are importable from
+`hybridizer`, and are read off the source by name like `NDArray`, so the
+typed array inside is declared exactly as without them. The direction goes in
+the kernel dict as `argdirections`, and only changes what
+`launch(..., arrays="copy")` copies (see [4. launch](#4-launch-running-it)).
+Two things are refused here, naming the parameter: `In` or `Out` around
+anything but `NDArray[...]` -- `Out[int]` is a number, which is passed by
+value -- and a store into an `In` parameter in the body of the function that
+declares it, `x[i] = ...` or `x[i] += ...`. What the array is handed to is not
+followed: a device function that writes it is not refused. A device
+function's own parameters take the same annotations and the same refusals,
+and that is all they do there: its arguments are already on the device.
+
 **Device functions** become a struct with a static `call` and a `return_t`
 typedef, so that a caller can name the return type before the body is seen.
 
 **Refusals.** What the transcoder cannot express it refuses, at this step,
 with a message naming the construct: `dict`, `try`/`except`, `with`,
-`global`, a float used as an index. A target refuses more by name, in its
+`global`, a float used as an index, a store into an `In` parameter. A target refuses more by name, in its
 dialect: Metal refuses `print` and recursion. A kernel that passes
 `processfunction` should not fail for a reason that was knowable from its
 source.

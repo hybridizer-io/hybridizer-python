@@ -6,6 +6,7 @@
 #include "core/Errors.h"
 
 #include <map>
+#include <set>
 #include <string>
 
 struct Scope
@@ -17,6 +18,11 @@ struct Scope
 	// its result, and a call site has no other way to learn it. Scoped like a
 	// symbol, because that is what a lambda is here -- a local variable.
 	std::map<std::string, HybType*> _callables;
+
+	// The parameters of this scope's function annotated In, which a store
+	// is refused into (Transcoder::CheckNotInput). A name, not an object:
+	// what the parameter is passed on to is not followed.
+	std::set<std::string> _inputs;
 
 	void DefineSymbol(std::string symbol, HybType* type)
 	{

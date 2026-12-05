@@ -307,6 +307,16 @@ struct Transcoder
 		_scopes.front().DefineSymbol(symbol, type);
 	}
 
+	/// A parameter of the function being read is annotated In.
+	void DefineInput(const std::string& symbol) { _scopes.front()._inputs.insert(symbol); }
+
+	/// Refuses a store into `target` -- a[i], a[i][j], a[i, j] -- when what
+	/// is under its subscripts is the name of a parameter annotated In, and
+	/// that name is not shadowed by an inner scope. Only the name is looked
+	/// at: an In array handed to a device function that writes it, or bound
+	/// to another local first, is not followed.
+	void CheckNotInput(expr_ty target);
+
 	void EnterFunctionScope() { _scopes.push_front(Scope()); }
 	void LeaveFunctionScope() { _scopes.pop_front(); }
 

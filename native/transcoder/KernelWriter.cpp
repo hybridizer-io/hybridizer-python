@@ -361,6 +361,24 @@ std::string KernelWriter::DeviceFunctionName(const char* symbol)
 		"_" + std::string(symbol);
 }
 
+// The parameters, into the scope the body is about to be read in, with the
+// ones annotated In marked so that a store into them is refused.
+//
+// Only the kernel's own were ever defined there; a device function's were
+// found through the writer's lookup, which the hybridizer asks after the
+// module's globals. So a module-level name spelled like a parameter won: a
+// number was folded in over the argument, silently, and anything else refused
+// the kernel.
+static void DefineParameters(Transcoder* hyb, const FunctionArgs& args)
+{
+	for (int a = 0; a < args.size(); ++a)
+	{
+		HybridPython_DefineSymbol(hyb, args.args[a].name, args.args[a].declared);
+		if (args.args[a].direction == ParameterDirection::In)
+			HybridPython_DefineInput(hyb, args.args[a].name);
+	}
+}
+
 PyObject* KernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* dialect)
 {
 	PyObject* result = nullptr;
@@ -408,14 +426,7 @@ PyObject* KernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* diale
 		kw->EnterFunction(func);
 
 		func->args = kw->GetArgs(func->hurd, stmt->v.FunctionDef.args);
-		// The parameters, into the scope the body is about to be read in.
-		// Only the kernel's own were ever defined there; a device function's
-		// were found through the writer's lookup, which the hybridizer asks
-		// after the module's globals. So a module-level name spelled like a
-		// parameter won: a number was folded in over the argument, silently,
-		// and anything else refused the kernel.
-		for (int a = 0; a < func->args.size(); ++a)
-			HybridPython_DefineSymbol(kw->_hybridizer, func->args.args[a].name, func->args.args[a].declared);
+		DefineParameters(kw->_hybridizer, func->args);
 
 		// build a fake return statement
 		// https://stackoverflow.com/questions/862412/is-it-possible-to-have-multiple-statements-in-a-python-lambda-expression
@@ -452,14 +463,7 @@ PyObject* KernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* diale
 				throw HybridPythonResult::INVALID_ARGUMENT;
 			}
 			func->args = kw->GetArgs(func->hurd, stmt->v.FunctionDef.args);
-			// The parameters, into the scope the body is about to be read in.
-			// Only the kernel's own were ever defined there; a device function's
-			// were found through the writer's lookup, which the hybridizer asks
-			// after the module's globals. So a module-level name spelled like a
-			// parameter won: a number was folded in over the argument, silently,
-			// and anything else refused the kernel.
-			for (int a = 0; a < func->args.size(); ++a)
-				HybridPython_DefineSymbol(kw->_hybridizer, func->args.args[a].name, func->args.args[a].declared);
+			DefineParameters(kw->_hybridizer, func->args);
 			func->statements = kw->ProcessStatements(stmt->v.FunctionDef.body);
 			kw->LeaveFunction();
 		}
@@ -571,14 +575,7 @@ PyObject* KernelWriter::BuildModule(PyObject* function, const TargetDialect* dia
 				throw HybridPythonResult::INVALID_ARGUMENT;
 			}
 			func->args = kw->GetArgs(func->hurd, stmt->v.FunctionDef.args);
-			// The parameters, into the scope the body is about to be read in.
-			// Only the kernel's own were ever defined there; a device function's
-			// were found through the writer's lookup, which the hybridizer asks
-			// after the module's globals. So a module-level name spelled like a
-			// parameter won: a number was folded in over the argument, silently,
-			// and anything else refused the kernel.
-			for (int a = 0; a < func->args.size(); ++a)
-				HybridPython_DefineSymbol(kw->_hybridizer, func->args.args[a].name, func->args.args[a].declared);
+			DefineParameters(kw->_hybridizer, func->args);
 			func->statements = kw->ProcessStatements(stmt->v.FunctionDef.body);
 			kw->LeaveFunction();
 		}
@@ -1091,6 +1088,25 @@ PyObject* KernelWriter::FinishModule(PyObject* result, stringbuffer& buffer)
 
 	SetOwned(result, "argtypes", argtypelist);
 
+	// Which way each parameter goes, from In[...] or Out[...] around its
+	// annotation: "in", "out", or "inout" for neither. What launch reads to
+	// skip the copy of an array that does not need it.
+	PyObject* directions = PyList_New(_globalFunction.args.size());
+	if (directions == nullptr)
+	{
+		PyErr_Clear();
+		PushError("Could not allocate the argument direction list");
+		throw HybridPythonResult::NULL_POINTER_EXCEPTION;
+	}
+	for (int k = 0; k < _globalFunction.args.size(); ++k)
+	{
+		const ParameterDirection direction = _globalFunction.args.args[k].direction;
+		PyList_SetItem(directions, k, PyUnicode_FromString(   // steals the reference
+			(direction == ParameterDirection::In) ? "in" :
+			(direction == ParameterDirection::Out) ? "out" : "inout"));
+	}
+	SetOwned(result, "argdirections", directions);
+
 	// What each code the device can report means: (type, message, function,
 	// file, line), the code being the position plus one. Empty for a kernel
 	// with no raise and no assert, which is how the launcher knows there is
@@ -1344,6 +1360,49 @@ static HybType* TypedArrayAnnotation(expr_ty annotation, const std::string& para
 		"int8, uint64, uint32, uint16, uint8 or bool_");
 }
 
+// `In[...]` or `Out[...]` around a parameter's annotation, or a bare `In` or
+// `Out`: which way the parameter goes, and the annotation inside -- nullptr
+// for a bare one, which declares an untyped array or a list. Any other
+// annotation comes back as it is, going both ways.
+//
+// Matched by name, as NDArray is, and for the same reason: the source is what
+// is read. Neither name was a valid annotation before -- a Name had to be a
+// builtin and a Subscript had to be NDArray -- so no kernel that transcoded
+// reads differently now.
+static expr_ty DirectionAnnotation(expr_ty annotation, ParameterDirection* direction)
+{
+	*direction = ParameterDirection::InOut;
+	if (annotation == nullptr)
+		return nullptr;
+	const bool subscript = (annotation->kind == _expr_kind::Subscript_kind);
+	const std::string marker = LastIdentifier(subscript ? annotation->v.Subscript.value : annotation);
+	if ((marker != "In") && (marker != "Out"))
+		return annotation;
+	*direction = (marker == "In") ? ParameterDirection::In : ParameterDirection::Out;
+	if (!subscript)
+		return nullptr;
+	slice_ty slice = annotation->v.Subscript.slice;
+	if ((slice != nullptr) && (slice->kind == _slice_kind::Index_kind) && (slice->v.Index.value != nullptr))
+		return slice->v.Index.value;
+	return annotation;   // In[a:b] or In[a, b]: refused by GetArgs, as anything not NDArray
+}
+
+// The refusal of `In[...]` or `Out[...]` around anything but NDArray[...].
+[[noreturn]] static void ThrowDirectionAnnotation(const std::string& parameter,
+	ParameterDirection direction, expr_ty inner)
+{
+	const std::string marker = (direction == ParameterDirection::In) ? "In" : "Out";
+	const std::string name = LastIdentifier(inner);
+	const std::string shown = "the annotation of '" + parameter + "': " + marker + "[" +
+		(name.empty() ? std::string("...") : name) + "]";
+	if ((name == "int") || (name == "float") || (name == "bool") || (name == "complex"))
+		throw new PythonException(HybridPythonResult::INVALID_ARGUMENT, shown +
+			"; a number is passed by value, and In and Out say which way an array or a list goes");
+	throw new PythonException(HybridPythonResult::INVALID_ARGUMENT, shown +
+		"; In and Out wrap an NDArray[...] annotation, or stand alone for an untyped "
+		"array or a list");
+}
+
 FunctionArgs KernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 {
 	if (args->vararg != nullptr)
@@ -1388,23 +1447,28 @@ FunctionArgs KernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 
 			std::string name = TO_STRING(arg->arg);
 
+			ParameterDirection direction;
+			expr_ty annotation = DirectionAnnotation(arg->annotation, &direction);
+
 			HybType* argtype = nullptr;
 			HybType* declared = nullptr;
-			if (arg->annotation != nullptr)
-				declared = TypedArrayAnnotation(arg->annotation, name);
+			if (annotation != nullptr)
+				declared = TypedArrayAnnotation(annotation, name);
 			if (declared != nullptr)
 			{
 				// The parameter itself stays a thing; see FunctionArg.
 				argtype = HybType::getthing();
 			}
-			else if (arg->annotation != nullptr)
+			else if (annotation != nullptr)
 			{
-				if (arg->annotation->kind != _expr_kind::Name_kind)
+				if (direction != ParameterDirection::InOut)
+					ThrowDirectionAnnotation(name, direction, annotation);
+				if (annotation->kind != _expr_kind::Name_kind)
 				{
 					PushError("Application Exception : argument annotation is not a name in " __FUNCTION__);
 					throw 1;
 				}
-				std::string argtypename = TO_STRING(arg->annotation->v.Name.id);
+				std::string argtypename = TO_STRING(annotation->v.Name.id);
 				argtype = hurd.GetType(argtypename);
 				if (argtype == nullptr)
 				{
@@ -1436,6 +1500,7 @@ FunctionArgs KernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 			}
 
 			res.args.push_back(FunctionArg(name, argtype, defaultvalue, declared));
+			res.args.back().direction = direction;
 		}
 	}
 
@@ -1468,11 +1533,7 @@ void KernelWriter::ProcessGlobalDefinition(stmt_ty functiondef)
 	HybridPython_EnterFunctionScope(_hybridizer);
 	
 	// define args
-	for (int k = 0; k < _globalFunction.args.size(); ++k)
-	{
-		auto arg = _globalFunction.args.args[k];
-		HybridPython_DefineSymbol(_hybridizer, arg.name, arg.declared);
-	}
+	DefineParameters(_hybridizer, _globalFunction.args);
 
 	_globalFunction.statements = ProcessStatements(functiondef->v.FunctionDef.body);
 

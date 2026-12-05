@@ -51,6 +51,8 @@ extern "C" __declspec(dllexport) std::string _cdecl HybridPython_ExpressExpressi
 extern "C" __declspec(dllexport) void _cdecl HybridPython_EnterFunctionScope(Transcoder* hyb);
 extern "C" __declspec(dllexport) void _cdecl HybridPython_LeaveFunctionScope(Transcoder* hyb);
 extern "C" __declspec(dllexport) void _cdecl HybridPython_DefineSymbol(Transcoder* hyb, std::string symbol, HybType* t);
+/// The parameter just defined is annotated In: a store into it is refused.
+extern "C" __declspec(dllexport) void _cdecl HybridPython_DefineInput(Transcoder* hyb, std::string symbol);
 
 extern "C" __declspec(dllexport) Disassembler* _cdecl HybridPython_CreateDisassembler(PyObject* o);
 extern "C" __declspec(dllexport) stmt_ty _cdecl HybridPython_DisassemblerProcess(Disassembler* disasm);

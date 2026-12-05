@@ -15,11 +15,23 @@ struct TypeHurd
 	HybType* GetType(std::string name);
 };
 
+/// Which way a parameter goes, from `In[...]` or `Out[...]` around its
+/// annotation, or a bare `In` or `Out`: both ways unless one says otherwise.
+/// The kernel dict records it as "argdirections", and launch reads it from
+/// there; on a device function it only refuses the stores of an In.
+enum class ParameterDirection
+{
+	InOut,
+	In,
+	Out,
+};
+
 /// one parameter of a transcoded function
 struct FunctionArg
 {
 	std::string name;
 	HybType* type;
+	ParameterDirection direction = ParameterDirection::InOut;
 
 	/// What the annotation declared, where that says more than `type` does:
 	/// for `a: NDArray[numpy.float32]`, `type` is thing -- which is what the
