@@ -15,8 +15,18 @@ import os
 import sys
 
 from setuptools import Extension, setup
+from setuptools.command.build_ext import build_ext
 
 IS_WINDOWS = sys.platform == "win32"
+IS_MACOS = sys.platform == "darwin"
+
+# The Metal backend needs macOS 15: residency sets, which keep every buffer a
+# kernel can reach resident without naming it to each encoder. It also names
+# the wheel: macosx_15_0_arm64. A higher target in the environment is kept.
+if IS_MACOS:
+    _target = os.environ.get("MACOSX_DEPLOYMENT_TARGET", "")
+    if not _target or tuple(int(x) for x in _target.split(".")[:2] if x.isdigit()) < (15, 0):
+        os.environ["MACOSX_DEPLOYMENT_TARGET"] = "15.0"
 
 
 # The NVRTC the package depends on, and is tested with: nvidia-cuda-nvrtc of this
@@ -82,6 +92,39 @@ else:
 # dlopen is in libc from glibc 2.34; the manylinux_2_28 image is older.
 libraries = ["dl"] if sys.platform.startswith("linux") else []
 
+# Metal is Apple's: the real backend is Objective-C++ against the system
+# frameworks, and every other platform builds the stand-in that says so. The
+# dialect is portable, so processfunction(f, target="metal") works anywhere.
+if IS_MACOS:
+    metal_sources = ["Backends/Metal/MetalBackend.mm"]
+    # After the interpreter's own -mmacosx-version-min, which the environment
+    # variable alone does not replace, so this one is the one that counts.
+    extra_compile_args.append("-mmacosx-version-min=" + os.environ["MACOSX_DEPLOYMENT_TARGET"])
+    extra_link_args = ["-framework", "Metal", "-framework", "Foundation",
+                       "-mmacosx-version-min=" + os.environ["MACOSX_DEPLOYMENT_TARGET"]]
+else:
+    metal_sources = ["Backends/Metal/MetalUnavailable.cpp"]
+    extra_link_args = []
+
+
+class BuildExt(build_ext):
+    """build_ext that knows an .mm file: Objective-C++, compiled with ARC."""
+
+    def build_extensions(self):
+        if IS_MACOS:
+            compiler = self.compiler
+            if ".mm" not in compiler.src_extensions:
+                compiler.src_extensions.append(".mm")
+            plain = compiler._compile
+
+            def compile_one(obj, src, ext, cc_args, extra_postargs, pp_opts):
+                if src.endswith(".mm"):
+                    extra_postargs = list(extra_postargs) + ["-fobjc-arc"]
+                plain(obj, src, ext, cc_args, extra_postargs, pp_opts)
+
+            compiler._compile = compile_one
+        build_ext.build_extensions(self)
+
 hybridizer = Extension(
     "hybridizer._hybridizer",
     language="c++",
@@ -89,6 +132,7 @@ hybridizer = Extension(
     include_dirs=["."],
     libraries=libraries,
     extra_compile_args=extra_compile_args,
+    extra_link_args=extra_link_args,
     sources=[
         "dllmain.cpp",  # empty translation unit off Windows
         "CUDAPython.cpp",
@@ -104,10 +148,9 @@ hybridizer = Extension(
         "Backends/Hip/HipBackend.cpp",
         "Backends/Hip/HipApi.cpp",
         "Backends/Metal/MetalDialect.cpp",
-        "Backends/Metal/MetalUnavailable.cpp",
         "Backends/DynamicLibrary.cpp",
         "Runtime/Backends.cpp",
-    ],
+    ] + metal_sources,
 )
 
 setup(
@@ -139,6 +182,7 @@ setup(
     ],
     install_requires=nvrtc_requirement(),
     ext_modules=[hybridizer],
+    cmdclass={"build_ext": BuildExt},
     # The binary lives in the hybridizer package rather than being the module
     # itself, so that __init__ can point the Windows loader at the CUDA DLLs
     # before it is loaded.

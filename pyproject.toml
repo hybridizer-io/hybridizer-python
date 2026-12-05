@@ -29,7 +29,9 @@ manylinux-x86_64-image = "manylinux_2_28"
 [tool.cibuildwheel.windows]
 archs = ["AMD64"]
 
-# Apple Silicon: the transcoder and hybridizer.backends() today, the Metal
-# backend later (docs/plan-backends.md, phases 7 and 8).
+# Apple Silicon, with the Metal backend, which needs macOS 15 (residency sets):
+# the wheel is macosx_15_0_arm64. setup.py sets the same target when it is
+# run by hand.
 [tool.cibuildwheel.macos]
 archs = ["arm64"]
+environment = { MACOSX_DEPLOYMENT_TARGET = "15.0" }

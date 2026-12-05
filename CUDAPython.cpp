@@ -834,8 +834,10 @@ hc = hybridizer.launch(hc, 1,1,1, 1,1,1, 0,0,  10, a,b,c)
 static PyObject* SetKernelRaised(PyObject* kernel, int code)
 {
 	// Negative codes are the runtime's own, see py_index_in in hybpython.cuh:
-	// -(axis + 1) for an array, -64 for a list or a tuple, and -65 for an
-	// array that is not what its annotation says, see np_typed_is. The runtime
+	// -(axis + 1) for an array, -64 for a list or a tuple, -65 for an array
+	// that is not what its annotation says (see np_typed_is), and where the
+	// target cannot trap or has no 64-bit atomics (Metal), -66 for a TRAP and
+	// -67 for an atomic add on a 64-bit cell. The runtime
 	// knows which axis and not which line, so the kernel is all that can be
 	// named.
 	if (code < 0)
@@ -847,7 +849,17 @@ static PyObject* SetKernelRaised(PyObject* kernel, int code)
 			PyErr_Clear();
 			where = "?";
 		}
-		if (code == -65)
+		if (code == -67)
+			PyErr_Format(PyExc_TypeError,
+				"atomic_add on a 64-bit cell (float64, int64 or uint64): this GPU has no "
+				"64-bit atomics -- use a float32 or int32 array (raised on the device in kernel %s)",
+				where);
+		else if (code == -66)
+			PyErr_Format(PyExc_RuntimeError,
+				"a thread trapped: a value of the wrong type, or an operation the runtime "
+				"cannot do on it; the GPU has no trap, so the kernel ran on and its results "
+				"are not to be trusted (raised on the device in kernel %s)", where);
+		else if (code == -65)
 			PyErr_Format(PyExc_TypeError,
 				"an array is not of the dtype and rank its NDArray annotation and its "
 				"subscripts say (raised on the device in kernel %s)", where);

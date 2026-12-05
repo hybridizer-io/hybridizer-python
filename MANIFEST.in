@@ -9,6 +9,9 @@ include *.h *.hpp
 recursive-include Transcoder *.h
 recursive-include Runtime *.h
 recursive-include Backends *.h
+# Every backend's sources, whatever the platform the archive is made on: the
+# Metal one is only in ext_modules on macOS, and the stand-in only elsewhere.
+recursive-include Backends *.cpp *.mm
 
 # The runtime headers the extension compiles kernels against. package_data
 # already carries it; this line says so out loud.
