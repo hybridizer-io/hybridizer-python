@@ -1025,10 +1025,10 @@ static PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwa
 		HYB_CATCH_ALL("launch (marshalling)")
 	}
 
-	// arrays="copy": every array is known now, so the copies can be made.
+	// Every array is known now, so each merged range can be mapped or copied.
 	try
 	{
-		marshaller.FinishCopies();
+		marshaller.FinishArrays();
 	}
 	HYB_CATCH_ALL("launch (copying arrays to the device)")
 
@@ -1178,7 +1178,7 @@ static PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwa
 	// same partial results a mapped array would be holding.
 	try
 	{
-		marshaller.CopyBack();
+		marshaller.ReleaseArrays();
 	}
 	HYB_CATCH_ALL("launch (copying arrays back)")
 

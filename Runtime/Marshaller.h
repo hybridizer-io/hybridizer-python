@@ -217,16 +217,23 @@ struct Marshaller
 	// untiled 2000x2000 matrix product measured 13 times slower mapped than
 	// copied, copies included, and random gathers 7 times.
 	//
-	// The copies are made once every argument is known, not as each array is
-	// met, because two arguments can be views of the same memory -- a[::2]
-	// and a[1::2], two columns of a matrix. Copied one by one they would be
-	// two device buffers, each coming back over the other's results. So the
-	// host ranges are merged first and each merged range is one buffer:
-	// views that share memory on the host share it on the device, as they do
-	// when mapped.
+	// Either way, the arrays are made visible to the device once every
+	// argument is known, not as each one is met, because two arguments can be
+	// views of the same memory -- a[::2] and a[1::2], two columns of a
+	// matrix. So the host ranges are merged first and each merged range is
+	// handled once:
+	//  - copied, it is one device buffer, so that views sharing memory on the
+	//    host share it on the device rather than each coming back over the
+	//    other's results;
+	//  - mapped, it is one page-locked registration. Each view registered on
+	//    its own leant on the driver accepting memory already registered:
+	//    Linux does, Windows refuses the second registration, and a view
+	//    reaching past the first one was then read through an unmapped
+	//    address (CUDA_ERROR_ILLEGAL_ADDRESS). Ranges sharing a page are
+	//    merged too, since registration is by page.
 	bool copyarrays = false;
 
-	struct PendingCopy
+	struct PendingArray
 	{
 		hybpy::devptr descriptor; // where the device-side data pointer goes
 		char* low;                // the host range the array occupies
@@ -234,16 +241,21 @@ struct Marshaller
 		int64_t minoff;           // buf - low is -minoff, see MapNumpyArray
 		bool readonly;
 	};
-	std::vector<PendingCopy> pendingcopies;
+	std::vector<PendingArray> pendingarrays;
 
-	struct CopiedRegion
+	struct ArrayRegion
 	{
 		char* low;
 		size_t span;
 		hybpy::devptr device;
-		bool writeback;
+		bool writeback;   // copied, and something in it may be written
+		bool mapped;      // page-locked rather than copied
 	};
-	std::vector<CopiedRegion> copiedregions;
+	std::vector<ArrayRegion> arrayregions;
+
+	// The page a byte is on, for merging mapped ranges: 4 KiB, the smallest
+	// page any of the hosts uses.
+	static size_t PageOf(const char* p) { return (size_t)p >> 12; }
 
 	// Whatever a launch that did not get as far as UnMarshal left behind: a
 	// marshalling error half way through the arguments, a module that would
@@ -263,55 +275,76 @@ struct Marshaller
 			for (size_t k = 0; k < iter->second.size(); ++k)
 				backend.release(iter->second[k]);
 		// Without the copy back: this is the launch that did not finish.
-		for (size_t k = 0; k < copiedregions.size(); ++k)
-			backend.release(copiedregions[k].device);
+		for (size_t k = 0; k < arrayregions.size(); ++k)
+		{
+			if (arrayregions[k].mapped)
+				backend.unmapHost(arrayregions[k].low);
+			else
+				backend.release(arrayregions[k].device);
+		}
 	}
 
-	// Makes the device copies of every array met so far, and tells each
-	// array's descriptor where its cells are. See copyarrays.
-	void FinishCopies()
+	// Maps or copies every array met so far, one merged range at a time, and
+	// tells each array's descriptor where its cells are. See copyarrays.
+	void FinishArrays()
 	{
-		if (pendingcopies.empty())
+		if (pendingarrays.empty())
 			return;
 
-		std::vector<size_t> order(pendingcopies.size());
+		std::vector<size_t> order(pendingarrays.size());
 		for (size_t k = 0; k < order.size(); ++k)
 			order[k] = k;
 		std::sort(order.begin(), order.end(), [this](size_t a, size_t b)
-			{ return pendingcopies[a].low < pendingcopies[b].low; });
+			{ return pendingarrays[a].low < pendingarrays[b].low; });
 
-		// Ranges that overlap become one. Ranges that only touch stay two:
-		// they share no cell, and merging them would make one allocation of
-		// what the caller passed as separate arrays.
-		std::vector<size_t> regionof(pendingcopies.size(), 0);
+		// Copied, ranges that overlap become one; ranges that only touch stay
+		// two: they share no cell, and merging them would make one allocation
+		// of what the caller passed as separate arrays. Mapped, ranges that
+		// share a page become one as well.
+		std::vector<size_t> regionof(pendingarrays.size(), 0);
 		for (size_t k = 0; k < order.size(); ++k)
 		{
-			const PendingCopy& p = pendingcopies[order[k]];
-			if (!copiedregions.empty())
+			const PendingArray& p = pendingarrays[order[k]];
+			if (!arrayregions.empty())
 			{
-				CopiedRegion& last = copiedregions.back();
-				if (p.low < last.low + last.span)
+				ArrayRegion& last = arrayregions.back();
+				const bool joins = copyarrays
+					? (p.low < last.low + last.span)
+					: (PageOf(p.low) <= PageOf(last.low + last.span - 1));
+				if (joins)
 				{
 					const size_t end = (size_t)(p.low - last.low) + p.span;
 					if (end > last.span)
 						last.span = end;
 					last.writeback = last.writeback || !p.readonly;
-					regionof[order[k]] = copiedregions.size() - 1;
+					regionof[order[k]] = arrayregions.size() - 1;
 					continue;
 				}
 			}
-			CopiedRegion region;
+			ArrayRegion region;
 			region.low = p.low;
 			region.span = p.span;
 			region.device = 0;
 			region.writeback = !p.readonly;
-			copiedregions.push_back(region);
-			regionof[order[k]] = copiedregions.size() - 1;
+			region.mapped = false;
+			arrayregions.push_back(region);
+			regionof[order[k]] = arrayregions.size() - 1;
 		}
 
-		for (size_t k = 0; k < copiedregions.size(); ++k)
+		for (size_t k = 0; k < arrayregions.size(); ++k)
 		{
-			CopiedRegion& region = copiedregions[k];
+			ArrayRegion& region = arrayregions[k];
+			if (!copyarrays)
+			{
+				region.device = backend.mapHost(region.low, region.span);
+				if (region.device == 0)
+				{
+					CUDAKernelWriter::PushError("Could not page-lock a numpy argument's memory");
+					throw 1;
+				}
+				region.mapped = true;
+				continue;
+			}
 			if (!backend.alloc(region.span, &(region.device)).ok())
 			{
 				region.device = 0;
@@ -326,10 +359,10 @@ struct Marshaller
 			}
 		}
 
-		for (size_t k = 0; k < pendingcopies.size(); ++k)
+		for (size_t k = 0; k < pendingarrays.size(); ++k)
 		{
-			const PendingCopy& p = pendingcopies[k];
-			const CopiedRegion& region = copiedregions[regionof[k]];
+			const PendingArray& p = pendingarrays[k];
+			const ArrayRegion& region = arrayregions[regionof[k]];
 			// The descriptor begins with the data pointer, which is the
 			// device address matching buf -- inside the range, not at its
 			// start, for a view with a negative stride.
@@ -341,27 +374,33 @@ struct Marshaller
 				throw 1;
 			}
 		}
-		pendingcopies.clear();
+		pendingarrays.clear();
 	}
 
-	// Brings back what the kernel wrote, and releases the device copies.
+	// Brings back what the kernel wrote into the copies, releases them, and
+	// unregisters what was mapped.
 	//
 	// A read-only array is not brought back: nothing the kernel was entitled
 	// to write is in it, and the copy is most of what an input costs. That
 	// is how a caller says "this one is an input" -- a.flags.writeable =
 	// False -- in numpy's own words rather than in a new argument.
-	void CopyBack()
+	void ReleaseArrays()
 	{
 		bool failed = false;
-		for (size_t k = 0; k < copiedregions.size(); ++k)
+		for (size_t k = 0; k < arrayregions.size(); ++k)
 		{
-			const CopiedRegion& region = copiedregions[k];
+			const ArrayRegion& region = arrayregions[k];
+			if (region.mapped)
+			{
+				backend.unmapHost(region.low);
+				continue;
+			}
 			if (region.writeback &&
 				!backend.toHost(region.low, region.device, region.span).ok())
 				failed = true;
 			backend.release(region.device);
 		}
-		copiedregions.clear();
+		arrayregions.clear();
 		if (failed)
 		{
 			CUDAKernelWriter::PushError("Could not copy a numpy argument back from the device");
@@ -567,28 +606,11 @@ struct Marshaller
 		const size_t arsize = sizeof(void*) + (size_t)ndim * sizeof(npshape);
 		std::vector<unsigned char> ar(arsize, 0);
 
-		// The whole range is page-locked from its low end, and the device
-		// pointer the kernel gets is the one matching buf -- which for a
-		// reversed view sits inside the mapping rather than at its start.
-		//
-		// With arrays="copy" nothing is mapped and the pointer is left null
-		// here: FinishCopies fills it in once it knows which arrays share
-		// memory.
+		// The data pointer is left null here: FinishArrays fills it in once it
+		// knows which arrays share memory, with the device address matching
+		// buf -- which for a reversed view sits inside its range rather than
+		// at its start.
 		char* mapped = nullptr;
-		if (!copyarrays)
-		{
-			char* mappedlow = (char*)(uintptr_t)backend.mapHost(low, span);
-			if (mappedlow == nullptr)
-			{
-				CUDAKernelWriter::PushError("Could not page-lock a numpy argument's memory");
-				throw 1;
-			}
-			// Recorded as soon as it exists, so that a failure below still
-			// unregisters it. The low end is what was registered, so it is
-			// what has to be unregistered.
-			mappeddata[item].push_back(low);
-			mapped = mappedlow - minoff;
-		}
 		::memcpy(&(ar[0]), &mapped, sizeof(void*));
 		for (int k = 0; k < ndim; ++k)
 		{
@@ -612,16 +634,13 @@ struct Marshaller
 			throw 1;
 		}
 
-		if (copyarrays)
-		{
-			PendingCopy pending;
-			pending.descriptor = d_ar;
-			pending.low = low;
-			pending.span = span;
-			pending.minoff = minoff;
-			pending.readonly = (data->readonly != 0);
-			pendingcopies.push_back(pending);
-		}
+		PendingArray pending;
+		pending.descriptor = d_ar;
+		pending.low = low;
+		pending.span = span;
+		pending.minoff = minoff;
+		pending.readonly = (data->readonly != 0);
+		pendingarrays.push_back(pending);
 
 		ghosts[item] = d_ar;
 		return (void*)(uintptr_t)d_ar;
