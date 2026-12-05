@@ -13,7 +13,7 @@ import numpy
 from numpy.typing import NDArray
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, report, show_cuda  # noqa: E402
+from common import Kernel, report, show_source  # noqa: E402
 
 from hybridizer import blockDim, blockIdx, shared, syncthreads, threadIdx  # noqa: E402
 
@@ -74,7 +74,7 @@ def main():
     gflops = 2.0 * n ** 3 / seconds / 1e9
     report("matrix_multiply", err < 1e-9, "%dx%d, max |err| %.2g, %.1f ms (%.0f GFLOP/s fp64 incl. transfers)"
            % (n, n, err, seconds * 1e3, gflops))
-    show_cuda(k)
+    show_source(k)
 
 
 if __name__ == "__main__":

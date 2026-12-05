@@ -27,7 +27,7 @@ import sys
 import numpy
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, init, report, show_cuda, skip  # noqa: E402
+from common import Kernel, init, report, show_source, skip  # noqa: E402
 
 from hybridizer import atomic_add, blockDim, blockIdx, gridDim, threadIdx  # noqa: E402
 
@@ -58,8 +58,9 @@ def main():
     values = numpy.random.default_rng(5).random(n)
 
     # int32: 10 million values over 256 bins is about 39 thousand each, which
-    # an int16 bin could not hold. CUDA has an atomicAdd for int32; a narrower
-    # dtype would work too, through a compare-and-swap on the word around it.
+    # an int16 bin could not hold. Every GPU has an atomic add for int32; a
+    # narrower dtype would work too, through a compare-and-swap on the word
+    # around it.
     bins = numpy.zeros(BINS, dtype=numpy.int32)
     total = numpy.zeros(1, dtype=numpy.float64)
 
@@ -80,7 +81,7 @@ def main():
            "%d values, %d bins, %d of %d increments kept, "
            "sum %.6f (numpy %.6f), %.1f ms"
            % (n, BINS, kept, n, total[0], expected, seconds * 1e3))
-    show_cuda(k)
+    show_source(k)
 
 
 if __name__ == "__main__":

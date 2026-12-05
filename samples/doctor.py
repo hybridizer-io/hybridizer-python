@@ -2,27 +2,35 @@
 
     python doctor.py
 
-Runs one check after another and stops at the first that fails, because each
-one needs the one before it: no point compiling a kernel without a driver.
-The last check transcodes, compiles and runs a real kernel, so when it passes
-every sample can run. Exit code 0 means ready.
+hybridizer has three backends -- CUDA on an NVIDIA GPU, HIP on an AMD GPU
+under Linux, Metal on a Mac with Apple Silicon -- and one usable is enough.
+The checks run one after another and stop at the first that fails, because
+each one needs the one before it. The last transcodes, compiles and runs a
+real kernel on the GPU hybridizer picks, so when it passes every sample can
+run. Exit code 0 means ready.
 """
 
 import os
 import platform
 import re
-import shutil
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# The driver CUDA 13.0 needs; the hybridizer wheels are built with CUDA 13.0.
-MIN_DRIVER = 580
+# The NVIDIA driver CUDA 13.0 needs: the NVRTC hybridizer installs from pip is
+# 13.0, and a driver refuses code from a newer compiler than it knows.
+MIN_NVIDIA_DRIVER = 580
+MIN_CUDA = (13, 0)
+# Metal 3.2 and residency sets.
+MIN_MACOS = (15, 0)
 
 
 def ok(what, detail=""):
     print("  [ok]   %-28s %s" % (what, detail))
+
+
+def info(what, detail=""):
+    print("  [--]   %-28s %s" % (what, detail))
 
 
 def fail(what, detail, fix):
@@ -39,10 +47,19 @@ def check_python():
     if platform.architecture()[0] != "64bit":
         fail("Python", version + ", 32-bit", "use a 64-bit Python.")
     system = platform.system()
-    if system not in ("Windows", "Linux"):
+    if system not in ("Windows", "Linux", "Darwin"):
         fail("Python", "%s on %s" % (version, system),
-             "hybridizer runs on Windows and Linux with an NVIDIA GPU; "
-             "macOS has no CUDA.")
+             "hybridizer runs on Linux, Windows and macOS.")
+    if system == "Darwin":
+        if platform.machine() != "arm64":
+            fail("Mac", "Intel (%s)" % platform.machine(),
+                 "the Metal backend needs Apple Silicon (M1 or later); an Intel "
+                 "Mac has no backend.")
+        release = platform.mac_ver()[0]
+        parts = tuple(int(x) for x in release.split(".")[:2] if x.isdigit())
+        if parts and parts < MIN_MACOS:
+            fail("macOS", release, "update macOS to %d or later: the Metal backend needs "
+                 "Metal 3.2." % MIN_MACOS[0])
     ok("Python", "%s, %s %s" % (version, system, platform.machine()))
 
 
@@ -52,39 +69,6 @@ def check_numpy():
     except ImportError:
         fail("numpy", "not installed", "pip install -r requirements.txt")
     ok("numpy", numpy.__version__)
-
-
-def check_gpu():
-    smi = shutil.which("nvidia-smi")
-    if smi is None:
-        fail("NVIDIA driver", "nvidia-smi not found",
-             "install the NVIDIA driver for your GPU (R%d or newer):\n"
-             "https://www.nvidia.com/Download/index.aspx\n"
-             "In WSL2, install the driver on Windows, not inside Linux.\n"
-             "In a container, run it with the GPU exposed (docker run --gpus all)."
-             % MIN_DRIVER)
-    try:
-        out = subprocess.run(
-            [smi, "--query-gpu=name,driver_version,compute_cap",
-             "--format=csv,noheader"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
-        ).stdout.decode("utf-8", "replace").strip()
-    except (OSError, subprocess.SubprocessError) as exc:
-        fail("NVIDIA driver", str(exc), "check that the NVIDIA driver works: run nvidia-smi.")
-    first = out.splitlines()[0] if out else ""
-    parts = [p.strip() for p in first.split(",")]
-    if len(parts) < 3:
-        fail("NVIDIA GPU", first or "no GPU reported",
-             "nvidia-smi sees no GPU. Check the driver install, and that this "
-             "machine (or VM, or container) has an NVIDIA GPU attached.")
-    name, driver, cap = parts[0], parts[1], parts[2]
-    major = int(re.match(r"\d+", driver).group(0)) if re.match(r"\d+", driver) else 0
-    if major < MIN_DRIVER:
-        fail("NVIDIA driver", "%s, driver %s" % (name, driver),
-             "update the NVIDIA driver to R%d or newer; CUDA 13.0 needs it."
-             % MIN_DRIVER)
-    ok("NVIDIA GPU", "%s, driver %s, compute capability %s" % (name, driver, cap))
-    return "sm_" + cap.replace(".", "")
 
 
 def check_import():
@@ -101,22 +85,62 @@ def check_import():
         fail("hybridizer", "installed, but would not load",
              "read the message below; it says which library is missing.\n\n"
              + str(exc))
-    where = os.path.dirname(hybridizer.__file__)
-    nvrtc = getattr(hybridizer, "_PIP_NVRTC_DIRECTORY", None)
-    ok("hybridizer", "%s (NVRTC from %s)" % (
-        where, "the nvidia-cuda-nvrtc package" if nvrtc else "a CUDA toolkit"))
+    ok("hybridizer", os.path.dirname(hybridizer.__file__))
     return hybridizer
 
 
-def check_context(hybridizer):
-    status = hybridizer.cuda.initcuda()
-    if status != 0:
-        fail("CUDA context", "initcuda returned CUresult %d" % status,
-             "the driver is there but refused to create a context. 100 means "
-             "no device; 999 or 3 usually a driver that needs a reboot after "
-             "an update. Run nvidia-smi and check the GPU is not in use by "
-             "another exclusive process.")
-    ok("CUDA context", "created")
+def no_backend_fix():
+    system = platform.system()
+    if system == "Darwin":
+        return ("Metal should be there on an Apple Silicon Mac with macOS 15: "
+                "the line above says why it is not.")
+    nvidia = ("For an NVIDIA GPU: install the NVIDIA driver, R%d or newer\n"
+              "(https://www.nvidia.com/Download/index.aspx, or `sudo ubuntu-drivers "
+              "install`).\nIn WSL2, install it on Windows, not inside Linux. In a "
+              "container, run it\nwith the GPU exposed: docker run --gpus all."
+              % MIN_NVIDIA_DRIVER)
+    if system == "Windows":
+        return nvidia + "\nOn Windows, hybridizer uses NVIDIA GPUs only."
+    return (nvidia + "\n\nFor an AMD GPU: install ROCm 7 (https://rocm.docs.amd.com), "
+            "and add your user\nto the video and render groups. In a container: "
+            "docker run --device /dev/kfd --device /dev/dri.")
+
+
+def check_backends(hybridizer):
+    usable, unusable = [], []
+    for name, can, detail in hybridizer.backends():
+        if can:
+            ok("backend " + name, detail)
+            usable.append((name, detail))
+        else:
+            # The first line says why; what follows lists every path tried.
+            first = detail.splitlines()[0] if detail else ""
+            info("backend " + name, re.sub(r"\s*Tried:\s*$", "", first))
+            unusable.append((name, detail))
+    if not usable:
+        print()
+        for name, detail in unusable:
+            print("  %s: %s" % (name, detail.replace("\n", "\n    ")))
+        print()
+        fail("GPU", "no backend can run on this machine", no_backend_fix())
+    # The CUDA driver can be there and still too old for the NVRTC in use.
+    for name, detail in usable:
+        found = re.search(r"driver for CUDA (\d+)\.(\d+)", detail)
+        if name == "cuda" and found and (int(found.group(1)), int(found.group(2))) < MIN_CUDA:
+            fail("NVIDIA driver", detail,
+                 "update the NVIDIA driver to R%d or newer: it supports CUDA %d.%d, "
+                 "which hybridizer's NVRTC needs." % (MIN_NVIDIA_DRIVER, MIN_CUDA[0], MIN_CUDA[1]))
+
+
+def check_devices(hybridizer):
+    listed = hybridizer.devices()
+    for backend, index, name, memory, arch, _ in listed:
+        ok("GPU %s:%d" % (backend, index), "%s, %.1f GB%s" % (
+            name, memory / 2.0 ** 30, ", " + arch if arch else ""))
+    if not listed:
+        fail("GPU", "the usable backends see no GPU",
+             "check that this machine (or VM, or container) has a GPU attached and "
+             "visible to this process.")
 
 
 def doctor_kernel(n: int, out):
@@ -125,7 +149,7 @@ def doctor_kernel(n: int, out):
         out[i] = 2.0 * i
 
 
-def check_kernel(hybridizer, device_target):
+def check_kernel(hybridizer):
     import numpy
 
     # A kernel sees the names of the module it is written in, not the locals
@@ -134,41 +158,42 @@ def check_kernel(hybridizer, device_target):
     # imported at the top of this file either, since they come with hybridizer
     # and the checks above must run without it. So their names are put in this
     # module's globals now, which is where a kernel looks.
-    import hybridizer
     for name in ("threadIdx", "blockIdx", "blockDim"):
         globals()[name] = getattr(hybridizer, name)
 
     try:
+        # No init(): the first call that needs a GPU picks one, as a program would.
         hc = hybridizer.compile(hybridizer.processfunction(doctor_kernel))
         n = 1000
         out = numpy.zeros(n)
         hybridizer.launch(hc, 4, 1, 1, 256, 1, 1, 0, 0, n, out)
     except Exception as exc:  # noqa: BLE001 -- reported, with its message
         fail("kernel", "%s: %s" % (type(exc).__name__, str(exc).splitlines()[0]),
-             "this is the message of the step that failed. If it mentions "
-             "\"unsupported toolchain\" or error 222, the driver is older than "
-             "the NVRTC in use: update the driver.")
+             "this is the message of the step that failed. Under CUDA, \"unsupported "
+             "toolchain\" or error 222\nmeans a driver older than the NVRTC in use: "
+             "update the driver.")
     if not numpy.array_equal(out, 2.0 * numpy.arange(n)):
         fail("kernel", "ran, but computed the wrong values",
              "please report this, with the output of this script.")
+    active = [d for d in hybridizer.devices() if d[5]]
+    where = "%s:%d, %s" % active[0][:3] if active else hc["target"]
+    ok("kernel", "transcoded, compiled, ran on %s, result checked" % where)
+    # Under CUDA, a GPU newer than NVRTC knows is compiled for the newest
+    # architecture NVRTC does know. Not a failure: the kernel ran.
     match = re.search(r"^\.target\s+(\S+)", hc.get("ptx", ""), re.MULTILINE)
-    target = match.group(1) if match else "unknown"
-    ok("kernel", "transcoded, compiled for %s, ran, result checked" % target)
-    if device_target and target not in (device_target, "unknown"):
-        # Not a failure -- the kernel ran -- but a GPU newer than NVRTC knows
-        # is compiled for the newest architecture NVRTC does know.
-        print("         note: the GPU is %s; NVRTC compiled for the closest "
-              "architecture it supports." % device_target)
+    if match and active and active[0][4] and match.group(1) != active[0][4]:
+        print("         note: the GPU is %s; NVRTC compiled for %s, the closest "
+              "architecture it supports." % (active[0][4], match.group(1)))
 
 
 def main():
     print("Checking this machine for the hybridizer samples:\n")
     check_python()
     check_numpy()
-    device_target = check_gpu()
     hybridizer = check_import()
-    check_context(hybridizer)
-    check_kernel(hybridizer, device_target)
+    check_backends(hybridizer)
+    check_devices(hybridizer)
+    check_kernel(hybridizer)
     print("\nReady. Run every sample with:  python run_all.py")
 
 

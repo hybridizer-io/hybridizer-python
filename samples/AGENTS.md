@@ -1,8 +1,10 @@
 # Instructions for coding agents
 
-These samples run Python functions as CUDA kernels through `hybridizer`. They
-need an NVIDIA GPU and driver (R580+); nothing else has to be installed by
-hand.
+These samples run Python functions as GPU kernels through `hybridizer`, on
+whichever GPU the machine has: NVIDIA (CUDA; driver R580+), AMD on Linux
+(HIP; ROCm 7) or Apple Silicon on macOS 15+ (Metal). Nothing else has to be
+installed by hand. The GPU is chosen automatically; `HYBRIDIZER_BACKEND`
+(`cuda`, `hip`, `metal`) and `HYBRIDIZER_DEVICE` (an index) choose another.
 
 ## Set up and check
 
@@ -11,17 +13,20 @@ python -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python doctor.py                # exit 0 and "Ready." = the machine works
-python run_all.py               # exit 0 and "N of N samples passed" = all good
+python run_all.py               # exit 0 and "N of N samples passed" = all good;
+                                # "1 skipped on this backend" on a Mac is expected
 ```
 
-If `doctor.py` reports `[FAIL]` on the GPU or the driver, stop and report it:
-that cannot be fixed from Python. Its `To fix:` line says what to do.
+If `doctor.py` reports `[FAIL]` on the GPU or its runtime, stop and report it:
+that cannot be fixed from Python. Its `To fix:` line says what to do, and its
+`backend` and `GPU` lines say what was found.
 
 ## Layout
 
 - `N.Topic/*.py` -- one sample per file, standalone, run as `python <file>`.
   Each prints one line, `<name> ok <details>` or `<name> FAILED <details>`,
-  and exits non-zero on failure. `--cuda` also prints the generated CUDA.
+  and exits non-zero on failure, or `<name> skipped <why>` (exit 77) where the
+  GPU cannot run it. `--source` also prints the source generated for the GPU.
 - `common.py` -- `Kernel(func)` compiles a function once;
   `.launch(grid, block, args)` runs it and returns the elapsed seconds.
 - `run_all.py` runs every sample, each in its own process.
@@ -43,11 +48,15 @@ knowing". The rules that matter most:
 - A kernel returns nothing and writes into numpy arrays.
 
 Compile errors come from `hybridizer.processfunction` and name the construct;
-`print(hc["source"])` after it shows the generated CUDA.
+`print(hc["source"])` after it shows the source generated for the GPU (CUDA,
+HIP or Metal). Write kernels that do not depend on one: the same Python runs
+on all three.
 
 ## Do not
 
 - Do not work around a hybridizer bug inside a sample: fix it in the
   package, one directory up, with a test in `tests/`.
-- Do not install a CUDA toolkit to fix an import error before trying
-  `pip install -r requirements.txt` again; NVRTC comes from pip.
+- Do not install a GPU toolkit to fix an import error before trying
+  `pip install -r requirements.txt` again; on NVIDIA, NVRTC comes from pip.
+- Do not assume CUDA: no `hybridizer.cuda` in a sample, no CUDA names in a
+  kernel, and on a Mac no `print`, recursion or 64-bit atomics.

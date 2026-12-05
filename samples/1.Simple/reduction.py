@@ -13,7 +13,7 @@ import sys
 import numpy
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, report, show_cuda  # noqa: E402
+from common import Kernel, report, show_source  # noqa: E402
 
 from hybridizer import blockDim, blockIdx, gridDim, shared, syncthreads, threadIdx  # noqa: E402
 
@@ -57,7 +57,7 @@ def main():
     ok = abs(total - expected) <= 1e-9 * abs(expected)
     report("reduction", ok, "sum of %d = %.6f (numpy %.6f) in %.1f ms"
            % (n, total, expected, seconds * 1e3))
-    show_cuda(k)
+    show_source(k)
 
 
 if __name__ == "__main__":

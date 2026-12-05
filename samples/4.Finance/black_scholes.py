@@ -1,7 +1,8 @@
 """Price a book of European calls and puts with the Black-Scholes formula.
 
 One thread per option. Shows Python's math module on the device (log, sqrt,
-exp and erf map to the CUDA functions of the same name), a device function
+exp and erf map to the GPU's own functions, or to the software double's on
+Metal), a device function
 returning a float, and scalar parameters annotated `r: float` so they are
 passed as plain doubles rather than boxed values.
 """
@@ -14,7 +15,7 @@ import numpy
 from numpy.typing import NDArray
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, report, show_cuda  # noqa: E402
+from common import Kernel, report, show_source  # noqa: E402
 
 from hybridizer import blockDim, blockIdx, gridDim, threadIdx  # noqa: E402
 
@@ -76,7 +77,7 @@ def main():
     parity = float(numpy.max(numpy.abs(call - put - (spot - strike * numpy.exp(-r * maturity)))))
     report("black_scholes", err < 1e-9 and parity < 1e-9,
            "%d options, max |err| %.2g, put-call parity %.2g, %.1f ms" % (n, err, parity, seconds * 1e3))
-    show_cuda(k)
+    show_source(k)
 
 
 if __name__ == "__main__":

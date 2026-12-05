@@ -11,7 +11,7 @@ import sys
 import numpy
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, report, show_cuda  # noqa: E402
+from common import Kernel, report, show_source  # noqa: E402
 
 from hybridizer import blockDim, blockIdx, gridDim, threadIdx  # noqa: E402
 
@@ -56,7 +56,7 @@ def main():
     err = float(numpy.max(numpy.abs(dst - reference(src, radius))))
     report("box_blur", err < 1e-12, "%dx%d, radius %d, max |err| %.2g, %.1f ms"
            % (width, height, radius, err, seconds * 1e3))
-    show_cuda(k)
+    show_source(k)
 
 
 if __name__ == "__main__":

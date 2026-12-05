@@ -22,8 +22,8 @@ try:
 except ImportError as _not_installed:
     if not os.path.isfile(os.path.join(_SOURCE_TREE, "hybridizer", "__init__.py")):
         # The package is not there at all -- as opposed to there and failing
-        # to load, which raises its own message about the driver or NVRTC
-        # and is let through untouched.
+        # to load, which raises its own message about what is missing and is
+        # let through untouched.
         if getattr(_not_installed, "name", None) == "hybridizer":
             sys.exit("hybridizer is not installed. From this directory:\n\n"
                      "    pip install -r requirements.txt\n\n"
@@ -90,8 +90,9 @@ def skip(name, reason):
     sys.exit(SKIPPED)
 
 
-def show_cuda(kernel):
-    """Print the generated source when the sample is run with --cuda."""
-    if "--cuda" in sys.argv:
-        print("\n----- generated source for %s -----" % kernel.name)
+def show_source(kernel):
+    """Print the source generated for this GPU -- CUDA, HIP or Metal -- when
+    the sample is run with --source."""
+    if "--source" in sys.argv:
+        print("\n----- %s source generated for %s -----" % (init(), kernel.name))
         print(kernel.source)
