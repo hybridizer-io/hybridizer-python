@@ -58,3 +58,18 @@ jobs:
           for seed in 0 1 2 3; do
             HYBRIDIZER_SCRAMBLE=$seed python tests/golden_dump.py --check
           done
+
+  # Metal on macOS 15, the oldest system the package supports: MSL 3.2 wants
+  # an address space everywhere MSL 4 infers one, so the generated source of
+  # every recorded kernel is compiled in that language by Xcode's compiler.
+  # Nothing runs: the hosted runner's GPU is Apple's paravirtual device, which
+  # cannot create the residency set the backend needs.
+  metal-macos15:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: tests/metal_compile.py
+        run: |
+          sw_vers
+          xcode-select -p
+          python3 tests/metal_compile.py

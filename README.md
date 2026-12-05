@@ -76,6 +76,7 @@ missing. To run kernels you need the driver and NVRTC (`pip install
 | `python tests/verify.py` | A CUDA toolkit and an NVIDIA GPU |
 | `python samples/run_all.py` | A GPU |
 | `python tests/golden_dump.py --check` | The built extension, on any system; nothing is compiled or launched |
+| `python tests/metal_compile.py` | Xcode's Metal toolchain; compiles the recorded Metal kernels as MSL 3.2 (macOS 15), runs nothing |
 | `python tests/ptx_equiv.py --out a.json` | A CUDA toolkit and an NVIDIA GPU |
 
 `golden_dump.py` compares the source generated for every kernel of the tests

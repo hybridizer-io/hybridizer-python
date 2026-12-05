@@ -377,7 +377,7 @@ Aucune livraison : un répertoire `PCAPI/spikes/metal/` jetable et une note de r
 > 2. D6 : la cellule d'erreur passe par une constante de pipeline, et le contexte de thread n'est passé qu'aux fonctions générées. Cela remplace l'option A.
 > 3. Le header commun est adapté (composition au lieu de l'héritage, `thing` sans union), avec un PTX inchangé sous CUDA. Il n'y a pas de copie séparée pour Metal.
 > 4. Les fonctions mathématiques absentes pour `hyb_double` sont refusées par leur nom en première version, puis portées ensuite. `erf`, `erfc` (fdlibm `s_erf.c`) et `expm1` (déjà là pour `sinh`) le sont le 2026-12-05 : `black_scholes` tourne sous Metal. Sous 1,25, le résultat est identique bit à bit au `s_erf.c` compilé sur le CPU ; au-delà, il s'en écarte d'au plus 3 ulp, par l'`exp` de `hyb_double`. Contre `math.erf` de macOS : 4 ulp au plus pour `erf`, 7 pour `erfc`, 1 pour `expm1`.
-> 5. macOS 15 au minimum.
+> 5. macOS 15 au minimum. Le 2026-12-05, `tests/metal_compile.py` compile en MSL 3.2, avec le Xcode 16.4 du runner hébergé `macos-15`, le source de chaque kernel enregistré : 208 sur 209, le dernier étant un refus voulu (un intrinsèque dont l'orthographe Metal est un stub). Le job `metal-macos15` de `ci.yml` le refait à chaque push. Rien n'y tourne : le GPU de ce runner est le périphérique paravirtuel d'Apple, qui n'est pas de la famille Apple7 et ne sait pas créer de residency set. L'exécution sous macOS 15 reste donc non testée.
 
 Suppose un « go ». Contenu aligné sur le backend C#, écarts signalés.
 
