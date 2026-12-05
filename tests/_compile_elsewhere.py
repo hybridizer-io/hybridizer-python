@@ -13,7 +13,6 @@ import hybridizer
 
 def compile_kernel(func):
     hc = hybridizer.processfunction(func)
-    cuda = hc["cuda"]
-    hc = hybridizer.cuda.cudajitcode(hc)
-    hc = hybridizer.cuda.ptxlinkcode(hc)
-    return hc, cuda
+    source = hc["source"]
+    hc = hybridizer.compile(hc)
+    return hc, source

@@ -31,6 +31,10 @@ from hybridizer import (atomic_add, blockDim, blockIdx, gridDim, shared,
 
 FAILURES = []
 
+# The backend the stages run on: the one hybridizer.init() picks, which
+# HYBRIDIZER_BACKEND chooses. Set by main().
+BACKEND = None
+
 
 def stage(name):
     def wrap(fn):
@@ -66,10 +70,10 @@ class hybridkernel(object):
 
     def __init__(self, func):
         self.hc = hybridizer.processfunction(func)
-        self.cuda = self.hc["cuda"]
-        self.hc = hybridizer.cuda.cudajitcode(self.hc)
-        self.ptx = self.hc["ptx"]
-        self.hc = hybridizer.cuda.ptxlinkcode(self.hc)
+        self.source = self.hc["source"]
+        self.hc = hybridizer.compile(self.hc)
+        # PTX under CUDA, a code object (bytes) under HIP.
+        self.ptx = self.hc["intermediate"]
 
     def launch(self, grid, block, *args, **launchoptions):
         self.hc = hybridizer.launch(
@@ -78,7 +82,8 @@ class hybridkernel(object):
         )
 
     def __str__(self):
-        return "%d chars of CUDA, %d of PTX" % (len(self.cuda), len(self.ptx))
+        return "%d chars of source, %d of %s" % (
+            len(self.source), len(self.ptx), "PTX" if BACKEND == "cuda" else "code object")
 
 
 # --------------------------------------------------------------------------
@@ -152,7 +157,7 @@ def saxpy_typed(n: int, a: float, x, y):
 @stage("saxpy: annotated n: int, a: float")
 def run_saxpy_typed():
     k = hybridkernel(saxpy_typed)
-    if "int n" not in k.cuda or "double a" not in k.cuda:
+    if "int n" not in k.source or "double a" not in k.source:
         raise AssertionError("annotations did not type the parameters")
     n = 1 << 12
     x = numpy.arange(n, dtype=numpy.float64)
@@ -185,7 +190,7 @@ def build_barrier():
     # The barrier has to be in the generated CUDA, not merely in the source.
     # A call that reached NVRTC as an empty device function would still give
     # the right answer here most of the time, and would be no barrier at all.
-    if "__syncthreads" not in k.cuda:
+    if "__syncthreads" not in k.source:
         raise AssertionError("no __syncthreads in the generated CUDA")
     return k
 
@@ -242,7 +247,7 @@ def build_reduction():
     # leave each thread with its own copy and the answer would be a[0]; a
     # missing barrier would race.
     for needle in ("__shared__", "__syncthreads"):
-        if needle not in k.cuda:
+        if needle not in k.source:
             raise AssertionError("no %s in the generated CUDA" % needle)
     return k
 
@@ -362,7 +367,7 @@ def histogram(n, values, counts, totals):
 @stage("atomics: transcode + jit + link")
 def build_atomics():
     k = hybridkernel(histogram)
-    if "atomic_add" not in k.cuda:
+    if "atomic_add" not in k.source:
         raise AssertionError("no atomic_add in the generated CUDA")
     return k
 
@@ -550,16 +555,17 @@ def run_misuse():
     hc = hybridizer.processfunction(fill)
     out = numpy.zeros(4)
     attempts = [
-        ("ptxlinkcode before cudajitcode", lambda: hybridizer.cuda.ptxlinkcode(dict(hc))),
-        ("cudajitcode of a non-dict", lambda: hybridizer.cuda.cudajitcode(42)),
-        ("cudajitcode of an empty dict", lambda: hybridizer.cuda.cudajitcode({})),
+        ("compile of a non-dict", lambda: hybridizer.compile(42)),
+        ("compile of an empty dict", lambda: hybridizer.compile({})),
         ("launch with no arguments", lambda: hybridizer.launch()),
         ("launch of a non-kernel", lambda: hybridizer.launch(42, 1, 1, 1, 1, 1, 1, 0, 0)),
+        ("launch before compile", lambda: hybridizer.launch(dict(hc), 1, 1, 1, 4, 1, 1, 0, 0, 4, out)),
     ]
-    jitted = hybridizer.cuda.cudajitcode(dict(hc))
-    attempts.append(("launch before ptxlinkcode",
-                     lambda: hybridizer.launch(jitted, 1, 1, 1, 4, 1, 1, 0, 0, 4, out)))
-    linked = hybridizer.cuda.ptxlinkcode(dict(jitted))
+    if BACKEND == "cuda":  # the two steps compile is made of, each on its own
+        attempts += [("ptxlinkcode before cudajitcode", lambda: hybridizer.cuda.ptxlinkcode(dict(hc))),
+                     ("launch before ptxlinkcode", lambda: hybridizer.launch(
+                         hybridizer.cuda.cudajitcode(dict(hc)), 1, 1, 1, 4, 1, 1, 0, 0, 4, out))]
+    linked = hybridizer.compile(dict(hc))
     attempts += [
         ("launch with an argument missing",
          lambda: hybridizer.launch(linked, 1, 1, 1, 4, 1, 1, 0, 0, 4)),
@@ -654,7 +660,7 @@ def run_numpy_arguments():
               numpy.bool_(True), numpy.array(2.5))
     tried = 0
     for kernel in (hybridkernel(scaled_fill), hybridkernel(scaled_fill_typed)):
-        typed = kernel is not None and "int n" in kernel.cuda
+        typed = kernel is not None and "int n" in kernel.source
         for n in counts:
             for s in values:
                 if typed and isinstance(s, numpy.bool_):
@@ -858,10 +864,10 @@ def run_indices():
 
     # Compiled without the check, an index inside still works and a negative
     # one still counts from the end; the flag is recorded in the kernel.
-    hc = hybridizer.cuda.cudajitcode(hybridizer.processfunction(from_the_end), False)
+    hc = hybridizer.compile(hybridizer.processfunction(from_the_end), boundscheck=False)
     if hc.get("boundscheck") is not False:
-        raise AssertionError("cudajitcode(hc, False) recorded %r" % (hc.get("boundscheck"),))
-    hc = hybridizer.cuda.ptxlinkcode(hc)
+        raise AssertionError("compile(hc, boundscheck=False) recorded %r" % (hc.get("boundscheck"),))
+    # compile() both compiled and linked it.
     a[:] = numpy.arange(float(n))
     out[:] = 0.0
     hybridizer.launch(hc, 1, 1, 1, n, 1, 1, 0, 0, n, a, m, [1, 2, 9], out)
@@ -1082,7 +1088,7 @@ def run_typed_arrays():
         counts = numpy.arange(n, dtype=numpy.int16)
         k.launch(((n + 255) // 256, 1), (256, 1), n, src, dst, counts)
         results.append((dst, counts))
-    if "hybpython::nparray<float>" not in hybridkernel(stencil_typed).cuda:
+    if "hybpython::nparray<float>" not in hybridkernel(stencil_typed).source:
         raise AssertionError("the annotated kernel was not typed by its annotations")
     if not numpy.array_equal(results[0][0], results[1][0]) or \
             not numpy.array_equal(results[0][1], results[1][1]):
@@ -1185,42 +1191,47 @@ def run_module_cache(k):
     if k.hc.get("_module") is not first:
         raise AssertionError("the module was reloaded between two launches")
 
-    # A relinked kernel is a different image and must not run the old one.
-    k.hc = hybridizer.cuda.ptxlinkcode(k.hc)
+    # A recompiled kernel is a different image and must not run the old one.
+    k.hc = hybridizer.compile(k.hc)
     launch()
     second = k.hc.get("_module")
     if second is first:
         raise AssertionError("a relinked kernel kept the module of its old image")
 
-    status = hybridizer.cuda.initcuda()
-    if status != 0:
-        raise AssertionError("a second initcuda answered %d" % status)
+    # A second init: under CUDA a new context, on top of the first, so the
+    # module must be reloaded; HIP keeps the device's primary context, where
+    # the module stays good.
+    if hybridizer.init(BACKEND) != BACKEND:
+        raise AssertionError("a second init did not answer %s" % BACKEND)
     launch()
-    if k.hc.get("_module") is second:
+    if BACKEND == "cuda" and k.hc.get("_module") is second:
         raise AssertionError("a module from the previous context was reused")
-    return "kept across launches, reloaded after a relink and after a new context"
+    if BACKEND == "cuda":
+        return "kept across launches, reloaded after a recompile and after a new context"
+    return "kept across launches and a second init, reloaded after a recompile"
 
 
 # --------------------------------------------------------------------------
-# targets: processfunction(fn, target=...). CUDA is the only one so far.
+# targets: processfunction(fn, target=...): the initialised backend's by
+# default, any backend's by name, anything else refused.
 # --------------------------------------------------------------------------
 
 
-@stage("targets: cuda by default, others refused")
+@stage("targets: the backend's by default, unknown ones refused")
 def run_targets():
     hc = hybridizer.processfunction(saxpy)
-    if hc.get("target") != "cuda":
+    if hc.get("target") != BACKEND:
         raise AssertionError("the kernel dict says target %r" % hc.get("target"))
-    named = hybridizer.processfunction(saxpy, target="cuda")
-    if named["cuda"] != hc["cuda"] or named["target"] != "cuda":
-        raise AssertionError("target=\"cuda\" generated something else than the default")
-    if hybridizer.processfunction(function=saxpy)["cuda"] != hc["cuda"]:
+    named = hybridizer.processfunction(saxpy, target=BACKEND)
+    if named["source"] != hc["source"] or named["target"] != BACKEND:
+        raise AssertionError("target=%r generated something else than the default" % BACKEND)
+    if hybridizer.processfunction(function=saxpy)["source"] != hc["source"]:
         raise AssertionError("the function passed by keyword generated something else")
 
     try:
-        hybridizer.processfunction(saxpy, target="hip")
+        hybridizer.processfunction(saxpy, target="opencl")
     except ValueError as exc:
-        if "unknown target 'hip'" not in str(exc) or "cuda" not in str(exc):
+        if "unknown target 'opencl'" not in str(exc) or "cuda" not in str(exc):
             raise AssertionError("the refusal does not name the target and what is known: %s" % exc)
     else:
         raise AssertionError("an unknown target was accepted")
@@ -1236,12 +1247,12 @@ def run_targets():
     # is all of it a test can reach today.
     double = lambda x: 2.0 * x  # noqa: E731 -- a lambda is what is being tested
     try:
-        hybridizer.processlambda(double, target="metal")
+        hybridizer.processlambda(double, target="opencl")
     except ValueError:
         pass
     else:
         raise AssertionError("an unknown target was accepted for a lambda")
-    return "the kernel dict says \"cuda\"; hip, metal and 3 refused"
+    return "the kernel dict says %r; opencl and 3 refused" % BACKEND
 
 
 # --------------------------------------------------------------------------
@@ -1295,14 +1306,14 @@ def run_overlapping_views():
 @stage("neutral API: init, backends, compile")
 def run_neutral_api():
     listed = {name: (usable, detail) for name, usable, detail in hybridizer.backends()}
-    if not listed.get("cuda", (False,))[0]:
-        raise AssertionError("backends() does not list cuda as usable: %r" % (listed,))
-    if hybridizer.init() != "cuda" or hybridizer.init("cuda") != "cuda":
-        raise AssertionError("init() did not answer cuda")
+    if not listed.get(BACKEND, (False,))[0]:
+        raise AssertionError("backends() does not list %s as usable: %r" % (BACKEND, listed))
+    if hybridizer.init() != BACKEND or hybridizer.init(BACKEND) != BACKEND:
+        raise AssertionError("init() did not answer %s" % BACKEND)
     try:
-        hybridizer.init("hip")
+        hybridizer.init("opencl")
     except ValueError as exc:
-        if "unknown backend 'hip'" not in str(exc):
+        if "unknown backend 'opencl'" not in str(exc):
             raise AssertionError("the refusal does not name the backend: %s" % exc)
     else:
         raise AssertionError("an unknown backend was accepted")
@@ -1311,7 +1322,8 @@ def run_neutral_api():
     for key in ("source", "intermediate", "binary", "log", "linklog"):
         if key not in hc:
             raise AssertionError("compile left no %r in the kernel dict" % key)
-    if hc["source"] != hc["cuda"] or hc["intermediate"] != hc["ptx"] or hc["binary"] != hc["cubin"]:
+    if BACKEND == "cuda" and (hc["source"] != hc["cuda"] or hc["intermediate"] != hc["ptx"]
+                              or hc["binary"] != hc["cubin"]):
         raise AssertionError("a neutral key and its CUDA name hold different things")
 
     n = 1000
@@ -1326,14 +1338,17 @@ def run_neutral_api():
     hybridizer.launch(bare, 4, 1, 1, 128, 1, 1, 0, 0, n, 2.0, x, y)
     if not numpy.array_equal(y, 2.0 * numpy.arange(n) + 1.0):
         raise AssertionError("a kernel with only the neutral keys computed something else")
-    return "%s; saxpy through compile(), with and without the CUDA keys" % listed["cuda"][1]
+    return "%s: %s; saxpy through compile(), and with only the neutral keys" % (
+        BACKEND, listed[BACKEND][1])
 
 
 def main():
+    global BACKEND
     print("python     ", sys.version.split()[0])
     print("numpy      ", numpy.__version__)
     print("hybridizer ", hybridizer.version())
-    print("initcuda   ", hybridizer.cuda.initcuda())
+    BACKEND = hybridizer.init()
+    print("backend    ", BACKEND)
     print()
 
     kernels = []
@@ -1344,7 +1359,7 @@ def main():
     run_saxpy_elsewhere()
     run_saxpy_typed()
 
-    if ks is not None:
+    if ks is not None and BACKEND == "cuda":
         check_ptx_target(ks)
 
     kb = build_barrier()
@@ -1399,7 +1414,7 @@ def main():
     if "--dump" in sys.argv:
         for name, k in kernels:
             print("\n======== %s: generated CUDA ========" % name)
-            print(k.cuda)
+            print(k.source)
 
     return len(FAILURES)
 

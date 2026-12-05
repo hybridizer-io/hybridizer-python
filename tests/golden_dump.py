@@ -13,8 +13,11 @@ Every kernel the tests and samples transcode goes through processfunction:
              hybridkernel() or processfunction()
   samples    each module-level function a sample hands to Kernel()
 
-For a kernel that transcodes, hc["cuda"] goes to golden/cuda/<group>/<slug>.cu
-and kernelname, argtypes and raises to golden/cuda/<group>.json. For one the
+Each is transcoded for every target (TARGETS). For a kernel that transcodes,
+hc["source"] goes to golden/<target>/<group>/<slug>.cu and kernelname,
+argtypes and raises to golden/<target>/<group>.json -- except that a target
+other than the first whose source is the same as the first's is only marked
+"same as cuda" in its index. For one the
 transcoder refuses, the message goes to the index instead: a refusal is
 behaviour too, and a refactor that turns one into a different refusal, or into
 generated code, has changed something.
@@ -55,7 +58,12 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)
 SAMPLES = os.path.join(SRC, "samples")
-GOLDEN = os.path.join(HERE, "golden", "cuda")
+GOLDEN = os.path.join(HERE, "golden")
+
+# Every target is recorded. The first is recorded in full; for the others a
+# kernel whose source is the same as the first target's is marked so in the
+# index rather than written again, and only a source that differs gets a file.
+TARGETS = ("cuda", "hip")
 
 # The in-place build, the tests' helper modules (coverage.py imports
 # _device_functions), and the samples' common.py.
@@ -188,11 +196,11 @@ def slug(label, taken):
     return name
 
 
-def transcode(label, fn):
-    """(index entry, generated source or None) for one kernel."""
+def transcode(label, fn, target):
+    """(index entry, generated source or None) for one kernel and target."""
     pointers = {}
     try:
-        hc = hybridizer.processfunction(fn)
+        hc = hybridizer.processfunction(fn, target=target)
     except Exception as exc:  # noqa: BLE001 -- every refusal is recorded
         return {"label": label, "refused": normalise(str(exc), pointers)}, None
     raises = []
@@ -201,7 +209,7 @@ def transcode(label, fn):
         if len(entry) >= 4 and isinstance(entry[3], str):
             entry[3] = os.path.basename(entry[3])
         raises.append([normalise(x, pointers) if isinstance(x, str) else x for x in entry])
-    source = normalise(hc["cuda"], pointers)
+    source = normalise(hc["source"], pointers)
     return {
         "label": label,
         "target": hc.get("target"),
@@ -212,23 +220,31 @@ def transcode(label, fn):
 
 
 def generate(reverse=False):
-    """{group: (index, {filename: source})}, and the names skipped."""
+    """{(target, group): (index, {filename: source})}, and the names skipped."""
     found, skipped = kernels()
     order = list(reversed(found)) if reverse else found
     results = {}
-    for group, label, fn in order:
-        results[(group, label, id(fn))] = transcode(label, fn)
+    for target in TARGETS:
+        for group, label, fn in order:
+            results[(target, group, label, id(fn))] = transcode(label, fn, target)
 
-    out = {g: ([], {}) for g in GROUPS}
-    taken = {g: set() for g in GROUPS}
-    for group, label, fn in found:           # always written in source order
-        entry, source = results[(group, label, id(fn))]
-        index, files = out[group]
-        name = slug(label, taken[group])
-        entry = dict(entry, slug=name)
-        if source is not None:
-            files[name + ".cu"] = source
-        index.append(entry)
+    first = TARGETS[0]
+    out = {}
+    for target in TARGETS:
+        taken = {g: set() for g in GROUPS}
+        for g in GROUPS:
+            out[(target, g)] = ([], {})
+        for group, label, fn in found:       # always written in source order
+            entry, source = results[(target, group, label, id(fn))]
+            index, files = out[(target, group)]
+            name = slug(label, taken[group])
+            entry = dict(entry, slug=name)
+            if source is not None:
+                if target != first and source == results[(first, group, label, id(fn))][1]:
+                    entry["source"] = "same as %s" % first
+                else:
+                    files[name + ".cu"] = source
+            index.append(entry)
     return out, skipped
 
 
@@ -242,15 +258,17 @@ def index_text(index):
 
 
 def write(out):
-    for group, (index, files) in out.items():
-        directory = os.path.join(GOLDEN, group)
+    for (target, group), (index, files) in out.items():
+        directory = os.path.join(GOLDEN, target, group)
         if os.path.isdir(directory):
             shutil.rmtree(directory)
-        os.makedirs(directory)
+        if files:
+            os.makedirs(directory)
         for name, source in files.items():
             with open(os.path.join(directory, name), "w", encoding="utf-8", newline="") as f:
                 f.write(source)
-        with open(os.path.join(GOLDEN, group + ".json"), "w", encoding="utf-8", newline="") as f:
+        os.makedirs(os.path.join(GOLDEN, target), exist_ok=True)
+        with open(os.path.join(GOLDEN, target, group + ".json"), "w", encoding="utf-8", newline="") as f:
             f.write(index_text(index))
 
 
@@ -265,16 +283,16 @@ def read(path):
 def check(out, show=3):
     """The number of differences, each printed; the first `show` as diffs."""
     problems = []
-    for group, (index, files) in out.items():
-        directory = os.path.join(GOLDEN, group)
-        recorded = read(os.path.join(GOLDEN, group + ".json"))
+    for (target, group), (index, files) in out.items():
+        directory = os.path.join(GOLDEN, target, group)
+        recorded = read(os.path.join(GOLDEN, target, group + ".json"))
         if recorded != index_text(index):
-            problems.append(("%s.json" % group, recorded or "", index_text(index)))
+            problems.append(("%s/%s.json" % (target, group), recorded or "", index_text(index)))
         on_disk = set(os.listdir(directory)) if os.path.isdir(directory) else set()
         for name in sorted(on_disk | set(files)):
             old, new = read(os.path.join(directory, name)), files.get(name)
             if old != new:
-                problems.append(("%s/%s" % (group, name), old or "", new or ""))
+                problems.append(("%s/%s/%s" % (target, group, name), old or "", new or ""))
 
     for n, (name, old, new) in enumerate(problems):
         if n < show:
@@ -290,20 +308,25 @@ def check(out, show=3):
 
 def main(argv):
     out, skipped = generate(reverse="--reverse" in argv)
-    total = sum(len(index) for index, _ in out.values())
-    refused = sum(1 for index, _ in out.values() for e in index if "refused" in e)
-    summary = ", ".join("%s %d" % (g, len(out[g][0])) for g in GROUPS)
-    print("%d kernels (%s): %d transcoded, %d refused" % (total, summary, total - refused, refused))
+    for target in TARGETS:
+        indexes = [out[(target, g)][0] for g in GROUPS]
+        total = sum(len(index) for index in indexes)
+        refused = sum(1 for index in indexes for e in index if "refused" in e)
+        same = sum(1 for index in indexes for e in index if e.get("source", "").startswith("same as"))
+        summary = ", ".join("%s %d" % (g, len(out[(target, g)][0])) for g in GROUPS)
+        print("%s: %d kernels (%s): %d transcoded, %d refused%s" % (
+            target, total, summary, total - refused, refused,
+            "" if target == TARGETS[0] else "; %d with the same source as %s" % (same, TARGETS[0])))
     if skipped:
         print("not reachable by name, so not recorded: %s" % ", ".join(skipped))
 
     if "--check" in argv:
         n = check(out)
         if n:
-            print("%d file(s) differ from tests/golden/cuda; if the change is "
+            print("%d file(s) differ from tests/golden; if the change is "
                   "intended, run tests/golden_dump.py and commit the result" % n)
             return 1
-        print("generated source matches tests/golden/cuda")
+        print("generated source matches tests/golden")
         return 0
 
     write(out)

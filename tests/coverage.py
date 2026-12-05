@@ -94,7 +94,7 @@ MODULE_INF = float("inf")
 
 
 def case(label, expected, works=False, shape=None, dtype=None, view=None,
-         refused=None):
+         refused=None, may_fail=None):
     """Register a kernel. `works` is the recorded state, not an assertion of
     what ought to happen: flip it in the same commit that changes reality.
 
@@ -145,7 +145,7 @@ def case(label, expected, works=False, shape=None, dtype=None, view=None,
                 "case %r expects %d values from an array of %d; the rest "
                 "would be dropped without being checked"
                 % (label, len(expected), cells))
-        CASES.append((label, fn, expected, works, shape, dtype, view, refused))
+        CASES.append((label, fn, expected, works, shape, dtype, view, refused, may_fail))
         return fn
     return wrap
 
@@ -780,7 +780,7 @@ def k_complex(out):
     out[1] = z.imag
 
 
-@case("print()", [1.0], works=True)
+@case("print()", [1.0], works=True, may_fail={"hip": "device printf goes through hostcall, which needs PCIe atomics between host and GPU; a GPU without them refuses the launch (hipErrorIllegalState)"})
 def k_print(out):
     print("hello")
     out[0] = 1.0
@@ -2068,7 +2068,7 @@ def k_typed_wrong_dtype(out: NDArray[numpy.float64]):
 
 # The default spelling is not a CUDA function, so the case only compiles if
 # the CUDA one is the one emitted.
-@intrinsic("__not_a_cuda_function", returns=None, cuda="__threadfence")
+@intrinsic("__not_a_cuda_function", returns=None, cuda="__threadfence", hip="__threadfence")
 def fence_spelled_for_cuda():
     return None
 
@@ -2079,7 +2079,7 @@ def metal_only_barrier():
     return None
 
 
-@intrinsic_type("__not_a_cuda_type", cuda="threadIdx")
+@intrinsic_type("__not_a_cuda_type", cuda="threadIdx", hip="threadIdx")
 class thread_index_spelled_for_cuda(object):
     x: int = 0
 
@@ -2109,7 +2109,7 @@ def k_intrinsic_type_renamed(out):
 
 
 @case("an intrinsic with no spelling for cuda", [1.0],
-      refused="the intrinsic 'metal_only_barrier' has no spelling for target 'cuda'")
+      refused="the intrinsic 'metal_only_barrier' has no spelling for target")
 def k_intrinsic_no_cuda(out):
     out[0] = 1.0
     metal_only_barrier()
@@ -2134,11 +2134,9 @@ def run_case(label, fn, expected, shape, dtype, view):
     try:
         hc = hybridizer.processfunction(fn)
         if dump_wanted(label):
-            print("\n----- %s -----\n%s" % (label, hc["cuda"]))
-        stage = "nvrtc"
-        hc = hybridizer.cuda.cudajitcode(hc)
-        stage = "link"
-        hc = hybridizer.cuda.ptxlinkcode(hc)
+            print("\n----- %s -----\n%s" % (label, hc["source"]))
+        stage = "compile"
+        hc = hybridizer.compile(hc)
         stage = "launch"
         dt = numpy.float64 if dtype is None else dtype
         base = numpy.full(N if shape is None else shape, fill_for(dt), dtype=dt)
@@ -2159,27 +2157,35 @@ def run_case(label, fn, expected, shape, dtype, view):
 
 
 def main():
-    print("hybridizer", hybridizer.version(), " initcuda", hybridizer.cuda.initcuda())
+    backend = hybridizer.init()
+    print("hybridizer", hybridizer.version(), " backend", backend)
     print()
 
+    # A case's `may_fail` names the backends on which it depends on the
+    # machine rather than on hybridizer -- device printf on AMD needs PCIe
+    # atomics, for one. There a failure is reported with its reason and is
+    # not a regression, and a success is not news either.
     rows = []
     refusals = {}
-    for label, fn, expected, works, shape, dtype, view, refused in CASES:
+    for label, fn, expected, works, shape, dtype, view, refused, may_fail in CASES:
         stage, msg = run_case(label, fn, expected, shape, dtype, view)
-        rows.append((label, works, stage, msg))
+        excuse = (may_fail or {}).get(backend) if stage is not None else None
+        rows.append((label, works, stage, msg, excuse))
         if refused is not None:
             refusals[label] = (stage == "transcode") and (refused in msg)
 
     working = [r for r in rows if r[2] is None]
     # recorded ok and failed; or recorded as refused and was not, by name
-    broke = [r for r in rows if (r[2] is not None and r[1]) or
-             (r[0] in refusals and not refusals[r[0]])]
+    broke = [r for r in rows if r[4] is None and ((r[2] is not None and r[1]) or
+             (r[0] in refusals and not refusals[r[0]]))]
     fixed = [r for r in rows if r[2] is None and not r[1] and r[0] not in refusals]
 
-    for label, works, stage, msg in rows:
+    for label, works, stage, msg, excuse in rows:
         mark = "ok  " if stage is None else "FAIL"
         note = ""
-        if label in refusals:
+        if excuse is not None:
+            mark, note = "MAY ", "   <-- depends on the machine on %s: %s" % (backend, excuse)
+        elif label in refusals:
             mark = "REF " if refusals[label] else "FAIL"
             if not refusals[label]:
                 note = "   <-- REGRESSION, was recorded as refused by name"
@@ -2197,13 +2203,13 @@ def main():
 
     print()
     print("=== where the failures land ===")
-    for st in ("transcode", "nvrtc", "link", "launch", "verify"):
+    for st in ("transcode", "compile", "launch", "verify"):
         group = [r for r in rows if r[2] == st]
         if not group:
             continue
         print()
         print("-- %s (%d)" % (st, len(group)))
-        for label, _, _, msg in group:
+        for label, _, _, msg, _ in group:
             print("   %-42s %s" % (label, msg))
 
     if broke or fixed:
@@ -2211,13 +2217,13 @@ def main():
         if broke:
             print("RECORD MISMATCH: %d case(s) that were working, or refused "
                   "by name, no longer are:" % len(broke))
-            for label, _, stage, msg in broke:
+            for label, _, stage, msg, _ in broke:
                 print("   %-42s %s" % (label, "ran without being refused"
                                        if stage is None else "[%s] %s" % (stage, msg)))
         if fixed:
             print("RECORD MISMATCH: %d case(s) now work and are still recorded "
                   "as broken:" % len(fixed))
-            for label, _, _, _ in fixed:
+            for label, _, _, _, _ in fixed:
                 print("   %s" % label)
         return 1
 

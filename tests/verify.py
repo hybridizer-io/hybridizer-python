@@ -16,7 +16,7 @@ Five stages, in the order that puts the cheapest first:
   4  coverage matrix       one small kernel per language feature, each result
                            compared with a value computed by this interpreter.
   5  golden source         the CUDA generated for every kernel above, compared
-                           with tests/golden/cuda (golden_dump.py --check).
+                           with tests/golden (golden_dump.py --check).
 
 Exit code is the number of failed stages, so zero means everything the machine
 could run, ran.

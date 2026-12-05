@@ -66,7 +66,7 @@ missing. To run kernels you need the driver and NVRTC (`pip install
 | `python tests/ptx_equiv.py --out a.json` | A CUDA toolkit and an NVIDIA GPU |
 
 `golden_dump.py` compares the CUDA generated for every kernel of the tests
-and samples with `tests/golden/cuda`. A change that is meant to alter the
+and samples, for each target, with `tests/golden`. A change that is meant to alter the
 generated code rewrites those files in the same commit (`python
 tests/golden_dump.py`), and their diff is the review of what changed.
 `ptx_equiv.py` fingerprints the PTX of the same kernels, to compare two trees
