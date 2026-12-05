@@ -774,9 +774,13 @@ static void SetOwned(PyObject* dict, const char* key, PyObject* value)
 // happen to all of them.
 std::vector<CUDADeviceFunction*> CUDAKernelWriter::InDeclarationOrder()
 {
-	std::vector<CUDADeviceFunction*> waiting;
-	for (auto iter = _kernelFunctions.begin(); iter != _kernelFunctions.end(); ++iter)
-		waiting.push_back(iter->second);
+	// In the order they were found, which is the order of the source -- not
+	// the map's, which is the order of their PyObject* addresses and so of
+	// wherever the allocator put each function: the same kernel came out with
+	// its device functions the other way round on another machine.
+	// _functionsToProcess holds the same functions, appended as each one is
+	// registered.
+	std::vector<CUDADeviceFunction*> waiting(_functionsToProcess.begin(), _functionsToProcess.end());
 
 	std::vector<CUDADeviceFunction*> ordered;
 	bool progress = true;
