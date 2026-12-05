@@ -20,7 +20,7 @@ class CUDAKernelWriter
 	Hybridizer* _hybridizer;
 	std::vector<std::string> _statements;
 
-	/// The GPU language the module is written in. Never null.
+	/// The GPU language the module is written in, the backend's. Never null.
 	const TargetDialect* _dialect;
 
 	explicit CUDAKernelWriter(const TargetDialect* dialect);

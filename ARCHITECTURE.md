@@ -412,9 +412,9 @@ header.
 | `CUDAPython.cpp` | The extension module: the entry points, launch, the module cache |
 | `Runtime/Backend.h` | What the extension asks of a GPU runtime; nothing else names one |
 | `Runtime/Marshaller.h` | Python arguments to device parameters, and back |
-| `Backends/Cuda/CudaBackend.cpp` | The CUDA backend: the driver API and NVRTC |
+| `Backends/Cuda/CudaBackend.cpp` | The CUDA backend: its dialect, the driver API and NVRTC |
 | `Backends/Cuda/CudaApi.*` | The driver and NVRTC calls, declared here and loaded at run time |
-| `Transcoder/TargetDialect.*` | What the generated source spells differently per GPU language |
+| `Transcoder/TargetDialect.h` | What the generated source spells differently per GPU language; each backend owns its row |
 | `Transcoder/Hybridizer.*` | Expressions, statements, scopes and types |
 | `Transcoder/CUDAKernelWriter.*` | Functions, device functions, module assembly |
 | `Transcoder/HybType.*` | The transcoder's model of C++ types |

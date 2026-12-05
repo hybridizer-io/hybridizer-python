@@ -180,7 +180,6 @@ hybridizer = Extension(
         "Transcoder/CUDAKernel.cpp",
         "Transcoder/CUDAKernelWriter.cpp",
         "Transcoder/HybridPythonWriter.cpp",
-        "Transcoder/TargetDialect.cpp",
         "Backends/Cuda/CudaBackend.cpp",
         "Backends/Cuda/CudaApi.cpp",
         "Runtime/Backends.cpp",

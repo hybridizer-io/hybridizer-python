@@ -1207,8 +1207,12 @@ static void sg_ReturnStatementCallback(void* handle, const char* returntype)
 // 	InferTypeCallback it, AttributeSetterTypeCallback ast);
 
 CUDAKernelWriter::CUDAKernelWriter(const TargetDialect* dialect)
-	: _dialect(dialect != nullptr ? dialect : DefaultDialect())
+	: _dialect(dialect)
 {
+	// Every caller passes the backend's dialect; there is no default target
+	// down here, the entry points choose it.
+	if (_dialect == nullptr)
+		throw HybridPythonResult::INVALID_ARGUMENT;
 	// Passed typed, not as void*: the parameter list is the one thing here that
 	// has already gone wrong silently, and this is what makes the compiler check
 	// that each callback lands in the slot it belongs to.

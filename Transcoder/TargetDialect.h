@@ -8,6 +8,10 @@
 // shares. Data, not a class hierarchy -- each field is one place in the
 // generated source, and a target is a row of strings.
 //
+// The transcoder (Python to C++) is shared; each backend owns its row, beside
+// the rest of what is specific to its vendor (Backends/<vendor>/), and hands
+// it over through Backend::dialect(). The transcoder only reads it.
+//
 // Only the fields CUDA needs today are here. HIP will reuse CUDA's spellings
 // with its own name; Metal will need more (a thread context passed to device
 // functions, an argument block for the entry point, see
@@ -35,11 +39,3 @@ struct TargetDialect
 	const char* sharedQualifier;
 };
 
-// The dialect of a target, or nullptr for a name this build does not know.
-const TargetDialect* DialectNamed(const std::string& name);
-
-// CUDA: what processfunction targets when nothing says otherwise.
-const TargetDialect* DefaultDialect();
-
-// "cuda", or "cuda, hip" -- for the message that refuses an unknown target.
-std::string KnownDialectNames();

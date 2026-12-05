@@ -959,7 +959,7 @@ struct Hybridizer
 	void* _handle;
 
 	// The GPU language being written; set by the writer that owns this.
-	const TargetDialect* _dialect = DefaultDialect();
+	const TargetDialect* _dialect = nullptr;
 
 	// callbacks
 	LinePrinterCallback _funcDeclPrinterCallback;

@@ -278,6 +278,18 @@ static void UnMapData(void* source)
 }
 namespace hybpy
 {
+	// What the transcoder writes for CUDA. Each string is exactly what the
+	// writer used to spell out, spaces included: tests/golden_dump.py holds
+	// the generated CUDA to the byte.
+	static const TargetDialect kCudaDialect = {
+		"cuda",
+		"#include <hybpython.cuh>\n",
+		"__device__",
+		"extern \"C\" \n",
+		"__global__ void",
+		"__shared__",
+	};
+
 	// Opaque to the core: a CUmodule and a CUfunction, cast.
 	static CUmodule AsCu(Module* m) { return reinterpret_cast<CUmodule>(m); }
 	static CUfunction AsCu(Kernel* k) { return reinterpret_cast<CUfunction>(k); }
@@ -338,7 +350,7 @@ namespace hybpy
 	public:
 		const char* name() const override { return "cuda"; }
 		const char* codeLabel() const override { return "CUresult"; }
-		const TargetDialect* dialect() const override { return DialectNamed("cuda"); }
+		const TargetDialect* dialect() const override { return &kCudaDialect; }
 
 		bool available(std::string* detail) override
 		{

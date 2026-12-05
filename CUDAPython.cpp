@@ -150,11 +150,18 @@ static const TargetDialect* DialectArgument(PyObject* target)
 	const char* name = PyUnicode_AsUTF8(target);
 	if (name == nullptr)
 		return nullptr;
-	const TargetDialect* dialect = DialectNamed(name);
-	if (dialect == nullptr)
+	// A target is a backend's: its dialect is what the transcoder writes.
+	hybpy::Backend* backend = hybpy::BackendNamed(name);
+	if (backend == nullptr)
+	{
+		std::string known;
+		for (hybpy::Backend* b : hybpy::AllBackends())
+			known += std::string(known.empty() ? "" : ", ") + b->name();
 		PyErr_Format(PyExc_ValueError, "unknown target '%s'; this build knows: %s",
-			name, KnownDialectNames().c_str());
-	return dialect;
+			name, known.c_str());
+		return nullptr;
+	}
+	return backend->dialect();
 }
 
 // processfunction(function, target="cuda")

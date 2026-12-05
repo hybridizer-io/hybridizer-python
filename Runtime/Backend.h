@@ -1,10 +1,12 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 #pragma once
 
-// What the extension asks of a GPU runtime: a context, a compiler, modules,
-// memory, a launch, and the cell a raising thread writes to. CUDA is the only
-// implementation so far (Backends/Cuda); HIP and Metal will be the next ones
-// (docs/plan-backends.md).
+// A backend is everything specific to one GPU vendor: the dialect the shared
+// transcoder writes for it, and what the extension asks of its runtime -- a
+// context, a compiler, modules, memory, a launch, and the cell a raising
+// thread writes to. Its prelude (hybridizer/include/hybpython.<name>.h) ships
+// with the package. CUDA is the only one so far (Backends/Cuda); HIP and Metal
+// will be the next ones (docs/plan-backends.md).
 //
 // The scope is the calls the extension actually makes, not a GPU API: no
 // streams beyond the one launch is handed, no events, no peer access.

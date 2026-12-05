@@ -286,7 +286,7 @@ fix. The usual cases:
 | `init` says the CUDA driver could not be loaded | The driver's own library (`nvcuda.dll`, `libcuda.so.1`) was not found: install the NVIDIA driver |
 | `hybridizer is not installed` | `pip install -r requirements.txt`, in the virtual environment you run from |
 | pip tries to *build* hybridizer, and fails | There is no wheel for your platform or Python: use Windows x64 or Linux x86_64 with CPython 3.9 to 3.14 |
-| `not implemented: ...` or `invalid argument: ...` from `processfunction` | A construct the transcoder does not take. The message names it; see "Things worth knowing" |
+| `not implemented: ...` or `invalid argument: ...` from `processfunction` | A construct hybridizer cannot translate. The message names it; see "Things worth knowing" |
 | `launch: the kernel failed: CUDA_ERROR_LAUNCH_FAILED (CUresult 719)` | The kernel stopped on the GPU: a float index whose type was only known at run time, a value of the wrong type, or an index out of bounds in a kernel compiled without the check. Restart Python: the GPU context does not survive it |
 
 ## For AI agents
