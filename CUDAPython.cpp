@@ -321,6 +321,8 @@ static const char* const kRuntimeHeaders[] = {
 	"hybpython.cuh",       // the switch: the target's prelude, then the core
 	"hybpython.cuda.h",    // the CUDA prelude
 	"hybpython.hip.h",     // the HIP prelude
+	"hybpython.metal.h",   // the Metal prelude
+	"hyb_double.metal.h",  // binary64 in software, which the Metal prelude includes
 	"hybpython.core.h",    // the Python semantics, shared by every target
 };
 
