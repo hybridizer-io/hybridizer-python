@@ -103,32 +103,32 @@ namespace hybridizer
 	namespace python
 	{
 		#pragma region integral
-		template<typename T> struct is_integral { const static bool value = false; };
-		template<> struct is_integral<char> { const static bool value = true; };
-		template<> struct is_integral<unsigned char> { const static bool value = true; };
-		template<> struct is_integral<short> { const static bool value = true; };
-		template<> struct is_integral<unsigned short> { const static bool value = true; };
-		template<> struct is_integral<int> { const static bool value = true; };
-		template<> struct is_integral<unsigned int> { const static bool value = true; };
-		template<> struct is_integral<long> { const static bool value = true; };
-		template<> struct is_integral<unsigned long> { const static bool value = true; };
-		template<> struct is_integral<long long> { const static bool value = true; };
-		template<> struct is_integral<unsigned long long> { const static bool value = true; };
+		template<typename T> struct is_integral { enum { value = false }; };
+		template<> struct is_integral<char> { enum { value = true }; };
+		template<> struct is_integral<unsigned char> { enum { value = true }; };
+		template<> struct is_integral<short> { enum { value = true }; };
+		template<> struct is_integral<unsigned short> { enum { value = true }; };
+		template<> struct is_integral<int> { enum { value = true }; };
+		template<> struct is_integral<unsigned int> { enum { value = true }; };
+		template<> struct is_integral<long> { enum { value = true }; };
+		template<> struct is_integral<unsigned long> { enum { value = true }; };
+		template<> struct is_integral<long long> { enum { value = true }; };
+		template<> struct is_integral<unsigned long long> { enum { value = true }; };
 		#pragma endregion
 		#pragma region is_orderable
-		template<typename T> struct is_orderable { const static bool value = false; };
-		template<> struct is_orderable<char> { const static bool value = true; };
-		template<> struct is_orderable<unsigned char> { const static bool value = true; };
-		template<> struct is_orderable<short> { const static bool value = true; };
-		template<> struct is_orderable<unsigned short> { const static bool value = true; };
-		template<> struct is_orderable<int> { const static bool value = true; };
-		template<> struct is_orderable<unsigned int> { const static bool value = true; };
-		template<> struct is_orderable<long> { const static bool value = true; };
-		template<> struct is_orderable<unsigned long> { const static bool value = true; };
-		template<> struct is_orderable<long long> { const static bool value = true; };
-		template<> struct is_orderable<unsigned long long> { const static bool value = true; };
-		template<> struct is_orderable<float> { const static bool value = true; };
-		template<> struct is_orderable<double> { const static bool value = true; };
+		template<typename T> struct is_orderable { enum { value = false }; };
+		template<> struct is_orderable<char> { enum { value = true }; };
+		template<> struct is_orderable<unsigned char> { enum { value = true }; };
+		template<> struct is_orderable<short> { enum { value = true }; };
+		template<> struct is_orderable<unsigned short> { enum { value = true }; };
+		template<> struct is_orderable<int> { enum { value = true }; };
+		template<> struct is_orderable<unsigned int> { enum { value = true }; };
+		template<> struct is_orderable<long> { enum { value = true }; };
+		template<> struct is_orderable<unsigned long> { enum { value = true }; };
+		template<> struct is_orderable<long long> { enum { value = true }; };
+		template<> struct is_orderable<unsigned long long> { enum { value = true }; };
+		template<> struct is_orderable<float> { enum { value = true }; };
+		template<> struct is_orderable<double> { enum { value = true }; };
 		#pragma endregion
 		#pragma region enable_if
 		template<bool val, typename T = void> struct enable_if {};
@@ -2077,7 +2077,7 @@ namespace hybridizer
 			// As many axes as there are indices, which is also the rank the
 			// array has to have: the marshaller puts its rank in the type tag,
 			// and a mismatch means the kernel and the caller disagree.
-			static const int rank = (int)(sizeof...(index_t));
+			enum { rank = (int)(sizeof...(index_t)) };
 
 			hyb_hd static void set(thing ar, value_t v, index_t ... i)
 			{
