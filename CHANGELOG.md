@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Added
+
+- `In` and `Out`, exported from `hybridizer`, say which way a kernel's array
+  parameter goes, as C#'s `[In]` and `[Out]` do: `x: In[NDArray[numpy.float64]]`,
+  `y: Out[NDArray[numpy.float64]]`, or a bare `In` / `Out` for an untyped array
+  or a list. With `launch(..., arrays="copy")` an `In` array is not copied
+  back and an `Out` array is not copied to the device; views of one array
+  are sent if one is not `Out` and brought back if one is not `In`. An `In`
+  list is not read back. In the default mapped mode nothing is copied, and a
+  direction changes no transfer. The kernel dict records the directions as
+  `argdirections`, beside `argtypes`.
+- Refused when the kernel is transcoded, naming the parameter: a store into
+  an `In` parameter in the function that declares it, and `In` or `Out`
+  around anything but `NDArray[...]` (`Out[int]`). Refused by `launch`,
+  naming its position: an `Out` parameter given a number, a tuple or a
+  read-only array.
+
 ### Removed
 
 - The `Hyb_Py*` functions the extension exported (`PythonCAPI.cpp`), which

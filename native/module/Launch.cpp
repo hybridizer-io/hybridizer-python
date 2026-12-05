@@ -231,6 +231,9 @@ PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwargs)
 		}
 	}
 	PyObject* arglist = PyDict_Check(kernel) ? PyDict_GetItemString(kernel, "argtypes") : nullptr;
+	// Which way each parameter goes. A dict without it -- a lambda's, one
+	// made before the key existed -- goes both ways everywhere, as it did.
+	PyObject* directions = PyDict_Check(kernel) ? PyDict_GetItemString(kernel, "argdirections") : nullptr;
 	PyObject* kernelnameobject = PyDict_Check(kernel) ? PyDict_GetItemString(kernel, "kernelname") : nullptr;
 	if ((arglist == nullptr) || !PyList_Check(arglist) ||
 		(kernelnameobject == nullptr) || !PyUnicode_Check(kernelnameobject))
@@ -268,6 +271,8 @@ PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwargs)
 		PyErr_Format(PyExc_ValueError, "launch: a kernel can take at most %zd arguments", MAX_PARAMS);
 		return nullptr;
 	}
+	if ((directions != nullptr) && (!PyList_Check(directions) || (PyList_GET_SIZE(directions) != nparams)))
+		directions = nullptr;
 
 	// Owned by the kernel dict, not by this call: see CachedModule. It was
 	// loaded on each launch and never unloaded, which is ten megabytes of
@@ -293,8 +298,18 @@ PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwargs)
 		{
 			PyObject* arg = PyTuple_GET_ITEM(args, firstParamArgID + k);
 			std::string expectedType = KernelWriter::TO_STRING(PyList_GET_ITEM(arglist, k));
+			Marshaller::Direction direction = Marshaller::Direction::InOut;
+			PyObject* way = (directions != nullptr) ? PyList_GET_ITEM(directions, k) : nullptr;
+			if ((way != nullptr) && PyUnicode_Check(way))
+			{
+				if (PyUnicode_CompareWithASCIIString(way, "in") == 0)
+					direction = Marshaller::Direction::In;
+				else if (PyUnicode_CompareWithASCIIString(way, "out") == 0)
+					direction = Marshaller::Direction::Out;
+			}
 			kpaddr[(size_t)k] = &kernelparams[(size_t)k];
-			marshaller.MarshalForType(expectedType, arg, (char*)&kernelparams[(size_t)k]);
+			marshaller.MarshalParameter(expectedType, direction, arg, (char*)&kernelparams[(size_t)k],
+				(int)k + 1);
 		}
 		catch (HybridPythonResult er)
 		{
@@ -509,4 +524,14 @@ PyObject* hybridizer_inspect(PyObject* self, PyObject* args)
 		return NULL;
 
 	return PyLong_FromLong(42);
+}
+
+// _transfer_info(): (to the device, back to the host), the bytes of array
+// data launch(..., arrays="copy") has copied since the extension was loaded.
+// Internal: what the tests of In and Out read, since an array that was not
+// copied can hold the same numbers as one that was.
+PyObject* hybridizer_transfer_info(PyObject* self, PyObject* args)
+{
+	return Py_BuildValue("(KK)", (unsigned long long)Marshaller::BytesToDevice(),
+		(unsigned long long)Marshaller::BytesToHost());
 }

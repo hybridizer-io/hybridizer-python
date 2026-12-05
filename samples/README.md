@@ -238,6 +238,9 @@ numpy arrays are mapped into the GPU's address space for the launch, so the
 result is simply in `y` when `launch` returns. Passing `arrays="copy"` to
 `launch` copies them to the GPU and back instead, which is faster for a kernel
 that reads its arrays at random or returns to the same cells from far away.
+Then `In` and `Out` on a parameter save the copy it does not need: an
+`x: In[NDArray[numpy.float64]]` is not copied back, a `y: Out[...]` is not
+copied to the GPU (see below).
 `print(hc["source"])` after `processfunction` shows the source generated for
 the GPU.
 
@@ -262,6 +265,9 @@ seconds = k.launch(grid=(128, 1), block=(256, 1), args=(n, 2.0, x, y))
 - **Typed arrays.** `a: NDArray[numpy.float64]` (from `numpy.typing`) tells
   the kernel what the array holds. Optional, and worth it in a kernel that
   spends its time computing: see the note below.
+- **In and Out**, imported from `hybridizer`, say which way an array goes:
+  `x: In[NDArray[numpy.float64]]`, `y: Out[NDArray[numpy.float64]]`, or a bare
+  `x: In` for an array that is not typed. See the note below.
 - **Python arithmetic and control flow**: `+ - * / // % **`, bitwise
   operators, comparisons (chained ones too), `and`/`or`/`not`,
   `x if c else y`, `if`/`elif`/`else`, `while`, `for ... in range(...)`,
@@ -306,6 +312,15 @@ seconds = k.launch(grid=(128, 1), block=(256, 1), args=(n, 2.0, x, y))
   `uint32`, `uint16`, `uint8`, `bool_`), and `launch` refuses an array of any
   other dtype by name. A buffer from `shared(numpy.float32, 256)` is typed
   already.
+- **`In` and `Out` save copies with `arrays="copy"`.** An `In` array is
+  copied to the GPU and not back; an `Out` array is not copied there, only
+  back, so a cell the kernel does not write comes back as whatever the GPU's
+  memory held. Mapped, the default, nothing is copied and they change
+  nothing. A store into an `In` parameter (`x[i] = ...`) is refused when the
+  kernel is compiled; one made by a function it hands the array to is not
+  seen. `Out` on a number (`n: Out[int]`) is refused, and so is `launch`
+  given a number, a tuple or a read-only array for an `Out` parameter. An
+  `In` list is not read back.
 - **Array indices must be integers**, as in numpy. `a[i / 2]` is refused when
   the kernel is compiled, with a message saying so; write `a[i // 2]` or
   `a[int(x)]`.

@@ -165,7 +165,8 @@ void Marshaller::FinishArrays()
 				const size_t end = (size_t)(p.low - last.low) + p.span;
 				if (end > last.span)
 					last.span = end;
-				last.writeback = last.writeback || !p.readonly;
+				last.upload = last.upload || p.upload || !p.dense;
+				last.writeback = last.writeback || p.writeback;
 				regionof[order[k]] = arrayregions.size() - 1;
 				continue;
 			}
@@ -174,7 +175,8 @@ void Marshaller::FinishArrays()
 		region.low = p.low;
 		region.span = p.span;
 		region.device = 0;
-		region.writeback = !p.readonly;
+		region.upload = p.upload || !p.dense;
+		region.writeback = p.writeback;
 		region.mapped = false;
 		arrayregions.push_back(region);
 		regionof[order[k]] = arrayregions.size() - 1;
@@ -201,11 +203,14 @@ void Marshaller::FinishArrays()
 				" bytes of device memory for a numpy argument; arrays=\"map\" needs none");
 			throw 1;
 		}
+		if (!region.upload)
+			continue;
 		if (!backend.toDevice(region.device, region.low, region.span).ok())
 		{
 			PushError("Could not copy a numpy argument to the device");
 			throw 1;
 		}
+		BytesToDevice() += region.span;
 	}
 
 	for (size_t k = 0; k < pendingarrays.size(); ++k)
@@ -237,9 +242,13 @@ void Marshaller::ReleaseArrays()
 			backend.unmapHost(region.low);
 			continue;
 		}
-		if (region.writeback &&
-			!backend.toHost(region.low, region.device, region.span).ok())
-			failed = true;
+		if (region.writeback)
+		{
+			if (backend.toHost(region.low, region.device, region.span).ok())
+				BytesToHost() += region.span;
+			else
+				failed = true;
+		}
 		backend.release(region.device);
 	}
 	arrayregions.clear();
@@ -365,9 +374,19 @@ void* Marshaller::MapNumpyArray(PyObject* item, int* ndim_out, int* dtype_out)
 		*dtype_out = dtype;
 	}
 
+	// The same array passed again -- the same object, which is one range --
+	// adds the way this argument goes to the ways it already went.
 	auto found = ghosts.find(item);
 	if (found != ghosts.end())
+	{
+		for (PendingArray& p : pendingarrays)
+			if (p.descriptor == (*found).second)
+			{
+				p.upload = p.upload || (direction != Direction::Out);
+				p.writeback = p.writeback || (!p.readonly && (direction != Direction::In));
+			}
 		return (void*)(uintptr_t)((*found).second);
+	}
 
 	// PyObject_GetBuffer with PyBUF_STRIDES, not the array's .data
 	// attribute. .data builds a memoryview, and a memoryview only exists
@@ -424,6 +443,7 @@ void* Marshaller::MapNumpyArray(PyObject* item, int* ndim_out, int* dtype_out)
 	// is computed rather than assumed to be buf.
 	int64_t minoff = 0;
 	int64_t maxoff = 0;
+	size_t cells = 1;
 	for (int k = 0; k < ndim; ++k)
 	{
 		if (data->shape[k] <= 0)
@@ -432,6 +452,7 @@ void* Marshaller::MapNumpyArray(PyObject* item, int* ndim_out, int* dtype_out)
 				"there is no memory to map");
 			throw 1;
 		}
+		cells *= (size_t)(data->shape[k]);
 		const int64_t extent = ((int64_t)(data->shape[k]) - 1) * (int64_t)(data->strides[k]);
 		if (extent < 0)
 			minoff += extent;
@@ -482,6 +503,9 @@ void* Marshaller::MapNumpyArray(PyObject* item, int* ndim_out, int* dtype_out)
 	pending.span = span;
 	pending.minoff = minoff;
 	pending.readonly = (data->readonly != 0);
+	pending.dense = (cells * (size_t)(data->itemsize) == span);
+	pending.upload = (direction != Direction::Out);
+	pending.writeback = !pending.readonly && (direction != Direction::In);
 	pendingarrays.push_back(pending);
 
 	ghosts[item] = d_ar;
@@ -529,14 +553,38 @@ void Marshaller::UnMapList(PyObject* item)
 	}
 }
 
+// What a sequence holds is marshalled going the sequence's way when that is
+// In, and both ways otherwise; see Marshaller::direction. Restored on the
+// way out, since a sequence is marshalled in the middle of its parent's
+// items.
+struct NestedDirection
+{
+	Marshaller::Direction& direction;
+	const Marshaller::Direction saved;
+	explicit NestedDirection(Marshaller::Direction& d)
+		: direction(d), saved(d)
+	{
+		if (d != Marshaller::Direction::In)
+			d = Marshaller::Direction::InOut;
+	}
+	~NestedDirection() { direction = saved; }
+};
+
 void* Marshaller::MapList(PyObject* item) // -- static mapping... => cannot modify list length
 {
+	// Read back unless every argument it is passed as is In.
+	const bool back = (direction != Direction::In);
 	auto found = ghosts.find(item);
 	if (found != ghosts.end())
+	{
+		listreadback[item] = listreadback[item] || back;
 		return (void*)(uintptr_t)((*found).second);
+	}
 
 	if (!PyList_Check(item))
 		throw HybridPythonResult::INVALID_ARGUMENT;
+	listreadback[item] = back;
+	NestedDirection nested(direction);
 
 	hybpy::devptr d_ar;
 	if (!backend.alloc(sizeof(pylist), &d_ar).ok())
@@ -589,6 +637,7 @@ void* Marshaller::MapTuple(PyObject* item)
 
 	if (!PyTuple_Check(item))
 		throw HybridPythonResult::INVALID_ARGUMENT;
+	NestedDirection nested(direction);
 
 	hybpy::devptr d_ar;
 	if (!backend.alloc(sizeof(pylist), &d_ar).ok())
@@ -668,6 +717,53 @@ std::string Marshaller::GetFunctionOrLambdaDeviceName(PyObject* item)
 		throw HybridPythonResult::CANNOT_FIND_LAMBDA_POINTER_NAME;
 	}
 	return KernelWriter::TO_STRING(lambdapointername);
+}
+
+void Marshaller::MarshalParameter(const std::string& expectedType, Direction parameterdirection,
+	PyObject* item, char* current, int position)
+{
+	if (parameterdirection == Direction::Out)
+	{
+		// A numpy scalar or a zero-axis array is a number here, see
+		// UnboxNumpyScalar.
+		PyObject* scalar = UnboxNumpyScalar(item);
+		const bool number = (scalar != nullptr);
+		Py_XDECREF(scalar);
+		const bool array = !number && IsInstanceNamed(item, "numpy.ndarray");
+		if (!array && !PyList_Check(item))
+		{
+			PushError("Parameter " + std::to_string(position) + " is annotated Out and was "
+				"given a " + Py_TYPE(item)->tp_name + ", which nothing is copied back into; "
+				"Out is for an array or a list");
+			throw 1;
+		}
+		if (array)
+		{
+			Py_buffer view;
+			if (PyObject_GetBuffer(item, &view, PyBUF_STRIDES) != 0)
+				PyErr_Clear();   // MapNumpyArray says why
+			else
+			{
+				const bool readonly = (view.readonly != 0);
+				PyBuffer_Release(&view);
+				if (readonly)
+				{
+					PushError("Parameter " + std::to_string(position) + " is annotated Out and "
+						"was given a read-only array, which is never copied back; make it "
+						"writeable, or remove Out");
+					throw 1;
+				}
+			}
+		}
+	}
+	direction = parameterdirection;
+	struct Reset
+	{
+		Direction& d;
+		~Reset() { d = Direction::InOut; }
+	} reset = { direction };
+	(void)reset;
+	MarshalForType(expectedType, item, current);
 }
 
 char* Marshaller::MarshalForType(const std::string& expectedType, PyObject* item, char* current)
@@ -882,7 +978,10 @@ void Marshaller::UnMarshal(PyObject* item)
 	else if (::strcmp(item->ob_type->tp_name, "list") == 0)
 	{
 		ghosts.erase(item); // in case it self-refs
-		UnMapList(item);
+		// An In list is not read back, and neither is what it holds: its
+		// arrays and lists are released with the marshaller.
+		if (listreadback[item])
+			UnMapList(item);
 		FreeGarbage(item);
 	}
 	else if (::strcmp(item->ob_type->tp_name, "tuple") == 0)

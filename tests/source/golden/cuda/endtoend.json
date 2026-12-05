@@ -290,5 +290,104 @@
   "raises": [],
   "slug": "add-one-to-both",
   "target": "cuda"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "plus_one",
+  "label": "plus_one",
+  "raises": [],
+  "slug": "plus-one",
+  "target": "cuda"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "plus_one_typed",
+  "label": "plus_one_typed",
+  "raises": [],
+  "slug": "plus-one-typed",
+  "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "plus_one_both_ways",
+  "label": "plus_one_both_ways",
+  "raises": [],
+  "slug": "plus-one-both-ways",
+  "target": "cuda"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "write_in_elsewhere",
+  "label": "write_in_elsewhere",
+  "raises": [],
+  "slug": "write-in-elsewhere",
+  "target": "cuda"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "out",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "twos",
+  "label": "twos",
+  "raises": [],
+  "slug": "twos",
+  "target": "cuda"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "sum_of",
+  "label": "sum_of",
+  "raises": [],
+  "slug": "sum-of",
+  "target": "cuda"
  }
 ]

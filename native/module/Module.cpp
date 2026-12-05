@@ -325,11 +325,14 @@ static PyMethodDef HybridizerMethods[] = {
 		"	shared,stream define shared memory amount (in bytes) and cuda stream \n"
 		"	*{kernelfunctionarguments} stands for all arguments in function call \n"
 		"	arrays is \"map\" to page-lock numpy arrays and map them to the device, \n"
-		"	or \"copy\" to copy them there and back; a read-only array is not copied back"
+		"	or \"copy\" to copy them there and back; a read-only array or an In parameter \n"
+		"	is not copied back, and an Out parameter is not copied there"
 		""},
 	{"_disassemble", hybridizer_disassemble, METH_VARARGS, "INTERNAL USE ONLY." },
 	{"_inspect", hybridizer_inspect, METH_VARARGS, "INTERNAL USE ONLY." },
 	{"_memory_info", hybridizer_memory_info, METH_NOARGS, "INTERNAL USE ONLY: (free, total) device bytes." },
+	{"_transfer_info", hybridizer_transfer_info, METH_NOARGS,
+		"INTERNAL USE ONLY: (to the device, back to the host) array bytes copied by arrays=\"copy\"." },
 
 	 // ...
     {NULL, NULL, 0, NULL}        /* Sentinel */

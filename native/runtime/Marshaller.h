@@ -23,6 +23,30 @@ struct Marshaller
 
 	explicit Marshaller(hybpy::Backend& b) : backend(b) {}
 
+	// Which way a parameter goes, from In[...] or Out[...] around its
+	// annotation: the kernel dict's "argdirections". Both ways unless it
+	// says otherwise.
+	enum class Direction
+	{
+		InOut,
+		In,
+		Out,
+	};
+
+	// The direction of the argument being marshalled. What a list or a tuple
+	// holds takes its direction from the sequence when that is In -- nothing
+	// of an In argument comes back -- and goes both ways otherwise: the
+	// cells of a list carry the type tags the device reads, so an Out list
+	// is still copied in.
+	Direction direction = Direction::InOut;
+
+	// Array bytes copied to the device and back by arrays="copy", since the
+	// extension was loaded: what the tests read, through _transfer_info, to
+	// tell an array that was not copied from one that only came back the
+	// same. Descriptors and lists are not counted.
+	static uint64_t& BytesToDevice() { static uint64_t n = 0; return n; }
+	static uint64_t& BytesToHost() { static uint64_t n = 0; return n; }
+
 	// TODO : merge with hybpython.cuh => single source code !!!
 	// Mirrors hybpython::npshape. numpyndarray<dim> is a double* followed by
 	// dim of these, and dim is only known at run time here, so the struct that
@@ -139,6 +163,9 @@ struct Marshaller
 		size_t span;
 		int64_t minoff;           // buf - low is -minoff, see MapNumpyArray
 		bool readonly;
+		bool dense;               // its cells cover the whole of its span
+		bool upload;              // one argument it was passed as is not Out
+		bool writeback;           // one is not In, and the array is writable
 	};
 	std::vector<PendingArray> pendingarrays;
 
@@ -147,6 +174,7 @@ struct Marshaller
 		char* low;
 		size_t span;
 		hybpy::devptr device;
+		bool upload;      // copied, and something in it is read
 		bool writeback;   // copied, and something in it may be written
 		bool mapped;      // page-locked rather than copied
 	};
@@ -166,6 +194,12 @@ struct Marshaller
 
 	// Maps or copies every array met so far, one merged range at a time, and
 	// tells each array's descriptor where its cells are. See copyarrays.
+	//
+	// Copied, a range is uploaded unless every view in it is Out: then the
+	// device block is allocated and left as it is. An Out view that does not
+	// cover its whole span -- a[::2], a column -- is uploaded all the same,
+	// because the copy back covers the span, and would otherwise bring the
+	// cells between its own back as whatever the device block held.
 	void FinishArrays();
 
 	// Brings back what the kernel wrote into the copies, releases them, and
@@ -174,8 +208,21 @@ struct Marshaller
 	// A read-only array is not brought back: nothing the kernel was entitled
 	// to write is in it, and the copy is most of what an input costs. That
 	// is how a caller says "this one is an input" -- a.flags.writeable =
-	// False -- in numpy's own words rather than in a new argument.
+	// False -- in numpy's own words rather than in a new argument. An In
+	// parameter says the same from the kernel's side. A range comes back if
+	// any view in it is neither.
 	void ReleaseArrays();
+
+	// One of launch's arguments, for parameter `position` (from 1), going
+	// the way its annotation says. Out is refused, naming the parameter, for
+	// an argument that has no way back: anything but an array or a list, or
+	// a read-only array.
+	void MarshalParameter(const std::string& expectedType, Direction parameterdirection,
+		PyObject* item, char* current, int position);
+
+	// Whether a list is read back after the launch: unless every argument it
+	// was passed as is In.
+	std::map<PyObject*, bool> listreadback;
 
 	void FreeGarbage(PyObject* item);
 

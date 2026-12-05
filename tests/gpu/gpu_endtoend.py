@@ -1392,6 +1392,7 @@ def main():
     run_targets()
     run_overlapping_views()
     run_neutral_api()
+    run_directions()
 
     km = build_mandelbrot()
     if km is not None:
@@ -1445,6 +1446,179 @@ def float64_refused(k, n, values, counts, bins):
             raise
         return "; float64 refused"
     raise AssertionError("an atomic add on a float64 cell was not refused")
+
+
+
+# --------------------------------------------------------------------------
+# In and Out: what arrays="copy" sends and brings back. Down here so that no
+# kernel line the golden files record moved. What an array holds cannot tell
+# a copy that was skipped from one that brought back the same numbers, so the
+# bytes are counted: _transfer_info() is the array data the marshaller has
+# copied each way since the extension was loaded.
+# --------------------------------------------------------------------------
+
+from hybridizer import In, Out  # noqa: E402
+
+
+def plus_one_typed(n: int, x: In[NDArray[numpy.float64]], y: Out[NDArray[numpy.float64]]):
+    k = threadIdx.x + blockIdx.x * blockDim.x
+    if k < n:
+        y[k] = x[k] + 1.0
+
+
+def plus_one_both_ways(n: int, x: NDArray[numpy.float64], y: NDArray[numpy.float64]):
+    k = threadIdx.x + blockIdx.x * blockDim.x
+    if k < n:
+        y[k] = x[k] + 1.0
+
+
+def plus_one(n: int, x: In, y: Out):
+    k = threadIdx.x + blockIdx.x * blockDim.x
+    if k < n:
+        y[k] = x[k] + 1.0
+
+
+def twos(n: int, x: Out, y: Out):
+    k = threadIdx.x + blockIdx.x * blockDim.x
+    if k < n:
+        y[k] = 2.0
+
+
+def sum_of(n: int, x: In, y: In, out: Out):
+    k = threadIdx.x + blockIdx.x * blockDim.x
+    if k < n:
+        out[k] = x[k] + y[k]
+
+
+def set_cell(a, k, v):
+    a[k] = v
+    return 0
+
+
+def write_in_elsewhere(n: int, x: In, y):
+    # Not a store into x, so not refused: what x is handed to is not followed.
+    k = threadIdx.x + blockIdx.x * blockDim.x
+    if k < n:
+        set_cell(x, k, -1.0)
+        y[k] = x[k]
+
+
+def transferred(k, *args, **options):
+    """(bytes to the device, bytes back) for one launch of k."""
+    up, down = hybridizer._hybridizer._transfer_info()
+    k.launch(((args[0] + 255) // 256, 1), (256, 1), *args, **options)
+    after = hybridizer._hybridizer._transfer_info()
+    return after[0] - up, after[1] - down
+
+
+def expect(what, got, want):
+    if got != want:
+        raise AssertionError("%s: %r bytes (to the device, back), expected %r" % (what, got, want))
+
+
+@stage("In and Out: what arrays=\"copy\" moves")
+def run_directions():
+    n = 1000
+    size = 8 * n
+
+    # Separate arrays: In is only sent, Out only brought back, and without
+    # either both go both ways -- which is what proves the count counts.
+    # Each kernel is named where hybridkernel is called, for golden_dump.py.
+    for k in (hybridkernel(plus_one_typed), hybridkernel(plus_one)):
+        name = k.hc["kernelname"]
+        x, y = numpy.arange(float(n)), numpy.full(n, 7.0)
+        expect(name, transferred(k, n, x, y, arrays="copy"), (size, size))
+        if not numpy.array_equal(y, numpy.arange(float(n)) + 1.0):
+            raise AssertionError("%s, copied: %s" % (name, y[:4]))
+        x, y = numpy.arange(float(n)), numpy.full(n, 7.0)
+        expect(name + ", mapped", transferred(k, n, x, y), (0, 0))
+        if not numpy.array_equal(y, numpy.arange(float(n)) + 1.0):
+            raise AssertionError("%s, mapped: %s" % (name, y[:4]))
+    k = hybridkernel(plus_one_both_ways)
+    expect("neither", transferred(k, n, numpy.arange(float(n)), numpy.zeros(n), arrays="copy"),
+           (2 * size, 2 * size))
+
+    # A read-only array is still an input, In or not.
+    x = numpy.arange(float(n))
+    x.flags.writeable = False
+    expect("read-only, neither", transferred(k, n, x, numpy.zeros(n), arrays="copy"),
+           (2 * size, size))
+    expect("read-only and In", transferred(hybridkernel(plus_one), n, x, numpy.zeros(n),
+                                           arrays="copy"), (size, size))
+
+    # What the device wrote into an In array stays there when copied, and
+    # lands when mapped: In changes no transfer then.
+    k = hybridkernel(write_in_elsewhere)
+    for mode, want in (("copy", numpy.arange(float(n))), ("map", numpy.full(n, -1.0))):
+        x, y = numpy.arange(float(n)), numpy.zeros(n)
+        k.launch(((n + 255) // 256, 1), (256, 1), n, x, y, arrays=mode)
+        if not numpy.array_equal(x, want) or not (y == -1.0).all():
+            raise AssertionError("an In array written on the device, %s: %s %s" % (mode, x[:4], y[:4]))
+
+    # Views of one array are one range, sent if one of them is not Out and
+    # brought back if one is not In.
+    m = 300
+    a = numpy.arange(900.0)
+    expect("In and Out views", transferred(hybridkernel(plus_one), m, a[0:600], a[300:900],
+                                           arrays="copy"), (7200, 7200))
+    want = numpy.arange(900.0)
+    want[300:600] = numpy.arange(300.0) + 1.0
+    if not numpy.array_equal(a, want):
+        raise AssertionError("In and Out views of one array: %d cells differ" % int((a != want).sum()))
+    a = numpy.zeros(900)
+    expect("two Out views", transferred(hybridkernel(twos), m, a[0:600], a[300:900],
+                                        arrays="copy"), (0, 7200))
+    if not (a[300:600] == 2.0).all():
+        raise AssertionError("two Out views of one array: %s" % (a[300:304],))
+    a, out = numpy.arange(900.0), numpy.zeros(m)
+    expect("two In views", transferred(hybridkernel(sum_of), m, a[0:600], a[300:900], out,
+                                       arrays="copy"), (7200, 8 * m))
+    if not numpy.array_equal(out, numpy.arange(300.0) * 2 + 300.0):
+        raise AssertionError("two In views of one array: %s" % (out[:4],))
+    a = numpy.arange(float(n))
+    expect("one array, In and Out", transferred(hybridkernel(plus_one), n, a, a, arrays="copy"),
+           (size, size))
+    if not numpy.array_equal(a, numpy.arange(float(n)) + 1.0):
+        raise AssertionError("one array passed as In and as Out: %s" % (a[:4],))
+
+    # An Out view with cells of others between its own is sent all the same:
+    # its range comes back whole, and the cells between would come back as
+    # whatever the device block held.
+    base = numpy.arange(float(n))
+    span = 8 * (n - 2) + 8
+    expect("a strided Out view", transferred(hybridkernel(plus_one), n // 2,
+                                             numpy.arange(float(n // 2)), base[::2],
+                                             arrays="copy"), (8 * (n // 2) + span, span))
+    if not numpy.array_equal(base[1::2], numpy.arange(1.0, float(n), 2.0)) or \
+            not numpy.array_equal(base[::2], numpy.arange(float(n // 2)) + 1.0):
+        raise AssertionError("a strided Out view and the cells between its own: %s" % (base[:4],))
+
+    # A list is read back after every launch, an In list is not, in either mode.
+    k = hybridkernel(write_in_elsewhere)
+    for mode in ("map", "copy"):
+        xs, y = [1.0, 2.0], numpy.zeros(2)
+        k.launch((1, 1), (256, 1), 2, xs, y, arrays=mode)
+        if xs != [1.0, 2.0] or not (y == -1.0).all():
+            raise AssertionError("an In list, %s: %s %s" % (mode, xs, y))
+
+    # Out on what cannot come back is refused, naming the parameter.
+    k = hybridkernel(twos)
+    ro = numpy.zeros(4)
+    ro.flags.writeable = False
+    refused = 0
+    for bad, said in (((2.5, numpy.zeros(4)), "Parameter 2 is annotated Out and was given a float"),
+                      (((1.0, 2.0), numpy.zeros(4)), "Parameter 2 is annotated Out and was given a tuple"),
+                      ((numpy.zeros(4), ro), "Parameter 3 is annotated Out and was given a read-only array")):
+        try:
+            k.launch((1, 1), (4, 1), 4, *bad, arrays="copy")
+        except Exception as exc:  # noqa: BLE001
+            if said not in str(exc):
+                raise AssertionError("refused, but as: %s" % exc)
+            refused += 1
+        else:
+            raise AssertionError("launch took %s" % said)
+    return "copies counted in 12 launches; %d refusals" % refused
+
 
 if __name__ == "__main__":
     sys.exit(main())

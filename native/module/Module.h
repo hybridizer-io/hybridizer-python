@@ -42,6 +42,7 @@ PyObject* hybridizer_compile(PyObject* self, PyObject* args, PyObject* kwargs);
 // Launch.cpp
 PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwargs);
 PyObject* hybridizer_inspect(PyObject* self, PyObject* args);
+PyObject* hybridizer_transfer_info(PyObject* self, PyObject* args);
 
 #define HYB_CATCH_ALL(where)                                                   \
 	catch (PythonException* ex)                                                \

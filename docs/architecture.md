@@ -335,6 +335,34 @@ A read-only array (`a.flags.writeable = False`) is not copied back, which is
 how to say that an array is an input: the copy back is most of what an input
 costs. When mapped, the flag changes nothing.
 
+**In and Out.** A kernel can say the same from its side, on the parameter's
+annotation (see [1. processfunction](#1-processfunction-python-to-gpu-source)),
+and say it of an output too. With `arrays="copy"`:
+
+| Parameter | Copied to the device | Copied back |
+|---|---|---|
+| `x: In[...]`, `x: In` | yes | no |
+| `y: Out[...]`, `y: Out` | no, only allocated | yes |
+| neither | yes | yes |
+
+- Views merged into one range go as the range: it is sent if one of them is
+  not `Out`, and brought back if one of them is neither `In` nor read-only.
+  The same array passed as an `In` and as an `Out` goes both ways.
+- An `Out` view that does not cover its whole span -- `a[::2]`, a column --
+  is sent all the same: its range comes back whole, and the cells between
+  its own would otherwise come back as whatever the device memory held.
+- The cells of an `Out` array the kernel does not write come back as
+  whatever the device memory held, which is not zero and not the caller's
+  values. Nothing checks that a kernel writes every cell.
+- In the default `arrays="map"` nothing is copied, so a direction changes no
+  transfer: the kernel reads and writes the caller's memory either way.
+- A list is copied in and read back after every launch, mapped or copied; an
+  `In` list is not read back, and neither is anything it holds. A list's
+  cells carry the type tags the device reads, so `Out` on a list changes
+  nothing.
+- `Out` is refused by `launch`, naming the parameter's position, for what
+  cannot come back: a number, a tuple, a read-only array.
+
 **The module is cached.** The loaded module is kept in the kernel dict and
 reused while the backend's context and the image are the same. A new `init`
 or a new link invalidates it.
