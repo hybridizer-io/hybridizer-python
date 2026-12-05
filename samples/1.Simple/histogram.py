@@ -16,6 +16,9 @@ returns.
 One atomic per thread for the total rather than one per element: the
 grid-stride loop has already folded each thread's share in a register, which
 is the difference between 65 thousand atomic adds and 10 million.
+
+Not on Metal: Apple GPUs have no 64-bit atomics, and the total is a float64.
+The kernel would be refused when it ran; the sample says so and stops.
 """
 
 import os
@@ -24,7 +27,7 @@ import sys
 import numpy
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, report, show_cuda  # noqa: E402
+from common import Kernel, init, report, show_cuda, skip  # noqa: E402
 
 from hybridizer import atomic_add, blockDim, blockIdx, gridDim, threadIdx  # noqa: E402
 
@@ -47,6 +50,9 @@ def histogram(n, values, bins, total):
 
 
 def main():
+    if init() == "metal":
+        skip("histogram", "Apple GPUs have no 64-bit atomics, and the total "
+             "is a float64 (an atomic_add on it is refused)")
     n = 10_000_000
     blocks, threads = 256, 256
     values = numpy.random.default_rng(5).random(n)

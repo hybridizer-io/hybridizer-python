@@ -34,15 +34,20 @@ except ImportError as _not_installed:
     import hybridizer  # noqa: F401
 
 
-_initialised = False
+_backend = None
+
+# The exit code of a sample that cannot run on this backend, which run_all
+# counts apart from failures (77 is what automake and meson use for "skip").
+SKIPPED = 77
 
 
 def init():
-    """Initialise the GPU once. Raises, saying why, if none can be used."""
-    global _initialised
-    if not _initialised:
-        hybridizer.init()
-        _initialised = True
+    """Initialise the GPU once and answer the backend's name ("cuda", "hip",
+    "metal"). Raises, saying why, if none can be used."""
+    global _backend
+    if _backend is None:
+        _backend = hybridizer.init()
+    return _backend
 
 
 class Kernel(object):
@@ -77,6 +82,12 @@ def report(name, ok, detail):
     print("%-24s %s  %s" % (name, "ok    " if ok else "FAILED", detail))
     if not ok:
         sys.exit(1)
+
+
+def skip(name, reason):
+    """Say why this sample does not run on this backend, and stop."""
+    print("%-24s skipped  on %s: %s" % (name, init(), reason))
+    sys.exit(SKIPPED)
 
 
 def show_cuda(kernel):

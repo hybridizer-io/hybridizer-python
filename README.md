@@ -74,7 +74,7 @@ missing. To run kernels you need the driver and NVRTC (`pip install
 | `./tests/run.sh [python]` | A Python with its headers. No CUDA, no GPU. |
 | `python tests/verify.py --skip-gpu` | A CUDA toolkit |
 | `python tests/verify.py` | A CUDA toolkit and an NVIDIA GPU |
-| `python samples/run_all.py` | An NVIDIA GPU |
+| `python samples/run_all.py` | A GPU |
 | `python tests/golden_dump.py --check` | The built extension, on any system; nothing is compiled or launched |
 | `python tests/ptx_equiv.py --out a.json` | A CUDA toolkit and an NVIDIA GPU |
 

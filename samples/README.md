@@ -48,7 +48,8 @@ python run_all.py
 
 `doctor.py` checks the machine step by step and says what to fix if
 something is missing. `run_all.py` runs every sample and ends with
-`7 of 7 samples passed`.
+`7 of 7 samples passed` (on Metal, `6 of 6 samples passed, 1 skipped on
+this backend`: Apple GPUs have no 64-bit atomics, which the histogram needs).
 
 ## Requirements
 
@@ -304,7 +305,9 @@ To try the samples non-interactively, from a fresh clone of this repository:
    Python: report it rather than retrying.
 3. Run `python run_all.py`. Success is exit code 0 and `N of N samples
    passed`. Each sample prints one line, `<name> ok <details>`, or `FAILED`
-   followed by its last lines of output.
+   followed by its last lines of output, or `skipped` and why when the GPU
+   cannot run it (the histogram on Metal: no 64-bit atomics); a skipped
+   sample is not a failure.
 4. To write a kernel, start from the program in "Writing your own kernel" and
    follow "Things worth knowing": annotate scalars, use integer indices, give
    shared memory a literal size. `print(hc["source"])` after `processfunction`
