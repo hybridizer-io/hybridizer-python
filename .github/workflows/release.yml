@@ -119,7 +119,8 @@ jobs:
   # else: the samples, from a copy outside the repository. Only while the
   # repository is private -- the self-hosted runner's group refuses public
   # repositories, and these jobs would wait for it forever. One at a time: the
-  # two cards share a power supply, and one runner serves both.
+  # two cards share a power supply, and one runner serves both. Public images
+  # only: Actions pulls the job's image, so one built on the machine is refused.
   gpu:
     needs: [version, wheels]
     if: github.event.repository.private
@@ -134,7 +135,7 @@ jobs:
             options: --gpus all -e NVIDIA_DRIVER_CAPABILITIES=compute,utility
           - backend: hip
             label: rocm
-            image: hyb-pyport-test:rocm72
+            image: rocm/dev-ubuntu-24.04:7.2.4
             options: --device /dev/kfd --device /dev/dri
     runs-on: [self-hosted, "${{ matrix.label }}"]
     container:
@@ -146,23 +147,30 @@ jobs:
         with:
           name: dist-ubuntu-latest
           path: /tmp/dist
+      # A venv where the image can make one; the ROCm image's Python has pip
+      # but no ensurepip, and the container is thrown away after the job.
       - name: Install the wheel
         run: |
-          python3 -m venv --system-site-packages /tmp/v
-          /tmp/v/bin/pip install --find-links /tmp/dist \
+          if python3 -c "import ensurepip" 2>/dev/null; then
+            python3 -m venv /tmp/v; PY=/tmp/v/bin/python; EXTRA=
+          else
+            PY=python3; EXTRA=--break-system-packages
+          fi
+          $PY -m pip install $EXTRA --find-links /tmp/dist \
             "hybridizer-python==${{ needs.version.outputs.version }}" numpy
+          echo "PY=$PY" >> "$GITHUB_ENV"
       - name: Samples on ${{ matrix.backend }}
         env:
           HYBRIDIZER_BACKEND: ${{ matrix.backend }}
         run: |
           cp -r samples /tmp/samples
           cd /tmp/samples
-          /tmp/v/bin/python -c "import hybridizer; print(hybridizer.backends()); print(hybridizer.init())"
-          /tmp/v/bin/python run_all.py
+          "$PY" -c "import hybridizer; print(hybridizer.backends()); print(hybridizer.init())"
+          "$PY" run_all.py
       - name: doctor.py
         if: matrix.backend == 'cuda'
         working-directory: /tmp/samples
-        run: /tmp/v/bin/python doctor.py
+        run: '"$PY" doctor.py'
 
   pypi:
     needs: [version, wheels, sdist, no-gpu, gpu]
