@@ -1,8 +1,9 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 
 #pragma once
-#include "core/msvc_compat.h"
+#include "core/MsvcCompat.h"
 #include <exception>
+#include <stack>
 #include <string>
 
 
@@ -105,6 +106,48 @@ public:
 {
 	throw new PythonException(HybridPythonResult::NOT_IMPLEMENTED, detail);
 }
+
+#pragma region error stack
+
+// The breadcrumbs a failure collects on its way up: each layer it crosses
+// pushes where it was, and the module entry point drains them into the
+// Python exception. Was a static member of KernelWriter; it lives here so
+// that the runtime (the marshaller) can push to it without including the
+// transcoder. One stack for the whole extension, as before: the static of an
+// inline function is one object across translation units. Not thread-safe,
+// as before either: one module is generated, or one launch marshalled, at a
+// time, under the GIL.
+inline std::stack<std::string>& ErrorStack()
+{
+	static std::stack<std::string> stack;
+	return stack;
+}
+
+/// Adds one breadcrumb.
+inline void PushError(const std::string& message)
+{
+	ErrorStack().push(message);
+}
+
+/// Pops everything the stack collected on the way out of a failure and
+/// returns it as one message, newest first. Used by the module entry points
+/// so a failure reaches Python with its breadcrumbs instead of being
+/// swallowed.
+inline std::string DrainErrorStack()
+{
+	std::string trace;
+	std::stack<std::string>& stack = ErrorStack();
+	while (!stack.empty())
+	{
+		if (!trace.empty())
+			trace += "\n  from: ";
+		trace += stack.top();
+		stack.pop();
+	}
+	return trace;
+}
+
+#pragma endregion
 
 
 #pragma region constant strings

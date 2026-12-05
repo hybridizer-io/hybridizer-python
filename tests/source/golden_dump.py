@@ -31,7 +31,7 @@ review of what changed.
 
 Two things are normalised, and nothing else:
   - the pointer a lambda's name and include guard are made from when it has no
-    name of its own (CUDAKernelWriter.cpp, "lambda_%p"), which differs from run
+    name of its own (KernelWriter.cpp, "lambda_%p"), which differs from run
     to run; each distinct pointer becomes P0, P1... in order of first
     appearance. No recorded kernel takes that path today;
   - paths: the file in each raises entry becomes its base name, and the path

@@ -1,6 +1,6 @@
 # (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 #
-# hybridizer_ast -- exports a Python AST as the JSON that hybast.cpp reads.
+# hybridizer_ast -- exports a Python AST as the JSON that HybAst.cpp reads.
 #
 # Deliberately NOT inside the hybridizer package. The round-trip test exercises
 # the front half of the pipeline -- source to JSON to C++ AST -- on a machine
@@ -19,7 +19,7 @@
 #   arguments          -> posonlyargs folded into args (3.7 had no posonly)
 #
 # Directive: when a future CPython changes the AST again, fix it here. Do not
-# push the change into hybast.h -- that shape is the transcoder's contract and
+# push the change into HybAst.h -- that shape is the transcoder's contract and
 # 3900 lines of C++ depend on it.
 
 import ast
@@ -233,7 +233,7 @@ def export_source(source):
 def dump_source(source):
     """Parse `source` and return the schema as JSON text.
 
-    This is the function hybast.cpp calls (HybAst_ParseSource).
+    This is the function HybAst.cpp calls (HybAst_ParseSource).
 
     allow_nan=False so that a non-finite number nobody routed through _float
     is an error raised here, by name, rather than text the reader cannot

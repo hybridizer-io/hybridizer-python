@@ -1701,7 +1701,7 @@ namespace hybridizer
 		};
 
 		// The Metal transcoder reserves this much of a thread's arena for a
-		// view (Hybridizer::ArenaView).
+		// view (Transcoder::ArenaView).
 		static_assert(sizeof(npview1d) == 32, "INCONSISTENT SIZEOF npview1d");
 
 		#pragma region atomics

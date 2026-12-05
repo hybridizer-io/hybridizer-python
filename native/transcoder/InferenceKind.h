@@ -2,7 +2,7 @@
 
 #pragma once
 
-enum InferrenceKind
+enum InferenceKind
 {
 	ENCLOSING = 0,
 

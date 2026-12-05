@@ -3,9 +3,9 @@
 #pragma once
 
 #include "transcoder/HybType.h"
-#include "ast/hybast.h"
-#include "transcoder/InferrenceKind.h"
-#include "core/HybridPythonResult.h"
+#include "ast/HybAst.h"
+#include "transcoder/InferenceKind.h"
+#include "core/Errors.h"
 #include "core/TargetDialect.h"
 
 /*
@@ -62,7 +62,7 @@ typedef const char*(_cdecl *ParameterNameCallback)(void* handle, const char* sym
 typedef const char*(_cdecl *AttributeTypeCallback)(void* handle, const char* valuetype, const char* attribute);
 typedef const char*(_cdecl *IndexerTypeCallback)(void* handle, const char* parentType, const char* indexerType);
 typedef const char*(_cdecl *AttributeSetterTypeCallback)(void* handle, const char* valuetype, const char* attribute, const char* rht_type);
-typedef const char*(_cdecl *InferTypeCallback)(void* handle, InferrenceKind infer, const char* left, const char* right);
+typedef const char*(_cdecl *InferTypeCallback)(void* handle, InferenceKind infer, const char* left, const char* right);
 typedef void(_cdecl *DefineFunctionReturnCallback)(void* handle, const char* symbol, int argcount, const char** args, const char* returntype);
 typedef void(_cdecl *ReturnStatementCallback)(void* handle, const char* returntype);
 
@@ -948,7 +948,7 @@ private:
 	#pragma endregion
 };
 
-struct Hybridizer
+struct Transcoder
 {
 	// client-side handle
 	void* _handle;
@@ -1028,8 +1028,8 @@ struct Hybridizer
 		expr_ty lambda, LinePrinterCallback cb);
 
 	/// Distinguishes two literals written on the same line. Must have an
-	/// initializer: Hybridizer has a non-trivial default constructor, so
-	/// new Hybridizer() leaves plain members indeterminate rather than zeroed.
+	/// initializer: Transcoder has a non-trivial default constructor, so
+	/// new Transcoder() leaves plain members indeterminate rather than zeroed.
 	int _literalcounter = 0;
 
 	// The arenas a target whose dialect has blockParameters (Metal) takes
@@ -1060,7 +1060,7 @@ struct Hybridizer
 	HybridPythonResult Express(stmt_ty stmt, LinePrinterCallback cp);
 	HybridPythonResult ExpressForIterator(expr_ty target, expr_ty iter);
 
-	HybType* InferType(InferrenceKind kind, HybType* left, HybType* right);
+	HybType* InferType(InferenceKind kind, HybType* left, HybType* right);
 
 	std::list<Scope> _scopes; // first is inner-most
 

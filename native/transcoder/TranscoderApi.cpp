@@ -1,8 +1,8 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 
-#include "transcoder/HybridPythonWriter.h"
+#include "transcoder/TranscoderApi.h"
 
-extern "C" __declspec(dllexport) Hybridizer* _cdecl HybridPython_CreateHybridizer(
+extern "C" __declspec(dllexport) Transcoder* _cdecl HybridPython_CreateHybridizer(
 	void* handle, 
 	LinePrinterCallback fdeclcb, // for nested function
 	LinePrinterCallback fbodycb, // for nested function
@@ -19,7 +19,7 @@ extern "C" __declspec(dllexport) Hybridizer* _cdecl HybridPython_CreateHybridize
 	DefineFunctionReturnCallback dfr,
 	ReturnStatementCallback rcb)
 {
-	Hybridizer* res = new Hybridizer();
+	Transcoder* res = new Transcoder();
 	res->_handle = handle;
 	res->_funcDeclPrinterCallback = fdeclcb;
 	res->_funcBodyPrinterCallback = fbodycb;
@@ -39,19 +39,19 @@ extern "C" __declspec(dllexport) Hybridizer* _cdecl HybridPython_CreateHybridize
 }
 
 extern "C" __declspec(dllexport) void _cdecl HybridPython_DestroyHybridizer(
-	Hybridizer* hyb)
+	Transcoder* hyb)
 {
 	delete hyb;
 }
 
 extern "C" __declspec(dllexport) HybridPythonResult _cdecl HybridPython_ExpressStatement(
-	Hybridizer* hyb, stmt_ty statement)
+	Transcoder* hyb, stmt_ty statement)
 {
 	return hyb->Express(statement, hyb->_kernelsPrinterCallback);
 }
 
 extern "C" __declspec(dllexport) std::string _cdecl HybridPython_ExpressExpression(
-	Hybridizer* hyb, expr_ty expr, HybType** type)
+	Transcoder* hyb, expr_ty expr, HybType** type)
 {
 	TypedExpression te = hyb->Express(expr);
 	if (type != nullptr)
@@ -63,17 +63,17 @@ extern "C" __declspec(dllexport) stmt_ty _cdecl HybridPython_GetStatement(mod_ty
 	return (stmt_ty) mod->v.Module.body->elements[k];
 }
 
-extern "C" __declspec(dllexport) void _cdecl HybridPython_EnterFunctionScope(Hybridizer* hyb)
+extern "C" __declspec(dllexport) void _cdecl HybridPython_EnterFunctionScope(Transcoder* hyb)
 {
 	hyb->EnterFunctionScope();
 }
 
-extern "C" __declspec(dllexport) void _cdecl HybridPython_LeaveFunctionScope(Hybridizer* hyb)
+extern "C" __declspec(dllexport) void _cdecl HybridPython_LeaveFunctionScope(Transcoder* hyb)
 {
 	hyb->LeaveFunctionScope();
 }
 
-extern "C" __declspec(dllexport) void _cdecl HybridPython_DefineSymbol(Hybridizer* hyb, std::string symbol, HybType* t)
+extern "C" __declspec(dllexport) void _cdecl HybridPython_DefineSymbol(Transcoder* hyb, std::string symbol, HybType* t)
 {
 	hyb->DefineSymbol(symbol, t);
 }
