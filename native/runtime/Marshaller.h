@@ -226,6 +226,16 @@ struct Marshaller
 
 	void FreeGarbage(PyObject* item);
 
+	// Whether `item` is a numpy.ndarray, or of a class derived from it.
+	static bool IsNumpyArray(PyObject* item);
+
+	// The rank, the dtype (an npdtype) and the item size of a numpy array,
+	// read from its own attributes, or a refusal pushed and thrown: a rank
+	// outside 1 to MAX_NUMPY_DIM, a byte order that is not native, a dtype no
+	// kernel can hold. What launch and device_array both ask before an
+	// array's memory is touched.
+	static void NumpyArrayKind(PyObject* item, int* ndim_out, int* dtype_out, size_t* itemsize_out);
+
 	void* MapNumpyArray(PyObject* item, int* ndim_out, int* dtype_out);
 
 	void UnMapList(PyObject* item);

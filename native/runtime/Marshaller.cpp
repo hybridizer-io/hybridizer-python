@@ -10,6 +10,16 @@
 #include "core/TargetDialect.h"
 #include "transcoder/KernelWriter.h"
 
+// The tag of a numpy array's thing: its rank in the low bits, which is how
+// the device side tells a one-axis array from a two-axis one, and its dtype
+// in the next eight, which is how it tells a float32 cell from a float64 one.
+static pytype NumpyTag(int ndim, int dtype)
+{
+	return (pytype)(pytype::py_numpyndarray_base |
+		((dtype << (int)(pytype::py_numpyndarray_dtypeshift)) & pytype::py_numpyndarray_dtypemask) |
+		(ndim & pytype::py_numpyndarray_dimmask));
+}
+
 // Whether `item` is an instance of the type with this tp_name, or of a type
 // derived from it.
 //
@@ -278,15 +288,13 @@ void Marshaller::FreeGarbage(PyObject* item)
 	devicegarbage.erase(item);
 }
 
-void* Marshaller::MapNumpyArray(PyObject* item, int* ndim_out, int* dtype_out)
+bool Marshaller::IsNumpyArray(PyObject* item)
 {
-	// The rank is read before the cache is consulted, so that a cache hit
-	// still reports it -- the caller needs it for the type tag, which is
-	// where the device side learns how many axes to expect.
-	//
-	// The dtype is read here for the same reason, from the array's own
-	// descriptor rather than from the buffer, because the buffer is only
-	// fetched on a miss.
+	return IsInstanceNamed(item, "numpy.ndarray");
+}
+
+void Marshaller::NumpyArrayKind(PyObject* item, int* ndim_out, int* dtype_out, size_t* itemsize_out)
+{
 	int ndim = 0;
 	{
 		PyObject* nd = PyObject_GetAttrString(item, "ndim");
@@ -372,7 +380,22 @@ void* Marshaller::MapNumpyArray(PyObject* item, int* ndim_out, int* dtype_out)
 			throw 1;
 		}
 		*dtype_out = dtype;
+		*itemsize_out = itemsize;
 	}
+}
+
+void* Marshaller::MapNumpyArray(PyObject* item, int* ndim_out, int* dtype_out)
+{
+	// The rank is read before the cache is consulted, so that a cache hit
+	// still reports it -- the caller needs it for the type tag, which is
+	// where the device side learns how many axes to expect.
+	//
+	// The dtype is read here for the same reason, from the array's own
+	// descriptor rather than from the buffer, because the buffer is only
+	// fetched on a miss.
+	size_t itemsize = 0;
+	NumpyArrayKind(item, ndim_out, dtype_out, &itemsize);
+	const int ndim = *ndim_out;
 
 	// The same array passed again -- the same object, which is one range --
 	// adds the way this argument goes to the ways it already went.
@@ -889,10 +912,7 @@ char* Marshaller::MarshalForType(const std::string& expectedType, PyObject* item
 			int ndim = 0;
 			int dtype = 0;
 			t._ptr = MapNumpyArray(item, &ndim, &dtype);
-			t._type = (pytype)(pytype::py_numpyndarray_base |
-				((dtype << (int)(pytype::py_numpyndarray_dtypeshift)) &
-					pytype::py_numpyndarray_dtypemask) |
-				(ndim & pytype::py_numpyndarray_dimmask));
+			t._type = NumpyTag(ndim, dtype);
 			*((thing*)current) = t;
 			return current + sizeof(thing);
 		}
