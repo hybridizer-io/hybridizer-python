@@ -115,7 +115,8 @@ def roundtrip_command(outdir):
         return None, "no Python.h under %s -- no dev headers" % include
 
     sources = [os.path.join(HERE, "hybast_roundtrip.cpp"),
-               os.path.join(SRC, "hybast.cpp")]
+               os.path.join(SRC, "native", "ast", "hybast.cpp")]
+    includes = [os.path.join(SRC, "native"), os.path.join(SRC, "third_party")]
 
     if IS_WINDOWS:
         # MSVC, and the import library that ships under <prefix>/libs.
@@ -123,16 +124,16 @@ def roundtrip_command(outdir):
         if not os.path.isdir(libs):
             return None, "no import library directory under %s" % libs
         exe = os.path.join(outdir, "hybast_roundtrip.exe")
-        return ([os.environ.get("CXX", "cl"), "/nologo", "/std:c++14", "/EHsc",
-                 "/I" + SRC, "/I" + include] + sources +
+        return ([os.environ.get("CXX", "cl"), "/nologo", "/std:c++14", "/EHsc"] +
+                ["/I" + d for d in includes] + ["/I" + include] + sources +
                 ["/Fe:" + exe, "/Fo:" + outdir + os.sep,
                  "/link", "/LIBPATH:" + libs]), exe
 
     libdir = sysconfig.get_config_var("LIBDIR")
     version = sysconfig.get_config_var("VERSION")
     exe = os.path.join(outdir, "hybast_roundtrip")
-    return ([os.environ.get("CXX", "c++"), "-std=c++14", "-g", "-O0",
-             "-I" + SRC, "-I" + include] + sources +
+    return ([os.environ.get("CXX", "c++"), "-std=c++14", "-g", "-O0"] +
+            ["-I" + d for d in includes] + ["-I" + include] + sources +
             ["-L" + libdir, "-lpython" + version,
              "-Wl,-rpath," + libdir, "-o", exe]), exe
 

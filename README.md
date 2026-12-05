@@ -96,5 +96,5 @@ construct is supported when it has a case there that runs.
 ## License
 
 MIT, see [LICENSE](LICENSE). Third-party notices are in [NOTICE](NOTICE):
-`json.hpp` is nlohmann/json 3.7.0, also MIT, and `hyb_double` follows
+`third_party/nlohmann/json.hpp` is nlohmann/json 3.7.0, also MIT, and `hyb_double` follows
 Berkeley SoftFloat 3 and fdlibm.

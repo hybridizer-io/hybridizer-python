@@ -11,7 +11,7 @@
 //
 // Needs no CUDA: this is the front half of the pipeline.
 
-#include "../hybast.h"
+#include "ast/hybast.h"
 
 #include <complex>
 #include <cstdio>

@@ -11,7 +11,7 @@ kernel can compile on a newer Mac and not on macOS 15. Nothing runs, so no
 GPU is needed -- only the Metal toolchain, which comes with Xcode 16 (Xcode
 26: `xcodebuild -downloadComponent MetalToolchain`).
 
-The flags follow the backend's MTLCompileOptions (Backends/Metal): language
+The flags follow the backend's MTLCompileOptions (native/backends/metal): language
 3.2, no fast math. Exit code: the number of kernels that do not compile.
 """
 

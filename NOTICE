@@ -119,7 +119,7 @@ Agreement.
 
 
 4. JSON for Modern C++ 3.7.0
-   json.hpp, unchanged.
+   third_party/nlohmann/json.hpp, unchanged.
 
 Licensed under the MIT License <http://opensource.org/licenses/MIT>.
 SPDX-License-Identifier: MIT

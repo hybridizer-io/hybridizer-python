@@ -36,8 +36,8 @@ trap 'rm -rf "$OUT"' EXIT
 echo "building against $("$PY" -V 2>&1)"
 
 ${CXX:-c++} -std=c++14 -g -O0 \
-    -I"$SRC" -I"$INCLUDE" \
-    "$HERE/hybast_roundtrip.cpp" "$SRC/hybast.cpp" \
+    -I"$SRC/native" -I"$SRC/third_party" -I"$INCLUDE" \
+    "$HERE/hybast_roundtrip.cpp" "$SRC/native/ast/hybast.cpp" \
     -L"$LIBDIR" -lpython"$VERSION" \
     -Wl,-rpath,"$LIBDIR" \
     -o "$OUT/hybast_roundtrip" || exit 1

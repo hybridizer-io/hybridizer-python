@@ -31,7 +31,7 @@ which CUDA 13 puts in %CUDA_PATH%\\bin\\x64 and earlier toolkits in
 and nowhere ahead of the import except here.
 
 On Linux the loader's own search applies, then CUDA_PATH, CUDA_HOME and
-/usr/local/cuda (Backends/Cuda/CudaApi.cpp).
+/usr/local/cuda (native/backends/cuda/CudaApi.cpp).
 
 A wheel from PyPI is built on a machine whose toolkit the user does not have,
 so it depends on the pip package nvidia-cuda-nvrtc instead, and NVRTC is looked

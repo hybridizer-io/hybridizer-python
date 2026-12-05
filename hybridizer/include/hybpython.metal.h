@@ -2,7 +2,7 @@
 //
 // The Metal prelude of the runtime header: what hybpython.core.h needs that
 // Metal spells its own way. Compiled by the Metal compiler for every kernel,
-// device only; the backend (Backends/Metal) inlines the includes, since a
+// device only; the backend (native/backends/metal) inlines the includes, since a
 // library built from source has no include path.
 //
 // Metal differs from CUDA in four ways that reach the core:
