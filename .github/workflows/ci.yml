@@ -2,9 +2,10 @@ name: CI
 
 # What needs no GPU and no CUDA toolkit: the Python -> JSON -> C++ AST round
 # trip, against the oldest and the newest Python the package supports, on
-# Linux and macOS. GPU tests run on private infrastructure, never on runners
-# attached to this repository: once it is public, a fork's pull request could
-# run code on them.
+# Linux and macOS; the generated source; and the GPU tests run by the python
+# backend, which needs no GPU. Tests on a GPU run on private infrastructure,
+# never on runners attached to this repository: once it is public, a fork's
+# pull request could run code on them.
 
 on:
   push:
@@ -73,3 +74,46 @@ jobs:
           sw_vers
           xcode-select -p
           python3 tests/source/metal_compile.py
+
+  # The python backend runs a kernel in the interpreter, one GPU thread at a
+  # time, so the GPU tests run here too, on all three systems and with no
+  # GPU, against the same records: what they check of the algorithm and its
+  # threading (coverage.py's cases, gpu_endtoend.py's stages with the
+  # differences it names, auto_backend.py), what only that backend has
+  # (tests/python), the samples, and what a machine with no GPU is told.
+  # Not 3.9: there, as on 3.8, inspect.getsource cannot read two coverage
+  # cases (a decorator over several lines), under any backend.
+  python-backend:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+        python: ["3.12", "3.14"]
+    runs-on: ${{ matrix.os }}
+    env:
+      HYBRIDIZER_BACKEND: python
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build the extension
+        run: |
+          python -m pip install setuptools numpy
+          python setup.py build_ext --inplace
+      - name: tests/python/python_backend.py
+        run: python tests/python/python_backend.py
+      - name: tests/gpu/coverage.py
+        run: python tests/gpu/coverage.py
+      - name: tests/gpu/gpu_endtoend.py
+        run: python tests/gpu/gpu_endtoend.py
+      - name: tests/gpu/auto_backend.py
+        run: python tests/gpu/auto_backend.py
+      - name: samples/run_all.py
+        run: python samples/run_all.py
+      # Not on macOS: the hosted runner has a GPU, Apple's paravirtual device
+      # (see metal-macos15), so it is not a machine without one.
+      - name: tests/install/no_gpu_check.py
+        if: runner.os != 'macOS'
+        run: python tests/install/no_gpu_check.py

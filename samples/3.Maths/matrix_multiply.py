@@ -14,7 +14,7 @@ import numpy
 from numpy.typing import NDArray
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, report, show_source  # noqa: E402
+from common import Kernel, report, show_source, size  # noqa: E402
 
 from hybridizer import blockDim, blockIdx, shared, syncthreads, threadIdx  # noqa: E402
 
@@ -61,7 +61,10 @@ def matmul(n: int, a: NDArray[numpy.float64], b: NDArray[numpy.float64],
 
 
 def main():
-    n = 1000  # not a multiple of TILE on purpose: the edge tiles are padded
+    # Not a multiple of TILE on purpose: the edge tiles are padded. 200 under
+    # the python backend, which takes seven seconds for it, and would take
+    # a quarter of an hour for 1000.
+    n = size(1000, python=200)
     rng = numpy.random.default_rng(5)
     a = rng.random((n, n))
     b = rng.random((n, n))
