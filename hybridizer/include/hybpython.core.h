@@ -2923,6 +2923,24 @@ namespace hybridizer
 		hyb_inline hyb_hd T builtin_abs(T v) { return v < (T)0 ? (T)0 - v : v; }
 		hyb_inline hyb_hd double builtin_abs(double v) { return ::fabs(v); }
 		hyb_inline hyb_hd complex builtin_abs(complex v) { return complex(::sqrt(v.re * v.re + v.im * v.im), 0.0); }
+		// abs of a thing goes by its tag, and of a subscript's cell by what the
+		// cell holds: the template above builds (T)0, which a pythonview<T>
+		// does not convert from, and compares and subtracts things, which go
+		// through compare_op and binary_op rather than operators. Python's
+		// abs(True) is 1 and abs of a complex is a float.
+		hyb_inline hyb_hd thing builtin_abs(thing v)
+		{
+			switch (v._type)
+			{
+			case pytype::py_bool: return thing((pylong)v._bool);
+			case pytype::py_int: return thing((pylong)(v._int < 0 ? -v._int : v._int));
+			case pytype::py_double: return thing((double)::fabs(v._double));
+			case pytype::py_complex: return thing((double)::sqrt(v._complex.re * v._complex.re + v._complex.im * v._complex.im));
+			default: TRAP(); return v;
+			}
+		}
+		template<typename T>
+		hyb_inline hyb_hd T builtin_abs(pythonview<T> v) { return builtin_abs((T)v); }
 
 		// min/max over exactly two arguments. Python's are variadic and also
 		// take an iterable; GetFunctionReturnType rejects any other arity
