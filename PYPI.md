@@ -1,8 +1,8 @@
 # hybridizer
 
 Write a GPU kernel as an ordinary Python function; hybridizer transcodes it to
-CUDA, compiles it with NVRTC for the GPU in your machine, and launches it on
-numpy arrays.
+C++, compiles it at run time for the GPU in your machine -- NVIDIA through
+CUDA, AMD through HIP -- and launches it on numpy arrays.
 
 ```python
 import numpy
@@ -30,10 +30,17 @@ assert numpy.allclose(c, a + b)
 pip install hybridizer-python numpy
 ```
 
-You need an NVIDIA GPU and its driver (R580 or newer, the driver that supports
-CUDA 13.0). Nothing else: NVRTC comes from the `nvidia-cuda-nvrtc` package,
-which pip installs alongside. Wheels are published for Windows x64 and Linux
-x86_64, CPython 3.9 to 3.14.
+- **NVIDIA** (Linux, Windows): the driver, R580 or newer (the one that supports
+  CUDA 13.0). Nothing else: NVRTC comes from the `nvidia-cuda-nvrtc` package,
+  which pip installs alongside.
+- **AMD** (Linux): the ROCm 7 runtime (`libamdhip64`, `libhiprtc`), found in
+  `ROCM_PATH` or `/opt/rocm`.
+
+`hybridizer.init()` picks the first GPU it can use (or the one named in
+`HYBRIDIZER_BACKEND`); `hybridizer.backends()` says what it found. Without a
+GPU the package still imports and transcodes. Wheels are published for Linux
+x86_64, Windows x64 and macOS arm64 (transcoding only, until the Metal backend),
+CPython 3.9 to 3.14.
 
 ## Samples
 

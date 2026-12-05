@@ -7,16 +7,11 @@
 # $CUDA_PATH/lib/x64. Flags are now selected per toolchain, and distutils has
 # been replaced by setuptools (distutils was removed from the stdlib in 3.12).
 #
-# No CUDA toolkit is needed to build: the extension loads the driver and NVRTC
-# at run time (Backends/Cuda/CudaApi.cpp), so it builds and imports anywhere,
-# and processfunction works on a machine with no GPU at all. A toolkit, when
-# there is one, only says which NVRTC to depend on (nvrtc_requirement) and what
-# _build_info.py records.
+# No GPU toolkit is needed to build, CUDA or ROCm: the extension loads each
+# backend's libraries at run time (Backends/*/), so it builds and imports
+# anywhere, and processfunction works on a machine with no GPU at all.
 
-import glob
 import os
-import re
-import shutil
 import sys
 
 from setuptools import Extension, setup
@@ -24,118 +19,42 @@ from setuptools import Extension, setup
 IS_WINDOWS = sys.platform == "win32"
 
 
-def cuda_root():
-    """The CUDA toolkit on this machine, or None: it is optional."""
-    root = os.environ.get("CUDA_PATH") or os.environ.get("CUDA_HOME")
-    if not root:
-        for candidate in ("/usr/local/cuda", "/opt/cuda"):
-            if os.path.isdir(candidate):
-                root = candidate
-                break
-    return root
-
-
-CUDA_ROOT = cuda_root()
-CUDA_INCLUDE = os.path.join(CUDA_ROOT, "include") if CUDA_ROOT else None
-
-
-def cuda_version():
-    """The toolkit's CUDA_VERSION, or None when there is no toolkit.
-
-    Read from its cuda.h. Only the NVRTC dependency and _build_info.py use it:
-    the extension itself compiles the same without one.
-    """
-    if CUDA_INCLUDE is None:
-        return None
-    try:
-        with open(os.path.join(CUDA_INCLUDE, "cuda.h"), "r",
-                  encoding="utf-8", errors="replace") as header:
-            for line in header:
-                match = re.match(r"#define\s+CUDA_VERSION\s+(\d+)", line)
-                if match:
-                    return int(match.group(1))
-    except OSError:
-        pass
-    return None
-
-
-def nvrtc_dll():
-    """The name of the nvrtc DLL in this toolkit, or None off Windows.
-
-    Found rather than derived. NVIDIA's soname follows no rule anyone here can
-    rely on -- CUDA 11.0 shipped nvrtc64_110_0.dll, 11.2 onwards
-    nvrtc64_112_0.dll, 12.x nvrtc64_120_0.dll, 13.x nvrtc64_130_0.dll -- so a
-    name computed from the version number is a rule waiting to be wrong about a
-    release nobody here has seen. The file that is there is the file the binary
-    will ask for, because it is the toolkit being linked against.
-    """
-    if not IS_WINDOWS or CUDA_ROOT is None:
-        return None
-    # Matched by shape rather than by excluding suffixes. CUDA 13.0's bin\x64
-    # holds nvrtc64_130_0.dll, nvrtc64_130_0.alt.dll and
-    # nvrtc-builtins64_130.dll; the alternate build is spelled with a dot, a
-    # filter on "_alt.dll" missed it, and sorted() puts ".alt.dll" first -- so
-    # this recorded nvrtc64_130_0.alt.dll, which is not what the binary
-    # imports. dumpbin /dependents on the built .pyd says nvrtc64_130_0.dll.
-    #
-    # One pattern excludes the alternate build in either spelling and the
-    # builtins library at the same time, where a list of things to reject
-    # would need extending for each new way of naming one.
-    shape = re.compile(r"nvrtc64_\d+_\d+\.dll\Z")
-    for sub in (os.path.join("bin", "x64"), "bin"):
-        found = sorted(os.path.basename(f)
-                       for f in glob.glob(os.path.join(CUDA_ROOT, sub, "nvrtc64_*.dll"))
-                       if shape.match(os.path.basename(f)))
-        if found:
-            # More than one real match has never been seen. The first wins,
-            # which is a guess, and it is the only one left here.
-            return found[0]
-    return None
+# The NVRTC the package depends on, and is tested with: nvidia-cuda-nvrtc of this
+# series is what a wheel installs. NVRTC writes PTX at its own ISA version and
+# the driver refuses PTX newer than it understands -- the "unsupported
+# toolchain" error -- so the pin is to a minor, not a major: a floating 13.x
+# would raise the driver a user needs with every NVIDIA release.
+#
+# A property of the package, not of the machine it is built on: the extension
+# loads NVRTC at run time and needs no toolkit to build.
+NVRTC_SERIES = tuple(int(x) for x in
+                     os.environ.get("HYBRIDIZER_NVRTC_SERIES", "13.0").split("."))
 
 
 def write_build_info():
-    """Tell the package what this build links against.
-
-    It exists for one message: the one a user sees when the extension will not
-    load. Without it that message can only say "a directory containing
-    bin\\x64\\nvrtc64_*.dll", which a CUDA 12 toolkit satisfies while the
-    binary wants CUDA 13's nvrtc -- so the hint was technically true and
-    actively misleading, in what is the likeliest way for this to go wrong.
-    """
+    """Tell the package which NVRTC series it depends on, so that
+    hybridizer/__init__ looks in nvidia-cuda-nvrtc's directory for that major."""
     here = os.path.dirname(os.path.abspath(__file__))
     path = os.path.join(here, "hybridizer", "_build_info.py")
     with open(path, "w", encoding="utf-8") as out:
-        out.write(
-            "# Generated by setup.py. Not committed: it describes one build on\n"
-            "# one machine, so a copy in the repository would describe somebody\n"
-            "# else's.\n"
-            "CUDA_VERSION = %r\n"
-            "NVRTC_DLL = %r\n" % (cuda_version(), nvrtc_dll()))
+        out.write("# Generated by setup.py.\n"
+                  "NVRTC_SERIES = %r\n" % (NVRTC_SERIES,))
 
 
 write_build_info()
 
+
 def nvrtc_requirement():
-    """The pip package that provides NVRTC at run time, pinned to this build.
+    """The pip package that provides NVRTC at run time: NVRTC_SERIES.
 
-    nvidia-cuda-nvrtc puts the same library the toolkit has under
-    site-packages/nvidia/cu<major>, and hybridizer/__init__ looks there first,
-    so an installed wheel needs the NVIDIA driver and nothing else.
-
-    Pinned to the minor version built against rather than to the major: NVRTC
-    writes PTX at its own ISA version, and the driver refuses PTX newer than it
-    understands -- the "unsupported toolchain" error. A floating 13.x would
-    raise the driver a user needs with every NVIDIA release; 13.0.* keeps it at
-    what CUDA 13.0 asks for.
+    nvidia-cuda-nvrtc puts the library under site-packages/nvidia/cu<major>,
+    and hybridizer/__init__ looks there first, so on NVIDIA hardware an
+    installed wheel needs the driver and nothing else. Only where NVIDIA
+    publishes the wheel; elsewhere a toolkit is the way.
     """
-    version = cuda_version()
-    if version is None:
-        return []
-    major, minor = version // 1000, (version % 1000) // 10
-    # Only where NVIDIA publishes the wheel; elsewhere a toolkit is the way.
     marker = ("platform_system == 'Windows' or (platform_system == 'Linux' and "
               "(platform_machine == 'x86_64' or platform_machine == 'aarch64'))")
-    return ["nvidia-cuda-nvrtc==%d.%d.*; %s" % (major, minor, marker)]
+    return ["nvidia-cuda-nvrtc==%d.%d.*; %s" % (NVRTC_SERIES[0], NVRTC_SERIES[1], marker)]
 
 
 def package_version():
@@ -212,6 +131,7 @@ setup(
         "Environment :: GPU :: NVIDIA CUDA",
         "Operating System :: Microsoft :: Windows",
         "Operating System :: POSIX :: Linux",
+        "Operating System :: MacOS",
         "Topic :: Software Development :: Compilers",
         "Topic :: Scientific/Engineering",
     ],

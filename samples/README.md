@@ -1,6 +1,6 @@
 # Hybridizer Python samples
 
-Write a GPU kernel as an ordinary Python function, and run it on an NVIDIA GPU.
+Write a GPU kernel as an ordinary Python function, and run it on an NVIDIA or an AMD GPU.
 
 [hybridizer](https://pypi.org/project/hybridizer/), the Python side of
 [Hybridizer](https://docs.hybridizer.io/), transcodes the function to CUDA,
@@ -19,8 +19,10 @@ def vector_add(n: int, a, b, c):
 
 ## Quick start
 
-You need an NVIDIA GPU with its driver installed, and Python 3.9 or newer.
-No CUDA toolkit, no C++ compiler.
+You need an NVIDIA GPU with its driver installed, or an AMD GPU with the ROCm 7
+runtime on Linux, and Python 3.9 or newer. No CUDA toolkit, no C++ compiler.
+`doctor.py` checks the NVIDIA case; on AMD, `python -c "import hybridizer;
+print(hybridizer.backends())"` says what was found.
 
 **Linux**
 
@@ -52,8 +54,8 @@ something is missing. `run_all.py` runs every sample and ends with
 
 | | |
 |---|---|
-| GPU | An NVIDIA GPU of compute capability 7.5 or newer: Turing, Ampere, Ada, Hopper, Blackwell (GeForce RTX 20xx and later, T4, A100, L4, H100...) |
-| Driver | NVIDIA driver **R580 or newer**, the one that supports CUDA 13.0. `nvidia-smi` prints its version |
+| GPU | An NVIDIA GPU of compute capability 7.5 or newer: Turing, Ampere, Ada, Hopper, Blackwell (GeForce RTX 20xx and later, T4, A100, L4, H100...). Or an AMD GPU that ROCm 7 supports, on Linux (tested on a Radeon RX 9060 XT, gfx1200) |
+| Driver | NVIDIA driver **R580 or newer**, the one that supports CUDA 13.0 (`nvidia-smi` prints its version). On AMD, the ROCm 7 runtime, in `ROCM_PATH` or `/opt/rocm` |
 | OS | Windows 10/11 x64, or Linux x86_64 with glibc 2.28 or newer (Ubuntu 20.04+, Debian 11+, RHEL/Rocky 8+). WSL2 works |
 | Python | CPython 3.9 to 3.14, 64-bit |
 

@@ -26,8 +26,10 @@ hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
 Install it with `pip install hybridizer-python` (the name `hybridizer` on PyPI
 belongs to an unrelated project); import it as `hybridizer`.
 
-Today the only backend is NVIDIA CUDA. HIP (AMD) and Metal (Apple Silicon)
-are planned: see [docs/plan-backends.md](docs/plan-backends.md).
+Two backends today: CUDA (NVIDIA, Linux and Windows) and HIP (AMD, Linux with
+ROCm 7). Metal (Apple Silicon) is next: see
+[docs/plan-backends.md](docs/plan-backends.md). One wheel serves every
+backend -- it loads the GPU's runtime when `init()` is called -- and
 `hybridizer.backends()` says which backends this machine can use and why not
 the others. What only CUDA has -- the PTX itself, `initcuda`'s status code --
 is in `hybridizer.cuda`.

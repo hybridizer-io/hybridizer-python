@@ -1,34 +1,35 @@
 # Build requirements only: everything else about the package is in setup.py,
-# which has to compute it (the CUDA version, the nvrtc pin, the version from the
-# release tag). Without this file pip builds in an isolated environment that
-# may not have setuptools at all, and cibuildwheel requires it.
+# which has to compute it (the NVRTC pin, the version from the release tag).
+# Without this file pip builds in an isolated environment that may not have
+# setuptools at all, and cibuildwheel requires it.
 [build-system]
 requires = ["setuptools>=61", "wheel"]
 build-backend = "setuptools.build_meta"
 
-# Wheels for PyPI. Run `cibuildwheel` from the root of the repository.
+# Wheels for PyPI, built by .github/workflows/release.yml. Run `cibuildwheel`
+# from the root of the repository to build the same ones by hand.
+#
+# No GPU toolkit is installed anywhere: the extension links against nothing of
+# CUDA's or ROCm's and loads them at run time, so the wheels need no repair
+# exclusions either. One wheel per platform serves every backend.
 [tool.cibuildwheel]
 # 3.8 is past end of life and cibuildwheel 4 no longer builds it; the source
 # still supports it, through the sdist.
 build = "cp39-* cp310-* cp311-* cp312-* cp313-* cp314-*"
 skip = "*-musllinux_* *-win32 *_i686"
-# No GPU on a build machine, so nothing to run: the wheels are exercised on a
-# GPU runner after they are built, by the workflow.
-test-skip = "*"
+# No GPU on a build machine. The transcoder needs none, so each wheel is
+# checked there by importing it and asking what it can run; kernels run on
+# the GPU jobs of the release workflow.
+test-command = "python -c \"import hybridizer; print(hybridizer.backends())\""
 
 [tool.cibuildwheel.linux]
 archs = ["x86_64"]
 manylinux-x86_64-image = "manylinux_2_28"
-# The toolkit pieces the extension links against, and no more: NVRTC and the
-# driver API stub. Both are excluded from the repaired wheel -- the driver's
-# libcuda comes from the user's machine and NVRTC from nvidia-cuda-nvrtc.
-before-all = [
-    "dnf install -y dnf-plugins-core",
-    "dnf config-manager --add-repo https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/cuda-rhel8.repo",
-    "dnf install -y cuda-nvrtc-devel-13-0 cuda-driver-devel-13-0 cuda-cudart-devel-13-0",
-]
-environment = { CUDA_PATH = "/usr/local/cuda-13.0" }
-repair-wheel-command = "auditwheel repair --exclude libcuda.so.1 --exclude libnvrtc.so.13 -w {dest_dir} {wheel}"
 
 [tool.cibuildwheel.windows]
 archs = ["AMD64"]
+
+# Apple Silicon: the transcoder and hybridizer.backends() today, the Metal
+# backend later (docs/plan-backends.md, phases 7 and 8).
+[tool.cibuildwheel.macos]
+archs = ["arm64"]

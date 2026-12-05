@@ -1,0 +1,50 @@
+name: GPU tests
+
+# The whole suite on both GPUs of the machine "hybridizer", built from source:
+# verify.py on the RTX 3060 Ti (CUDA), the end-to-end, coverage and samples on
+# the RX 9060 XT (HIP). Run by hand, never on a push or a pull request: the
+# runner is self-hosted. Only while the repository is private -- the runner's
+# group refuses public repositories -- after which these tests move to the
+# private infrastructure (docs/plan-backends.md, 4.3).
+#
+# The images are local to that machine: hyb-pyport-test:cuda13 (CUDA 13.0 devel
+# with python3-dev and numpy) and hyb-pyport-test:rocm72 (ROCm 7.2 with the
+# same).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cuda:
+    if: github.event.repository.private
+    runs-on: [self-hosted, cuda]
+    container:
+      image: hyb-pyport-test:cuda13
+      options: --gpus all
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 setup.py build_ext --inplace
+      - run: python3 tests/verify.py
+      - run: python3 samples/run_all.py
+
+  # After cuda, never beside it: the two cards share one power supply.
+  hip:
+    needs: cuda
+    if: always() && github.event.repository.private
+    runs-on: [self-hosted, rocm]
+    container:
+      image: hyb-pyport-test:rocm72
+      options: --device /dev/kfd --device /dev/dri
+    env:
+      HYBRIDIZER_BACKEND: hip
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 setup.py build_ext --inplace
+      - run: python3 tests/golden_dump.py --check
+      - run: python3 tests/gpu_endtoend.py
+      - run: python3 tests/coverage.py
+      - run: python3 samples/run_all.py

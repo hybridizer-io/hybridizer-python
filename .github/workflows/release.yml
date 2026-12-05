@@ -1,0 +1,184 @@
+name: Release
+
+# On a final release tag -- v0.3.0, never v0.3.0-rc1 -- build the wheels and the
+# sdist, run them on the GPUs, and publish them to PyPI as hybridizer-python.
+#
+# Run it by hand (Actions > Release > Run workflow) for a dry run: everything
+# but publishing.
+#
+# One-time setup outside this file: on PyPI, a trusted publisher for project
+# hybridizer-python -- owner hybridizer-io, repository hybridizer-python-gpu,
+# workflow release.yml, environment pypi.
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build as, X.Y.Z (a manual run publishes nothing)"
+        required: true
+        default: "0.0.1"
+
+permissions:
+  contents: read
+
+env:
+  CIBUILDWHEEL: cibuildwheel==4.3.5
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - id: v
+        env:
+          TAG: ${{ github.ref_name }}
+          INPUT: ${{ inputs.version }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            VERSION="${TAG#v}"; PUBLISH=true
+          else
+            VERSION="${INPUT}"; PUBLISH=false
+          fi
+          # The tag filter says this already; saying it again stops a
+          # pre-release from reaching PyPI if the filter ever changes.
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::not a release version: '$VERSION'"; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+
+  # No GPU toolkit anywhere: the extension loads CUDA and HIP at run time.
+  # cibuildwheel's test-command imports each wheel and prints backends().
+  wheels:
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    env:
+      HYBRIDIZER_VERSION: ${{ needs.version.outputs.version }}
+      CIBW_ENVIRONMENT_PASS_LINUX: HYBRIDIZER_VERSION
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build wheels
+        shell: bash
+        run: pipx run "$CIBUILDWHEEL" --output-dir wheelhouse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  sdist:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      HYBRIDIZER_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install build
+          python -m build --sdist --outdir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  # The Linux wheel as a user without a GPU gets it: it imports, transcodes,
+  # and says why each backend cannot run here.
+  no-gpu:
+    needs: [version, wheels]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-ubuntu-latest
+          path: dist
+      - name: Install the wheel, transcode, list the backends
+        run: |
+          python -m venv /tmp/v
+          /tmp/v/bin/pip install --find-links dist "hybridizer-python==${{ needs.version.outputs.version }}" numpy
+          cd /tmp
+          /tmp/v/bin/python "$GITHUB_WORKSPACE/tests/no_gpu_check.py"
+
+  # The wheel on the GPUs, installed with pip in a container that has nothing
+  # else: the samples, from a copy outside the repository. Only while the
+  # repository is private -- the self-hosted runner's group refuses public
+  # repositories, and these jobs would wait for it forever. One at a time: the
+  # two cards share a power supply, and one runner serves both.
+  gpu:
+    needs: [version, wheels]
+    if: github.event.repository.private
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - backend: cuda
+            label: cuda
+            image: python:3.12-slim
+            options: --gpus all -e NVIDIA_DRIVER_CAPABILITIES=compute,utility
+          - backend: hip
+            label: rocm
+            image: hyb-pyport-test:rocm72
+            options: --device /dev/kfd --device /dev/dri
+    runs-on: [self-hosted, "${{ matrix.label }}"]
+    container:
+      image: ${{ matrix.image }}
+      options: ${{ matrix.options }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-ubuntu-latest
+          path: /tmp/dist
+      - name: Install the wheel
+        run: |
+          python3 -m venv --system-site-packages /tmp/v
+          /tmp/v/bin/pip install --find-links /tmp/dist \
+            "hybridizer-python==${{ needs.version.outputs.version }}" numpy
+      - name: Samples on ${{ matrix.backend }}
+        env:
+          HYBRIDIZER_BACKEND: ${{ matrix.backend }}
+        run: |
+          cp -r samples /tmp/samples
+          cd /tmp/samples
+          /tmp/v/bin/python -c "import hybridizer; print(hybridizer.backends()); print(hybridizer.init())"
+          /tmp/v/bin/python run_all.py
+      - name: doctor.py
+        if: matrix.backend == 'cuda'
+        working-directory: /tmp/samples
+        run: /tmp/v/bin/python doctor.py
+
+  pypi:
+    needs: [version, wheels, sdist, no-gpu, gpu]
+    if: >-
+      always() && needs.version.outputs.publish == 'true' &&
+      needs.wheels.result == 'success' && needs.sdist.result == 'success' &&
+      needs.no-gpu.result == 'success' &&
+      (needs.gpu.result == 'success' || needs.gpu.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
