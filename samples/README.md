@@ -201,6 +201,13 @@ the program, or the environment variables `HYBRIDIZER_BACKEND=hip` and
 HYBRIDIZER_BACKEND=hip python run_all.py
 ```
 
+Without a GPU, `HYBRIDIZER_BACKEND=python` runs the samples on the CPU, in
+the interpreter, one GPU thread at a time: every sample passes, in 42
+seconds on an M5 Pro (the matrix product at 200x200 instead of 1000x1000,
+which would take a quarter of an hour). It is never chosen for you. It checks
+a kernel's algorithm and threading, and lets you step through it with pdb;
+see "The python backend" in `docs/architecture.md`.
+
 ## Writing your own kernel
 
 A complete program; save it anywhere and run it:
@@ -367,7 +374,7 @@ fix. The usual cases:
 
 | Symptom | Cause and fix |
 |---|---|
-| `no backend could be initialised` | No GPU runtime this machine can use; the message says why for each backend, and so do `hybridizer.backends()` and `doctor.py`. Install the runtime for your GPU (see "Getting the GPU runtime") |
+| `no backend could be initialised` | No GPU runtime this machine can use; the message says why for each backend, and so do `hybridizer.backends()` and `doctor.py`. Install the runtime for your GPU (see "Getting the GPU runtime"), or run on the CPU, slowly, with `HYBRIDIZER_BACKEND=python` |
 | A different GPU than the one you meant | `hybridizer.devices()` lists them in the order they are tried; set `HYBRIDIZER_BACKEND` and `HYBRIDIZER_DEVICE`, or call `hybridizer.init(backend, device=)` first |
 | **NVIDIA:** `nvidia-smi` not found, or no GPU reported | No NVIDIA driver, or no GPU visible. Install the driver; in Docker add `--gpus all`; in WSL install the driver on Windows |
 | **NVIDIA:** `init` raises with `CUresult 100` | No CUDA device is visible to this process; check `CUDA_VISIBLE_DEVICES` |
