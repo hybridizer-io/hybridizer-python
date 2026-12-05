@@ -1,9 +1,10 @@
-# HybridPython
+# Architecture
 
-HybridPython runs ordinary Python functions on an NVIDIA GPU. You write a
-kernel as a Python function, and the `hybridizer` module transcodes it to CUDA
-C++, compiles it at run time for the GPU in the machine, and launches it on
-numpy arrays.
+hybridizer runs ordinary Python functions on a GPU. You write a kernel as a
+Python function; the extension transcodes it to C++ for the GPU's language,
+compiles it at run time for the GPU in the machine, and launches it on numpy
+arrays. Three backends share everything but the last few hundred lines: CUDA
+(NVIDIA), HIP (AMD) and Metal (Apple Silicon).
 
 ```python
 import numpy
@@ -16,9 +17,9 @@ def saxpy(n: int, a: float, x, y):
         y[i] = a * x[i] + y[i]
         i += blockDim.x * gridDim.x
 
-hybridizer.init()                                  # once per process
-hc = hybridizer.processfunction(saxpy)             # Python  -> CUDA source
-hc = hybridizer.compile(hc)                        # CUDA -> PTX -> a module for the GPU
+hybridizer.init()                                  # the first usable backend
+hc = hybridizer.processfunction(saxpy)             # Python -> source for that backend
+hc = hybridizer.compile(hc)                        # source -> a module for the GPU
 
 n = 1 << 20
 x, y = numpy.random.rand(n), numpy.random.rand(n)
@@ -27,13 +28,13 @@ hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
 
 This document explains how that works. For how to *use* it -- what a kernel
 may contain, the samples, troubleshooting -- see
-[samples/README.md](samples/README.md). For installing
-from PyPI, see [PYPI.md](PYPI.md).
+[samples/README.md](samples/README.md). For installing from PyPI, see
+[PYPI.md](PYPI.md).
 
 ## The idea
 
-A CUDA kernel is statically typed C++; a Python function is not typed at all.
-HybridPython does not try to infer every type. It does two things instead.
+A GPU kernel is statically typed C++; a Python function is not typed at all.
+hybridizer does not try to infer every type. It does two things instead.
 
 1. **It carries Python's dynamic typing onto the device.** A value whose type
    is not known when the kernel is compiled is a `hybpython::thing`: a
@@ -45,14 +46,14 @@ HybridPython does not try to infer every type. It does two things instead.
    typed operands is a plain C++ `int`, `int64_t`, `double` or `bool`. An
    array annotated with its element type (`x: NDArray[numpy.float32]`) is
    read and written as that type. Those cost what they cost in hand-written
-   CUDA.
+   GPU code.
 
 Every Python operation becomes a call to a C++ template in a runtime header,
 `hybpython.cuh`, instantiated with the types of its operands. The C++ compiler
 then picks the implementation: a machine addition when both sides are `int`, a
 tag dispatch when one side is a `thing`. The transcoder itself stays simple --
 it maps syntax to templates and tracks types -- and the semantics of Python
-live in one header.
+live in one header, the same for the three backends.
 
 So a kernel is as fast as its annotations allow, and a kernel with none still
 runs.
@@ -62,16 +63,16 @@ runs.
 ```
  Python function
       |  processfunction      inspect.getsource -> ast -> JSON -> C++ AST
-      v                       -> typed expressions -> CUDA source
+      v                       -> typed expressions -> source in the target's dialect
  hc["source"]
-      |  compile, 1st half    NVRTC, with the runtime headers, for this GPU's
-      v                       architecture (hybridizer.cuda.cudajitcode alone)
+      |  compile, 1st half    the backend's compiler, with the runtime headers:
+      v                       NVRTC -> PTX, hiprtc -> code object, Metal -> checked source
  hc["intermediate"]
-      |  compile, 2nd half    the CUDA driver's linker
-      v                       (hybridizer.cuda.ptxlinkcode alone)
+      |  compile, 2nd half    CUDA: the driver's linker -> cubin;
+      v                       HIP and Metal: the intermediate as it is
  hc["binary"]
-      |  launch               load the module (cached), map the arguments,
-      v                       run, read errors back, unmap
+      |  launch               load the module (cached), marshal the arguments,
+      v                       run, read errors back, release
  results in the numpy arrays
 ```
 
@@ -81,19 +82,43 @@ state of a compiled kernel.
 
 | Key | Set by | Holds |
 |---|---|---|
-| `target` | `processfunction` | The GPU language the source is written in: `"cuda"`, the only one so far (`processfunction(fn, target="cuda")`) |
+| `target` | `processfunction` | The backend the source is written for: `"cuda"`, `"hip"` or `"metal"`; by default the active backend's (`processfunction(fn, target="metal")` writes for another) |
 | `kernelname` | `processfunction` | The function's name, which is the entry point's |
 | `argtypes` | `processfunction` | The C++ type of each parameter: `int`, `double`, `hybpython::thing`, or `hybpython::nparray<float>` for an array annotated with its element type |
 | `source` | `processfunction` | The generated source; also under `cuda` for the CUDA target |
 | `raises` | `processfunction` | One `(type, message, function, file, line)` per `raise` and `assert` |
 | `boundscheck` | `compile` | Whether the kernel was compiled with index checking |
-| `intermediate`, `log` | `compile` | The compiler's output (PTX) and its log; also `ptx`, `nvrtclog` under CUDA |
-| `binary`, `linklog` | `compile` | The linked image and the linker's log; also `cubin`, `linkerinfo` under CUDA |
+| `intermediate`, `log` | `compile` | The compiler's output and its log: PTX (also `ptx`, `nvrtclog` under CUDA), a code object for HIP, the source with its headers inlined for Metal |
+| `binary`, `linklog` | `compile` | The loadable image and the linker's log; also `cubin`, `linkerinfo` under CUDA |
 
 `launch` also keeps the loaded module in the dict, so a second launch of the
 same kernel does not load it again.
 
-### 1. processfunction: Python to CUDA
+### Backends
+
+The extension asks one interface, [Runtime/Backend.h](Runtime/Backend.h), for
+everything a GPU does: compile, link, load, allocate, copy, map host memory,
+launch, wait, read the error cell. Nothing outside `Backends/` names a vendor.
+`init(backend=None)` picks one -- the argument, else `HYBRIDIZER_BACKEND`,
+else the first usable -- and `backends()` says for each why it can or cannot
+be used on this machine.
+
+| Backend | Compiler | Runtime | Loaded | Where |
+|---|---|---|---|---|
+| `cuda` | NVRTC (`nvidia-cuda-nvrtc` from pip, or a toolkit) | the CUDA driver API | at run time, `dlopen` / `LoadLibraryEx` | Linux, Windows |
+| `hip` | hiprtc, for the GPU's `--offload-arch` | the HIP runtime | at run time, `dlopen` | Linux, ROCm 7 |
+| `metal` | the system's Metal compiler, MSL 3.2 | Metal, Objective-C++ | linked: Metal is part of macOS | macOS 15, Apple7 GPUs (M1 and later) |
+
+No toolkit is needed to build the extension, and `import hybridizer` and
+`processfunction` work on any machine: a backend's libraries are looked for
+the first time it is initialised, and their absence is the answer
+`backends()` gives. Each backend also owns its *dialect*, the row of
+[Transcoder/TargetDialect.h](Transcoder/TargetDialect.h) that says how its
+language spells an entry point, a device function, shared memory, a float
+literal, and what it refuses by name. HIP's row is CUDA's spellings under
+HIP's name; Metal's differs in almost every field.
+
+### 1. processfunction: Python to GPU source
 
 **Reading the source.** The function's source is read with
 `inspect.getsource` and parsed by Python's own `ast` module.
@@ -113,9 +138,12 @@ that file.
 - `Hybridizer` handles expressions and statements. Each expression comes back
   as a `TypedExpression`: a piece of C++ text and the type it has. It keeps
   the scopes -- which names are locals or parameters, and of what type.
-- `CUDAKernelWriter` handles functions and the module. It finds what a kernel
-  calls, transcodes each callee once, and assembles the source: prototypes,
-  device functions, then the `__global__` entry point.
+- `CUDAKernelWriter` handles functions and the module, through the target's
+  dialect. It finds what a kernel calls, transcodes each callee once, and
+  assembles the source: prototypes, device functions, then the entry point.
+  Device functions come out in the order they were found, never in the order
+  of their addresses in memory: `tests/golden_dump.py` checks the source under
+  four memory layouts.
 
 **Names.** A name is looked up as Python would: local and parameter first,
 then the module the function is written in. What a module-level name is
@@ -125,8 +153,8 @@ decides what happens to it.
 |---|---|
 | A number (`TILE = 16`) | A literal, folded in when the kernel is transcoded |
 | A Python function | A device function, transcoded in its own module |
-| A member of `math` | The CUDA function or constant of the same name |
-| An intrinsic (see below) | The C++ name it declares |
+| A member of `math` | The runtime's function or constant of the same name: CUDA's and HIP's, or the software double's on Metal |
+| An intrinsic (see below) | The C++ name it declares for the target |
 | Anything else | A refusal that names it |
 
 **Types.** A parameter annotated `int` or `float` is a C++ `int` or `double`;
@@ -157,10 +185,13 @@ typedef, so that a caller can name the return type before the body is seen.
 
 **Refusals.** What the transcoder cannot express it refuses, at this step,
 with a message naming the construct: `dict`, `try`/`except`, `with`,
-`global`, a float used as an index. A kernel that passes `processfunction`
-should not fail for a reason that was knowable from its source.
+`global`, a float used as an index. A target refuses more by name, in its
+dialect: Metal refuses `print` and recursion. A kernel that passes
+`processfunction` should not fail for a reason that was knowable from its
+source.
 
-For the `saxpy` above, with a call to a helper `half()` added, the output is:
+For the `saxpy` above, with a call to a helper `half()` added, the CUDA
+output is:
 
 ```cpp
 #include <hybpython.cuh>
@@ -194,25 +225,40 @@ instructions. `x` and `y` are things, so `y[i] = ...` goes through
 `index_helper`, which reads the array's tag. Annotated
 `x: NDArray[numpy.float64]`, the same subscript is written
 `index_helper<hybpython::nparray<double>, int, double>` and is a load.
-`hc["source"]` holds this text for any kernel; reading it is the first thing to
-do when a kernel misbehaves.
 
-### 2. compile, first half: CUDA to PTX
+The HIP source is the same text. The Metal source has the same body under a
+different frame: the entry point is a `kernel void` that receives one
+argument block and an arena (see [The runtime header](#the-runtime-header)),
+unpacks its parameters into locals, and passes a `hyb_thread` -- the thread's
+indices and its parts of the arena -- to every device function; `0.5` is
+written from its bits, `hyb_double::from_bits(0x3FE0000000000000UL)`.
+`hc["source"]` holds this text for any kernel; reading it is the first thing
+to do when a kernel misbehaves.
 
-The source is compiled by NVRTC, NVIDIA's run-time compiler, as C++14, with
-`hybpython.cuh` supplied in memory. The target architecture is the one the
-device in the machine reports, capped at what the toolkit supports.
+### 2. compile, first half: the backend's compiler
+
+The source is compiled with the runtime headers supplied in memory:
+
+- **CUDA**: NVRTC, as C++14, for the architecture the device reports, capped
+  at what NVRTC supports. Out comes PTX.
+- **HIP**: hiprtc, for the device's `--offload-arch`. Out comes a code object.
+- **Metal**: the system compiler, through `newLibraryWithSource`, in MSL 3.2
+  with fast math off. Metal compiles source and has no include path, so the
+  backend inlines the headers; the intermediate is that source, kept once it
+  has compiled.
 
 `compile(hc, boundscheck=False)` compiles without index checking (see
 [Errors](#errors-on-the-device)).
 
-This is the slow step, because the header is template-heavy: 0.1 to 0.3
+This is the slow step, because the header is template-heavy: 0.05 to 0.3
 seconds for a small kernel. It is done once per kernel.
 
-### 3. compile, second half: PTX to a module
+### 3. compile, second half: a loadable image
 
-The CUDA driver's linker turns the PTX into an image for the device. The
-image is stored in the dict as bytes.
+CUDA's driver linker turns the PTX into a cubin. HIP's code object and
+Metal's source are already what their runtimes load. The image is stored in
+the dict as bytes. Metal caches what it compiles, so loading the same source
+again costs about a millisecond.
 
 ### 4. launch: running it
 
@@ -221,18 +267,21 @@ launch(hc, gridx, gridy, gridz, blockx, blocky, blockz, shared, stream, *args,
        arrays="map")
 ```
 
-The grid and block sizes are CUDA's. `shared` is the dynamic shared memory in
-bytes and `stream` a CUDA stream handle, both usually 0. `args` are the
-kernel's arguments, in order, and their number is checked against
-`argtypes`. `arrays` is the one keyword, and says how numpy arrays reach the
-device (see below).
+The grid and block sizes are CUDA's terms, and mean the same on every
+backend (Metal's threadgroups per grid and threads per threadgroup).
+`shared` is the dynamic shared memory in bytes and `stream` a stream handle,
+both usually 0; Metal sizes shared memory from the kernel's own `shared()`
+calls and has one queue, so it ignores both. `args` are the kernel's
+arguments, in order, and their number is checked against `argtypes`.
+`arrays` is the one keyword, and says how numpy arrays reach the device (see
+below).
 
 **Arguments are marshalled by what they are.**
 
 | Python value | On the device | How it gets there |
 |---|---|---|
 | `int`, `float`, `bool`, numpy scalar | `int`/`double` if annotated, else a `thing` | By value |
-| `numpy.ndarray` | A `thing` pointing at a descriptor: data pointer, and a byte stride and a length per axis. The same for a typed array, whose dtype is checked against its annotation first | **Mapped, by default.** The array's memory is page-locked and mapped into the device's address space for the launch. With `arrays="copy"`, copied to device memory and back |
+| `numpy.ndarray` | A `thing` pointing at a descriptor: data pointer, and a byte stride and a length per axis. The same for a typed array, whose dtype is checked against its annotation first | **Mapped, by default.** The array's memory is made visible to the device for the launch: page-locked and mapped under CUDA and HIP, its pages wrapped in a buffer with no copy under Metal, whose memory is unified. With `arrays="copy"`, copied to device memory and back |
 | `list`, `tuple` | A `thing` pointing at an array of things | Copied in; a list is read back afterwards |
 
 Mapping instead of copying means a kernel writes straight into the caller's
@@ -247,8 +296,9 @@ and [What it costs](#what-it-costs) has the numbers. Two things hold in
 either mode:
 
 - Arguments that are views of the same memory -- `a[::2]` and `a[1::2]`, two
-  columns of a matrix -- are the same memory on the device. When copying,
-  host ranges that overlap are merged and copied as one.
+  columns of a matrix -- are the same memory on the device. Host ranges that
+  overlap are merged and mapped or copied as one; when mapping, so are ranges
+  that share a page.
 - What the kernel wrote is in the arrays when `launch` returns or raises.
 
 A read-only array (`a.flags.writeable = False`) is not copied back, which is
@@ -256,22 +306,23 @@ how to say that an array is an input: the copy back is most of what an input
 costs. When mapped, the flag changes nothing.
 
 **The module is cached.** The loaded module is kept in the kernel dict and
-reused while the CUDA context and the image are the same. A new `init`
+reused while the backend's context and the image are the same. A new `init`
 or a new link invalidates it.
 
 **After the kernel**, `launch` waits for it, reads back the error cell (see
-below), unmaps the arrays, reads lists back, and only then raises whatever
+below), releases the arrays, reads lists back, and only then raises whatever
 the kernel raised.
 
 ## The runtime header
 
 [hybridizer/include/hybpython.core.h](hybridizer/include/hybpython.core.h)
 is the Python semantics, written once in C++. Every kernel includes
-`hybpython.cuh`, which includes the target's prelude --
-[hybpython.cuda.h](hybridizer/include/hybpython.cuda.h) for CUDA, the
-qualifiers, thread indices, atomics, trap and printf as CUDA spells them --
-and then the core. The three are shipped inside the package and handed to
-NVRTC with every kernel.
+`hybpython.cuh`, which includes the target's prelude and then the core. The
+preludes say how a target spells qualifiers, thread indices, atomics, the
+trap and printf: [hybpython.cuda.h](hybridizer/include/hybpython.cuda.h),
+[hybpython.hip.h](hybridizer/include/hybpython.hip.h) and
+[hybpython.metal.h](hybridizer/include/hybpython.metal.h). The headers are
+shipped inside the package and handed to the compiler with every kernel.
 
 - **`thing`**: a type tag and a union -- 64-bit integer, double, bool,
   complex, or a pointer to a list or a numpy descriptor. 24 bytes.
@@ -289,20 +340,79 @@ NVRTC with every kernel.
   subscript uses. All three are written from the same two lists of dtypes,
   and element types appear nowhere else, so a new dtype is one row in each.
 - **Lists, tuples, slices, shared memory**: a slice of an array and a block's
-  `__shared__` buffer are both presented as a one-axis array, so they need no
+  shared buffer are both presented as a one-axis array, so they need no
   indexing code of their own.
+
+What the core needs from a target is a handful of macros and capability
+flags (`hyb_global`, `hyb_local`, `HYBPY_HAS_TRAP`, `HYBPY_HAS_ATOMIC64`...),
+which the CUDA and HIP preludes define to CUDA's own tokens, so that the
+core costs them nothing; `tests/ptx_equiv.py` compares the PTX of two trees
+whenever the header changes.
+
+### Metal
+
+Metal differs from CUDA in four ways that reach the core, and its prelude
+deals with them.
+
+- **No double.** Apple GPUs have no fp64 unit, so `double` is defined to
+  `hyb_double`, IEEE-754 binary64 done in 64-bit integer arithmetic (see
+  [The software double](#the-software-double)). The core and the generated
+  code keep writing `double`.
+- **Address spaces.** MSL 3.2, the language of macOS 15, wants one on every
+  pointer and reference. Everything a `thing` can point at lives in `device`
+  memory: the lists a kernel builds and its `shared()` buffers are carved out
+  of an *arena*, one device buffer holding every block's part and then every
+  thread's, sized at launch from what the kernel declared. Locals are
+  `thread`, string literals `constant`.
+- **No globals.** The cell a `raise` writes to is a function constant holding
+  its device address, set when the pipeline is built. The cell is the
+  process's first allocation, so its address -- and the specialised pipeline
+  Metal caches -- is the same from one run to the next. Thread indices travel
+  in a `hyb_thread` passed to every generated function.
+- **No trap, no 64-bit atomics, no `long long`.** A trap writes a code into
+  the error cell and returns (see [Errors](#errors-on-the-device)). An
+  atomic add on a float64 or int64 cell is reported as a `TypeError`.
 
 ### Intrinsics
 
-CUDA's own names reach a kernel through *intrinsics*: Python objects that
+The GPU's own names reach a kernel through *intrinsics*: Python objects that
 declare "this name is that C++ name". The transcoder emits the C++ name
-instead of transcoding a body. [hybridizer/intrinsics.py](hybridizer/intrinsics.py) declares
-the standard ones: `threadIdx`, `blockIdx`, `blockDim`, `gridDim`,
-`syncthreads()`, `shared(dtype, count)` and `atomic_add(a, i, v)`. Its
-`intrinsic` and `intrinsic_type` decorators declare new ones.
+instead of transcoding a body.
+[hybridizer/intrinsics.py](hybridizer/intrinsics.py) declares the standard
+ones: `threadIdx`, `blockIdx`, `blockDim`, `gridDim`, `syncthreads()`,
+`shared(dtype, count)` and `atomic_add(a, i, v)`, which every prelude
+defines. Its `intrinsic` and `intrinsic_type` decorators declare new ones,
+with a spelling per target where they differ --
+`@intrinsic("cuda_name", returns=float, metal="metal_name")` -- and a target with no
+spelling is refused by name.
 
 On the host these names do something harmless -- `threadIdx.x` reads 0 -- so
 a kernel can also be called as ordinary Python.
+
+## The software double
+
+[hyb_double.metal.h](hybridizer/include/hyb_double.metal.h) is binary64 on
+Apple GPUs. `+`, `-`, `*`, `/`, `sqrt`, the conversions, `floor`, `ceil`,
+`trunc` and `round` are correctly rounded, with subnormals, infinities and
+NaNs, so arithmetic gives Python's results bit for bit. Every function of
+`math` that the other backends map is there too:
+
+| Functions | From | Measured against Python on macOS |
+|---|---|---|
+| `exp`, `log`, `log2`, `log10`, `pow`, `expm1`, `log1p` | fdlibm (FreeBSD msun) | within 1 ulp |
+| `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` | fdlibm; the argument reduced modulo pi/2 in integer arithmetic (Payne-Hanek) | within 1 ulp |
+| `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh` | fdlibm | within 2 ulps |
+| `erf`, `erfc` | fdlibm | 4 and 7 ulps; the same bits as fdlibm itself below 1.25 |
+| `hypot`, `fmod` | fdlibm | within 1 ulp; `fmod` exact |
+| `remainder`, `gamma`, `lgamma` | CPython's own code, which is what `math` computes on every platform | `remainder` exact; `gamma` and `lgamma` within 9 ulps, near their poles |
+
+The functions are templates of `hyb_double`, so that the Metal compiler
+resolves their overloaded operators only in the kernels that call them.
+SoftFloat, fdlibm and CPython's notices are in [NOTICE](NOTICE).
+
+What it costs: an arithmetic-bound kernel pays for every operation, a
+memory-bound one barely notices. The matrix product of the samples runs at
+about 20 GFLOP/s on an M5 Pro, transfers included.
 
 ## Errors on the device
 
@@ -332,28 +442,33 @@ This is not unwinding. The thread that raised carries on from the caller, and
 the other threads finish, so arrays may hold partial results when the
 exception arrives.
 
-**Traps.** What the runtime cannot continue from still stops the kernel with
-a trap: an operation on a value of the wrong type, a float used as an index
-when the type was only known at run time, a rank mismatch. `launch` then
-fails with `CUDA_ERROR_LAUNCH_FAILED`, and the CUDA context does not survive:
-the process has to be restarted.
+**Traps.** What the runtime cannot continue from -- an operation on a value
+of the wrong type, a float used as an index when the type was only known at
+run time, a rank mismatch -- traps. Under CUDA and HIP that stops the kernel:
+`launch` fails with `CUDA_ERROR_LAUNCH_FAILED` (or HIP's), the context does
+not survive, and the process has to be restarted. Metal has no trap: the
+thread writes a reserved code into the error cell and returns, and `launch`
+raises a `RuntimeError`, after which the device is still usable.
 
 ## What it costs
 
-Measured on an RTX 4070 Laptop with CUDA 13.0.
+The fixed cost of a launch, for a kernel of one block of 32 threads, measured
+over 2,000 launches:
 
-| | |
-|---|---|
-| Fixed cost of a launch, no array | about 0.03 ms |
-| Each array argument | about 1.2 ms to page-lock and map, plus about 0.15 ms per MB to release |
-| Transcoding, compiling and linking a small kernel | 0.15 to 0.45 s, once |
+| | No array | One array, mapped | One array, copied |
+|---|---|---|---|
+| CUDA 13.0, RTX 3060 Ti, Linux | 32 µs | 350 µs | 185 µs |
+| CUDA 13.0, RTX 4070 Laptop, Windows 11 | 75 µs | 1.3 ms | |
+| HIP, ROCm 7.2, RX 9060 XT, Linux | 100 µs | 263 µs | 380 µs |
+| Metal, M5 Pro, macOS | 148 µs | 153 µs | 145 µs |
+
+Transcoding and compiling a small kernel takes 0.05 to 0.3 s, once.
 
 Two consequences follow.
 
-- **The mapping dominates short kernels.** A vector add of 67 million doubles
-  runs at about 5.6 GB/s end to end, slower than numpy on the CPU, because
-  almost all of the time is spent mapping memory rather than computing.
-  HybridPython pays off when the kernel does real work per element.
+- **The marshalling dominates short kernels.** A vector add moves its arrays
+  more than it computes on them, and can run slower than numpy on the CPU.
+  hybridizer pays off when the kernel does real work per element.
 - **A `thing` costs a tag test per operation.** Annotating the scalars a
   kernel computes with (`n: int`, `scale: float`) keeps its loops and
   arithmetic in native types, and annotating its arrays
@@ -379,10 +494,10 @@ for, not the arithmetic, which is also why mapped kernels gain little.
 
 ### Mapped or copied
 
-A mapped array is host memory, and the device reads it across the bus. What
-that costs depends on where the kernel reads next. These are whole launches,
-transfers included, on an RTX 3060 Ti with CUDA 13.0; the last column is
-`arrays="copy"` with the inputs marked read-only.
+Under CUDA and HIP a mapped array is host memory, and the device reads it
+across the bus. What that costs depends on where the kernel reads next.
+These are whole launches, transfers included, on an RTX 3060 Ti with CUDA
+13.0; the last column is `arrays="copy"` with the inputs marked read-only.
 
 | Kernel | Arrays | `map` | `copy` | `copy`, read-only inputs |
 |---|---|---|---|---|
@@ -400,18 +515,21 @@ transfers included, on an RTX 3060 Ti with CUDA 13.0; the last column is
   read of a mapped array is a trip to the host.
 
 A copy also needs the device to have room for the arrays, which mapping does
-not.
+not. On Apple Silicon the memory is unified: a mapped array is already where
+the GPU reads, and the two modes cost about the same.
 
 ## Where things are
 
 Everything is in this repository: the CPython extension and the runtime
-header.
+headers.
 
 | Path | What it is |
 |---|---|
 | `CUDAPython.cpp` | The extension module: the entry points, launch, the module cache |
 | `Runtime/Backend.h` | What the extension asks of a GPU runtime; nothing else names one |
+| `Runtime/Backends.cpp` | The registry: which backends exist, which one is active |
 | `Runtime/Marshaller.h` | Python arguments to device parameters, and back |
+| `Backends/DynamicLibrary.*` | `dlopen` and `LoadLibraryEx` behind one interface |
 | `Backends/Cuda/CudaBackend.cpp` | The CUDA backend: its dialect, the driver API and NVRTC |
 | `Backends/Cuda/CudaApi.*` | The driver and NVRTC calls, declared here and loaded at run time |
 | `Backends/Hip/` | The HIP backend, the same way: its dialect, the HIP runtime and hiprtc, loaded at run time |
@@ -419,43 +537,57 @@ header.
 | `Backends/Metal/MetalDialect.cpp` | Metal's dialect row, on every platform, so the Metal source can be generated (and checked against `tests/golden/metal`) anywhere; `MetalUnavailable.cpp` stands in for the backend elsewhere |
 | `Transcoder/TargetDialect.h` | What the generated source spells differently per GPU language; each backend owns its row |
 | `Transcoder/Hybridizer.*` | Expressions, statements, scopes and types |
-| `Transcoder/CUDAKernelWriter.*` | Functions, device functions, module assembly |
+| `Transcoder/CUDAKernelWriter.*` | Functions, device functions, module assembly, for any dialect |
 | `Transcoder/HybType.*` | The transcoder's model of C++ types |
 | `hybast.*`, `hybridizer_ast.py` | The Python AST, from `ast` through JSON to C++ |
-| `hybridizer/__init__.py` | The package; finds the CUDA DLLs before loading the binary |
+| `hybridizer/__init__.py` | The package; points the loader at NVRTC (pip's or a toolkit's) before loading the binary |
 | `hybridizer/intrinsics.py` | The intrinsics a kernel imports, re-exported as `hybridizer.threadIdx`... |
 | `hybridizer/cuda.py` | What only the CUDA backend has: `initcuda`, `cudajitcode`, `ptxlinkcode` |
 | `hybridizer/include/` | The runtime headers: `hybpython.core.h`, shared, behind a prelude per target (`hybpython.cuda.h`, `.hip.h`, `.metal.h`); `hyb_double.metal.h` is binary64 in software for Metal |
-| `samples` | Runnable samples |
+| `samples` | Runnable, self-checking samples |
+| `notebooks` | A guided tour of the API, and the language reference walked through |
 | `tests` | The test scripts below |
 | `setup.py`, `pyproject.toml` | The build, and the wheels for PyPI |
 
 ## Building and testing
 
 Build the extension in place, from the root of the repository, with a C++
-compiler -- no CUDA toolkit, see the README:
+compiler -- no GPU toolkit, see the README:
 
 ```
 python setup.py build_ext --inplace
 ```
 
-On Windows this needs an "x64 Native Tools Command Prompt for VS 2022". On
-Linux, `tests/run_gpu.sh` describes a container that has everything.
+On Windows this needs an "x64 Native Tools Command Prompt for VS 2022"; on
+macOS, Xcode's macOS 15 SDK or later. On Linux, `tests/run_gpu.sh`
+describes a container that has everything.
 
-| Script | Checks | Needs a GPU |
+The GPU tests run on whichever backend `init()` picks; `HYBRIDIZER_BACKEND`
+chooses one.
+
+| Script | Checks | Needs |
 |---|---|---|
-| `tests/run.sh` | The AST round trip: source to JSON to C++ nodes | No |
-| `tests/gpu_endtoend.py` | Whole kernels, end to end, against numpy | Yes |
-| `tests/coverage.py` | One small kernel per language construct, each recorded as working or refused | Yes |
-| `tests/verify.py` | All of the above, plus the header compiled offline by `nvcc` for host and device | Yes |
-| `samples/run_all.py` | The seven samples | Yes |
+| `tests/run.sh` | The AST round trip: source to JSON to C++ nodes | A Python with its headers |
+| `tests/golden_dump.py --check` | The source generated for every kernel of the tests and samples, for each target, against `tests/golden` | The extension, on any system |
+| `tests/metal_compile.py` | Those Metal sources compiled as MSL 3.2, for macOS 15 | Xcode's Metal toolchain |
+| `tests/no_gpu_check.py` | What a machine without a GPU sees: it imports, it transcodes, and it says why each backend cannot run | The installed package |
+| `tests/gpu_endtoend.py` | Whole kernels, end to end, against numpy | A GPU |
+| `tests/coverage.py` | One small kernel per language construct, each recorded as working or refused, per backend | A GPU |
+| `tests/verify.py` | All of the above, plus the header compiled offline by `nvcc` for host and device | A CUDA toolkit and GPU |
+| `tests/ptx_equiv.py` | The PTX of every kernel, to compare two trees when the runtime header changes | A CUDA GPU |
+| `samples/run_all.py` | The seven samples; one a GPU cannot run says why and is skipped | A GPU |
 
 `coverage.py` is the reference for what the language support is: a construct
-is supported when it has a case there that runs.
+is supported when it has a case there that runs. Where a backend cannot run
+one -- Metal's 64-bit atomics, device printf on an AMD GPU without PCIe
+atomics -- the case says why, and its failure there is not a regression.
+
+The hosted CI builds the extension and checks the generated source on Linux,
+macOS and Windows, and compiles the Metal sources on macOS 15. The GPU tests
+run on private machines, never on runners attached to this repository.
 
 ## Limits
 
-- **NVIDIA only.** The back end is CUDA: NVRTC and the CUDA driver API.
 - **A kernel returns nothing.** It writes into its arrays; the functions it
   calls may return values.
 - **No Python objects on the device** beyond numbers, numpy arrays, lists and
@@ -464,7 +596,12 @@ is supported when it has a case there that runs.
   is a report to the caller, not control flow.
 - **Module-level numbers are folded in at transcode time.** Rebinding one
   after `processfunction` has no effect on the compiled kernel.
-- **One thread at a time.** A CUDA context belongs to the thread that called
-  `init`; `launch` holds the interpreter lock until the kernel is done.
+- **One thread at a time.** A backend's context belongs to the thread that
+  called `init`; `launch` holds the interpreter lock until the kernel is
+  done.
 - **Passing a lambda or a function as a launch argument** is not available
   on current Python versions. Lambdas written inside a kernel are.
+- **Per backend.** Metal has no `print`, no recursion and no atomic add on a
+  64-bit cell, and needs macOS 15 and an Apple7 GPU (M1 or later). HIP runs
+  on Linux with ROCm 7, and its device printf needs PCIe atomics between the
+  host and the GPU. CUDA needs a driver for CUDA 13.
