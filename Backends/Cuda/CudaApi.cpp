@@ -2,6 +2,11 @@
 //
 // Finds the CUDA driver and NVRTC at run time; see CudaApi.h.
 
+#if defined(_WIN32)
+// getenv is what is wanted here: a read of the process's own environment.
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
 #include "CudaApi.h"
 
 #include <cstdlib>
@@ -76,6 +81,18 @@ namespace cudrv
 		{
 			return (void*)::GetProcAddress(lib, name);
 		}
+		// The directory a loaded library was loaded from, or empty.
+		std::string DirectoryOf(Library lib, void* /*symbol*/)
+		{
+			char path[MAX_PATH] = { 0 };
+			const DWORD n = ::GetModuleFileNameA(lib, path, MAX_PATH);
+			if ((n == 0) || (n >= MAX_PATH))
+				return std::string();
+			std::string p(path, n);
+			const size_t cut = p.find_last_of("\\/");
+			return (cut == std::string::npos) ? std::string() : p.substr(0, cut);
+		}
+		const char* const kSeparator = "\\";
 #else
 		typedef void* Library;
 		Library Open(const std::string& name, std::string* error)
@@ -93,13 +110,24 @@ namespace cudrv
 		{
 			return ::dlsym(lib, name);
 		}
+		// The directory the library holding `symbol` was loaded from, or empty.
+		std::string DirectoryOf(Library /*lib*/, void* symbol)
+		{
+			Dl_info info;
+			if ((symbol == nullptr) || (::dladdr(symbol, &info) == 0) || (info.dli_fname == nullptr))
+				return std::string();
+			std::string p(info.dli_fname);
+			const size_t cut = p.find_last_of('/');
+			return (cut == std::string::npos) ? std::string() : p.substr(0, cut);
+		}
+		const char* const kSeparator = "/";
 #endif
 
 		// The first of `names` that loads, trying each bare (the loader's own
 		// search, and a library the package preloaded) and then under each
 		// of `dirs`.
 		Library OpenFirst(const std::vector<std::string>& names, const std::vector<std::string>& dirs,
-			std::string* why, std::string* opened = nullptr)
+			std::string* why)
 		{
 			std::string tried;
 			for (const std::string& name : names)
@@ -112,11 +140,7 @@ namespace cudrv
 					std::string error;
 					Library lib = Open(path, &error);
 					if (lib != nullptr)
-					{
-						if (opened != nullptr)
-							*opened = path;
 						return lib;
-					}
 					tried += "\n  " + path + ": " + error;
 				}
 			}
@@ -268,8 +292,8 @@ namespace cudrv
 		const std::vector<std::string> names = { "libnvrtc.so.13", "libnvrtc.so.12",
 			"libnvrtc.so.11.2", "libnvrtc.so" };
 #endif
-		std::string tried, opened;
-		Library lib = OpenFirst(names, ToolkitDirectories(), &tried, &opened);
+		std::string tried;
+		Library lib = OpenFirst(names, ToolkitDirectories(), &tried);
 		if (lib == nullptr)
 		{
 			failure = "NVRTC could not be loaded -- pip install nvidia-cuda-nvrtc, or install a "
@@ -300,20 +324,28 @@ namespace cudrv
 			*why = failure;
 			return false;
 		}
-#if !defined(_WIN32)
-		// NVRTC opens libnvrtc-builtins.so.<major>.<minor> by bare name at the
-		// first compile, and has no RUNPATH: found in a toolkit directory the
-		// loader does not search, it would not find its builtins beside it.
-		// Loaded here first, by path; the loader then matches it by soname.
-		const size_t slash = opened.find_last_of('/');
+		// NVRTC opens its builtins library by bare name at the first compile,
+		// with the system's search alone: no RUNPATH on Linux, and on Windows
+		// a plain LoadLibrary that ignores os.add_dll_directory. From a pip
+		// install, or a toolkit directory nobody put on the search path, every
+		// compile then failed with "failed to open nvrtc-builtins64_130.dll"
+		// (libnvrtc-builtins.so.13.0 on Linux). Loaded here first, by path,
+		// from wherever NVRTC itself came from; the loader then finds it
+		// already loaded, by name.
 		int major = 0, minor = 0;
-		if ((slash != std::string::npos) && (nvrtcVersion(&major, &minor) == NVRTC_SUCCESS))
+		const std::string dir = DirectoryOf(lib, reinterpret_cast<void*>(nvrtcVersion));
+		if (!dir.empty() && (nvrtcVersion(&major, &minor) == NVRTC_SUCCESS))
 		{
-			std::string ignored;
-			Open(opened.substr(0, slash) + "/libnvrtc-builtins.so." + std::to_string(major) + "." +
-				std::to_string(minor), &ignored);
-		}
+#if defined(_WIN32)
+			const std::string builtins = "nvrtc-builtins64_" + std::to_string(major) +
+				std::to_string(minor) + ".dll";
+#else
+			const std::string builtins = "libnvrtc-builtins.so." + std::to_string(major) + "." +
+				std::to_string(minor);
 #endif
+			std::string ignored;
+			Open(dir + kSeparator + builtins, &ignored);
+		}
 		state = 1;
 		return true;
 #endif
