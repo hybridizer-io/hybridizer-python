@@ -2256,6 +2256,19 @@ def k_math_remainder_hypot(out):
     out[11] = math.hypot(1e-10, 1.0)
 
 
+def _abs_untyped(v):
+    return abs(v)
+
+
+@case("abs() of an untyped value: an array's cell, a device function's parameter",
+      [2.5, -2.5, 4.0, 3.0], works=True)
+def k_abs_untyped(out):
+    out[1] = -2.5
+    out[0] = abs(out[1])
+    out[2] = _abs_untyped(-4.0)
+    out[3] = _abs_untyped(-3)
+
+
 # What Metal cannot run, and why: a failure there is reported with its reason
 # rather than as a regression (see may_fail). Here rather than on each case so
 # that no line the golden files record moved.

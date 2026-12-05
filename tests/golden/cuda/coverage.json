@@ -2079,5 +2079,15 @@
   "raises": [],
   "slug": "math-remainder-and-hypot-halfway-and-extreme-cases",
   "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_abs_untyped",
+  "label": "abs() of an untyped value: an array's cell, a device function's parameter",
+  "raises": [],
+  "slug": "abs-of-an-untyped-value-an-array-s-cell-a-device-function-s",
+  "target": "cuda"
  }
 ]
