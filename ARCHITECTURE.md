@@ -414,6 +414,9 @@ header.
 | `Runtime/Marshaller.h` | Python arguments to device parameters, and back |
 | `Backends/Cuda/CudaBackend.cpp` | The CUDA backend: its dialect, the driver API and NVRTC |
 | `Backends/Cuda/CudaApi.*` | The driver and NVRTC calls, declared here and loaded at run time |
+| `Backends/Hip/` | The HIP backend, the same way: its dialect, the HIP runtime and hiprtc, loaded at run time |
+| `Backends/Metal/MetalBackend.mm` | The Metal backend, Objective-C++, built on macOS only: buffers by GPU address in a residency set, `arrays="map"` by wrapping the host's pages, a pipeline specialized with the error cell's address |
+| `Backends/Metal/MetalDialect.cpp` | Metal's dialect row, on every platform, so the Metal source can be generated (and checked against `tests/golden/metal`) anywhere; `MetalUnavailable.cpp` stands in for the backend elsewhere |
 | `Transcoder/TargetDialect.h` | What the generated source spells differently per GPU language; each backend owns its row |
 | `Transcoder/Hybridizer.*` | Expressions, statements, scopes and types |
 | `Transcoder/CUDAKernelWriter.*` | Functions, device functions, module assembly |
@@ -422,7 +425,7 @@ header.
 | `hybridizer/__init__.py` | The package; finds the CUDA DLLs before loading the binary |
 | `hybridizer/intrinsics.py` | The intrinsics a kernel imports, re-exported as `hybridizer.threadIdx`... |
 | `hybridizer/cuda.py` | What only the CUDA backend has: `initcuda`, `cudajitcode`, `ptxlinkcode` |
-| `hybridizer/include/` | The runtime headers |
+| `hybridizer/include/` | The runtime headers: `hybpython.core.h`, shared, behind a prelude per target (`hybpython.cuda.h`, `.hip.h`, `.metal.h`); `hyb_double.metal.h` is binary64 in software for Metal |
 | `samples` | Runnable samples |
 | `tests` | The test scripts below |
 | `setup.py`, `pyproject.toml` | The build, and the wheels for PyPI |

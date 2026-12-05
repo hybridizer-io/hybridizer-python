@@ -246,9 +246,9 @@ def build_reduction():
     # Both halves have to be in the generated CUDA. A missing __shared__ would
     # leave each thread with its own copy and the answer would be a[0]; a
     # missing barrier would race.
-    for needle in ("__shared__", "__syncthreads"):
+    for needle in (SHARED.get(BACKEND, "__shared__"), "__syncthreads"):
         if needle not in k.source:
-            raise AssertionError("no %s in the generated CUDA" % needle)
+            raise AssertionError("no %s in the generated source" % needle)
     return k
 
 
@@ -378,7 +378,7 @@ def run_atomics(k):
     bins = 8
     values = (numpy.arange(n, dtype=numpy.int64) % bins).astype(numpy.float64)
     counts = numpy.zeros(bins, dtype=numpy.int16)
-    totals = numpy.zeros(bins, dtype=numpy.float64)
+    totals = numpy.zeros(bins, dtype=wide_float())
 
     k.launch((4, 1), (256, 1), n, values, counts, totals)
 
@@ -390,9 +390,9 @@ def run_atomics(k):
                 % (b, int(counts[b]), want))
         if totals[b] != float(want):
             raise AssertionError(
-                "float64 bin %d: %r want %r" % (b, totals[b], float(want)))
-    return "%d threads, %d bins, every increment survived in int16 and float64" % (
-        n, bins)
+                "%s bin %d: %r want %r" % (totals.dtype, b, totals[b], float(want)))
+    return "%d threads, %d bins, every increment survived in int16 and %s%s" % (
+        n, bins, totals.dtype, float64_refused(k, n, values, counts, bins))
 
 
 def claim_a_slot(n, counter, slots):
@@ -407,7 +407,7 @@ def claim_a_slot(n, counter, slots):
 @stage("atomics: the old value, under contention")
 def run_claim(k):
     n = 1024
-    counter = numpy.zeros(1, dtype=numpy.float64)
+    counter = numpy.zeros(1, dtype=wide_float())
     slots = numpy.zeros(n, dtype=numpy.float64)
 
     k.launch((4, 1), (256, 1), n, counter, slots)
@@ -1416,6 +1416,35 @@ def main():
 
     return len(FAILURES)
 
+
+
+# --------------------------------------------------------------------------
+# Metal's differences, down here so that no line the golden files record
+# moved: how its generated source spells shared memory (the block's arena,
+# see hybpython.metal.h), and its lack of 64-bit atomics.
+# --------------------------------------------------------------------------
+
+SHARED = {"metal": "hybpy_group_slot"}
+
+
+def wide_float():
+    """The floating-point dtype the atomics stages add into: float64, except
+    on Metal, which has no 64-bit atomics."""
+    return numpy.float32 if BACKEND == "metal" else numpy.float64
+
+
+def float64_refused(k, n, values, counts, bins):
+    """On Metal, that an atomic add on a float64 cell is refused with a
+    TypeError naming the reason, rather than done non-atomically."""
+    if BACKEND != "metal":
+        return ""
+    try:
+        k.launch((4, 1), (256, 1), n, values, counts, numpy.zeros(bins))
+    except TypeError as e:
+        if "64-bit" not in str(e):
+            raise
+        return "; float64 refused"
+    raise AssertionError("an atomic add on a float64 cell was not refused")
 
 if __name__ == "__main__":
     sys.exit(main())

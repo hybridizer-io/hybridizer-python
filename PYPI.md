@@ -2,7 +2,8 @@
 
 Write a GPU kernel as an ordinary Python function; hybridizer transcodes it to
 C++, compiles it at run time for the GPU in your machine -- NVIDIA through
-CUDA, AMD through HIP -- and launches it on numpy arrays.
+CUDA, AMD through HIP, Apple Silicon through Metal -- and launches it on numpy
+arrays.
 
 ```python
 import numpy
@@ -35,12 +36,15 @@ pip install hybridizer-python numpy
   which pip installs alongside.
 - **AMD** (Linux): the ROCm 7 runtime (`libamdhip64`, `libhiprtc`), found in
   `ROCM_PATH` or `/opt/rocm`.
+- **Apple Silicon** (macOS 15 or later): nothing; Metal is part of the
+  system. A float is binary64 in software there (Apple GPUs have none), with
+  Python's results bit for bit; `print`, recursion, 64-bit atomics and a few
+  math functions (`erf`, `gamma`...) are refused by name.
 
 `hybridizer.init()` picks the first GPU it can use (or the one named in
 `HYBRIDIZER_BACKEND`); `hybridizer.backends()` says what it found. Without a
 GPU the package still imports and transcodes. Wheels are published for Linux
-x86_64, Windows x64 and macOS arm64 (transcoding only, until the Metal backend),
-CPython 3.9 to 3.14.
+x86_64, Windows x64 and macOS 15 arm64, CPython 3.9 to 3.14.
 
 ## Samples
 

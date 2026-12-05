@@ -26,13 +26,20 @@ hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
 Install it with `pip install hybridizer-python` (the name `hybridizer` on PyPI
 belongs to an unrelated project); import it as `hybridizer`.
 
-Two backends today: CUDA (NVIDIA, Linux and Windows) and HIP (AMD, Linux with
-ROCm 7). Metal (Apple Silicon) is next: see
-[docs/plan-backends.md](docs/plan-backends.md). One wheel serves every
+Three backends: CUDA (NVIDIA, Linux and Windows), HIP (AMD, Linux with
+ROCm 7) and Metal (Apple Silicon, macOS 15 or later). One wheel serves every
 backend -- it loads the GPU's runtime when `init()` is called -- and
 `hybridizer.backends()` says which backends this machine can use and why not
 the others. What only CUDA has -- the PTX itself, `initcuda`'s status code --
 is in `hybridizer.cuda`.
+
+Apple GPUs have no double, so on Metal a float is `hyb_double`, IEEE-754
+binary64 done in integer arithmetic: the results are Python's, bit for bit,
+and arithmetic-bound kernels pay for it (memory-bound ones barely notice).
+What Metal refuses, by name: `print`, recursion, an atomic add on a 64-bit
+cell (float64, int64), and the math functions the software double does not
+have yet (`erf`, `erfc`, `gamma`, `lgamma`, `expm1`, `log1p`, `asinh`,
+`acosh`, `atanh`, `remainder`, `hypot`).
 
 ## Where to read next
 
@@ -54,7 +61,8 @@ python setup.py build_ext --inplace
 ```
 
 No CUDA toolkit is needed, on any system: the extension loads the NVIDIA
-driver and NVRTC the first time it needs them. Without them, `import
+driver and NVRTC the first time it needs them. On macOS it links the Metal
+framework, and needs Xcode's macOS 15 SDK or later. Without them, `import
 hybridizer` and `processfunction` still work, and `init` says what is
 missing. To run kernels you need the driver and NVRTC (`pip install
 "nvidia-cuda-nvrtc==13.0.*"`, or a CUDA toolkit).
@@ -70,8 +78,8 @@ missing. To run kernels you need the driver and NVRTC (`pip install
 | `python tests/golden_dump.py --check` | The built extension, on any system; nothing is compiled or launched |
 | `python tests/ptx_equiv.py --out a.json` | A CUDA toolkit and an NVIDIA GPU |
 
-`golden_dump.py` compares the CUDA generated for every kernel of the tests
-and samples, for each target, with `tests/golden`. A change that is meant to alter the
+`golden_dump.py` compares the source generated for every kernel of the tests
+and samples, for each target (CUDA, HIP, Metal), with `tests/golden`. A change that is meant to alter the
 generated code rewrites those files in the same commit (`python
 tests/golden_dump.py`), and their diff is the review of what changed.
 `ptx_equiv.py` fingerprints the PTX of the same kernels, to compare two trees
@@ -82,5 +90,6 @@ construct is supported when it has a case there that runs.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). `json.hpp` is nlohmann/json 3.7.0, also MIT,
-with its notice in the file.
+MIT, see [LICENSE](LICENSE). Third-party notices are in [NOTICE](NOTICE):
+`json.hpp` is nlohmann/json 3.7.0, also MIT, and `hyb_double` follows
+Berkeley SoftFloat 3 and fdlibm.
