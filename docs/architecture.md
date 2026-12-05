@@ -539,10 +539,13 @@ headers.
 
 | Path | What it is |
 |---|---|
-| `native/module/Module.cpp` | The extension module: the entry points, launch, the module cache |
+| `native/module/Module.cpp` | The extension module: its method table and init, the errors, backend selection; `Module.h` is what its files share |
+| `native/module/Compile.cpp` | `processfunction`, `compile`: transcode, JIT-compile, link |
+| `native/module/Launch.cpp` | `launch`: marshal, run, report what the kernel raised |
 | `native/runtime/Backend.h` | What the extension asks of a GPU runtime; nothing else names one |
 | `native/runtime/BackendRegistry.cpp` | The registry: which backends exist, which one is active |
-| `native/runtime/Marshaller.h` | Python arguments to device parameters, and back |
+| `native/runtime/Marshaller.*` | Python arguments to device parameters, and back |
+| `native/runtime/ModuleCache.*` | A kernel's loaded module, kept in its dict between launches |
 | `native/backends/DynamicLibrary.*` | `dlopen` and `LoadLibraryEx` behind one interface |
 | `native/backends/cuda/CudaBackend.cpp` | The CUDA backend: its dialect, the driver API and NVRTC |
 | `native/backends/cuda/CudaApi.*` | The driver and NVRTC calls, declared here and loaded at run time |
@@ -550,7 +553,8 @@ headers.
 | `native/backends/metal/MetalBackend.mm` | The Metal backend, Objective-C++, built on macOS only: buffers by GPU address in a residency set, `arrays="map"` by wrapping the host's pages, a pipeline specialized with the error cell's address |
 | `native/backends/metal/MetalDialect.cpp` | Metal's dialect row, on every platform, so the Metal source can be generated (and checked against `tests/source/golden/metal`) anywhere; `MetalUnavailable.cpp` stands in for the backend elsewhere |
 | `native/core/TargetDialect.h` | What the generated source spells differently per GPU language; each backend owns its row |
-| `native/transcoder/Transcoder.*` | Expressions, statements, scopes and types |
+| `native/transcoder/Transcoder.*` | Expressions, statements, scopes and types; `Scope.h` is a function's symbols |
+| `native/transcoder/Disassembler.*` | A function rebuilt from its bytecode, for when its source cannot be read |
 | `native/transcoder/KernelWriter.*` | Functions, device functions, module assembly, for any dialect; `KernelFunctions.h` holds what it assembles |
 | `native/transcoder/TranscoderApi.*` | The C entry points through which `KernelWriter` drives the `Transcoder` |
 | `native/transcoder/HybType.*` | The transcoder's model of C++ types |
