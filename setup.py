@@ -8,7 +8,7 @@
 # been replaced by setuptools (distutils was removed from the stdlib in 3.12).
 #
 # No GPU toolkit is needed to build, CUDA or ROCm: the extension loads each
-# backend's libraries at run time (Backends/*/), so it builds and imports
+# backend's libraries at run time (native/backends/*/), so it builds and imports
 # anywhere, and processfunction works on a machine with no GPU at all.
 
 import os
@@ -96,14 +96,14 @@ libraries = ["dl"] if sys.platform.startswith("linux") else []
 # frameworks, and every other platform builds the stand-in that says so. The
 # dialect is portable, so processfunction(f, target="metal") works anywhere.
 if IS_MACOS:
-    metal_sources = ["Backends/Metal/MetalBackend.mm"]
+    metal_sources = ["native/backends/metal/MetalBackend.mm"]
     # After the interpreter's own -mmacosx-version-min, which the environment
     # variable alone does not replace, so this one is the one that counts.
     extra_compile_args.append("-mmacosx-version-min=" + os.environ["MACOSX_DEPLOYMENT_TARGET"])
     extra_link_args = ["-framework", "Metal", "-framework", "Foundation",
                        "-mmacosx-version-min=" + os.environ["MACOSX_DEPLOYMENT_TARGET"]]
 else:
-    metal_sources = ["Backends/Metal/MetalUnavailable.cpp"]
+    metal_sources = ["native/backends/metal/MetalUnavailable.cpp"]
     extra_link_args = []
 
 
@@ -129,24 +129,26 @@ hybridizer = Extension(
     "hybridizer._hybridizer",
     language="c++",
     define_macros=[("NDEBUG", None)],
-    include_dirs=["."],
+    # Every #include of the extension is written from native/, as
+    # "runtime/Backend.h"; nlohmann/json.hpp is under third_party/.
+    include_dirs=["native", "third_party"],
     libraries=libraries,
     extra_compile_args=extra_compile_args,
     extra_link_args=extra_link_args,
     sources=[
-        "CUDAPython.cpp",
-        "hybast.cpp",  # arena + JSON -> AST reader
-        "Transcoder/Hybridizer.cpp",
-        "Transcoder/HybType.cpp",
-        "Transcoder/CUDAKernelWriter.cpp",
-        "Transcoder/HybridPythonWriter.cpp",
-        "Backends/Cuda/CudaBackend.cpp",
-        "Backends/Cuda/CudaApi.cpp",
-        "Backends/Hip/HipBackend.cpp",
-        "Backends/Hip/HipApi.cpp",
-        "Backends/Metal/MetalDialect.cpp",
-        "Backends/DynamicLibrary.cpp",
-        "Runtime/Backends.cpp",
+        "native/module/CUDAPython.cpp",
+        "native/ast/hybast.cpp",  # arena + JSON -> AST reader
+        "native/transcoder/Hybridizer.cpp",
+        "native/transcoder/HybType.cpp",
+        "native/transcoder/CUDAKernelWriter.cpp",
+        "native/transcoder/HybridPythonWriter.cpp",
+        "native/backends/cuda/CudaBackend.cpp",
+        "native/backends/cuda/CudaApi.cpp",
+        "native/backends/hip/HipBackend.cpp",
+        "native/backends/hip/HipApi.cpp",
+        "native/backends/metal/MetalDialect.cpp",
+        "native/backends/DynamicLibrary.cpp",
+        "native/runtime/Backends.cpp",
     ] + metal_sources,
 )
 
@@ -185,7 +187,7 @@ setup(
     # before it is loaded.
     packages=["hybridizer"],
     # The runtime headers the extension compiles every kernel against at run
-    # time; CUDAPython.cpp looks for them in hybridizer/include.
+    # time; native/module/CUDAPython.cpp looks for them in hybridizer/include.
     package_data={"hybridizer": ["include/*.cuh", "include/*.h"]},
     # hybridizer_ast: imported by the extension at transcode time to parse
     # source into the JSON the C++ reader consumes. Top level and not inside

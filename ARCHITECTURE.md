@@ -96,9 +96,9 @@ same kernel does not load it again.
 
 ### Backends
 
-The extension asks one interface, [Runtime/Backend.h](Runtime/Backend.h), for
+The extension asks one interface, [native/runtime/Backend.h](native/runtime/Backend.h), for
 everything a GPU does: compile, link, load, allocate, copy, map host memory,
-launch, wait, read the error cell. Nothing outside `Backends/` names a vendor.
+launch, wait, read the error cell. Nothing outside `native/backends/` names a vendor.
 `init(backend=None, device=None)` picks one -- the argument, else
 `HYBRIDIZER_BACKEND`, else the first usable of CUDA, HIP and Metal, in that
 order of maturity -- and one of its GPUs: the argument, else
@@ -127,7 +127,7 @@ No toolkit is needed to build the extension, and `import hybridizer` and
 `processfunction` work on any machine: a backend's libraries are looked for
 the first time it is initialised, and their absence is the answer
 `backends()` gives. Each backend also owns its *dialect*, the row of
-[Transcoder/TargetDialect.h](Transcoder/TargetDialect.h) that says how its
+[native/core/TargetDialect.h](native/core/TargetDialect.h) that says how its
 language spells an entry point, a device function, shared memory, a float
 literal, and what it refuses by name. HIP's row is CUDA's spellings under
 HIP's name; Metal's differs in almost every field.
@@ -137,7 +137,7 @@ HIP's name; Metal's differs in almost every field.
 **Reading the source.** The function's source is read with
 `inspect.getsource` and parsed by Python's own `ast` module.
 [hybridizer_ast.py](hybridizer_ast.py) exports that tree as JSON,
-and [hybast.cpp](hybast.cpp) rebuilds it as C++ nodes.
+and [native/ast/hybast.cpp](native/ast/hybast.cpp) rebuilds it as C++ nodes.
 
 The detour through JSON is deliberate. The transcoder was first written
 against CPython's C AST, which stopped being a public API after Python 3.7
@@ -147,7 +147,7 @@ newer Python's tree to it. Supporting a new Python version is a change to
 that file.
 
 **Transcoding.** Two classes share the work, in
-[Transcoder](Transcoder).
+[native/transcoder](native/transcoder).
 
 - `Hybridizer` handles expressions and statements. Each expression comes back
   as a `TypedExpression`: a piece of C++ text and the type it has. It keeps
@@ -539,21 +539,22 @@ headers.
 
 | Path | What it is |
 |---|---|
-| `CUDAPython.cpp` | The extension module: the entry points, launch, the module cache |
-| `Runtime/Backend.h` | What the extension asks of a GPU runtime; nothing else names one |
-| `Runtime/Backends.cpp` | The registry: which backends exist, which one is active |
-| `Runtime/Marshaller.h` | Python arguments to device parameters, and back |
-| `Backends/DynamicLibrary.*` | `dlopen` and `LoadLibraryEx` behind one interface |
-| `Backends/Cuda/CudaBackend.cpp` | The CUDA backend: its dialect, the driver API and NVRTC |
-| `Backends/Cuda/CudaApi.*` | The driver and NVRTC calls, declared here and loaded at run time |
-| `Backends/Hip/` | The HIP backend, the same way: its dialect, the HIP runtime and hiprtc, loaded at run time |
-| `Backends/Metal/MetalBackend.mm` | The Metal backend, Objective-C++, built on macOS only: buffers by GPU address in a residency set, `arrays="map"` by wrapping the host's pages, a pipeline specialized with the error cell's address |
-| `Backends/Metal/MetalDialect.cpp` | Metal's dialect row, on every platform, so the Metal source can be generated (and checked against `tests/golden/metal`) anywhere; `MetalUnavailable.cpp` stands in for the backend elsewhere |
-| `Transcoder/TargetDialect.h` | What the generated source spells differently per GPU language; each backend owns its row |
-| `Transcoder/Hybridizer.*` | Expressions, statements, scopes and types |
-| `Transcoder/CUDAKernelWriter.*` | Functions, device functions, module assembly, for any dialect |
-| `Transcoder/HybType.*` | The transcoder's model of C++ types |
-| `hybast.*`, `hybridizer_ast.py` | The Python AST, from `ast` through JSON to C++ |
+| `native/module/CUDAPython.cpp` | The extension module: the entry points, launch, the module cache |
+| `native/runtime/Backend.h` | What the extension asks of a GPU runtime; nothing else names one |
+| `native/runtime/Backends.cpp` | The registry: which backends exist, which one is active |
+| `native/runtime/Marshaller.h` | Python arguments to device parameters, and back |
+| `native/backends/DynamicLibrary.*` | `dlopen` and `LoadLibraryEx` behind one interface |
+| `native/backends/cuda/CudaBackend.cpp` | The CUDA backend: its dialect, the driver API and NVRTC |
+| `native/backends/cuda/CudaApi.*` | The driver and NVRTC calls, declared here and loaded at run time |
+| `native/backends/hip/` | The HIP backend, the same way: its dialect, the HIP runtime and hiprtc, loaded at run time |
+| `native/backends/metal/MetalBackend.mm` | The Metal backend, Objective-C++, built on macOS only: buffers by GPU address in a residency set, `arrays="map"` by wrapping the host's pages, a pipeline specialized with the error cell's address |
+| `native/backends/metal/MetalDialect.cpp` | Metal's dialect row, on every platform, so the Metal source can be generated (and checked against `tests/golden/metal`) anywhere; `MetalUnavailable.cpp` stands in for the backend elsewhere |
+| `native/core/TargetDialect.h` | What the generated source spells differently per GPU language; each backend owns its row |
+| `native/transcoder/Hybridizer.*` | Expressions, statements, scopes and types |
+| `native/transcoder/CUDAKernelWriter.*` | Functions, device functions, module assembly, for any dialect |
+| `native/transcoder/HybType.*` | The transcoder's model of C++ types |
+| `native/core/` | What every part shares: the CPython and MSVC compatibility shims, the error codes and the dialect |
+| `native/ast/hybast.*`, `hybridizer_ast.py` | The Python AST, from `ast` through JSON to C++ |
 | `hybridizer/__init__.py` | The package; points the loader at NVRTC (pip's or a toolkit's) before loading the binary |
 | `hybridizer/intrinsics.py` | The intrinsics a kernel imports, re-exported as `hybridizer.threadIdx`... |
 | `hybridizer/cuda.py` | What only the CUDA backend has: `initcuda`, `cudajitcode`, `ptxlinkcode` |
@@ -561,6 +562,7 @@ headers.
 | `samples` | Runnable, self-checking samples |
 | `notebooks` | A guided tour of the API, and the language reference walked through |
 | `tests` | The test scripts below |
+| `third_party/nlohmann/json.hpp` | nlohmann/json, which `hybast.cpp` reads the AST with |
 | `setup.py`, `pyproject.toml` | The build, and the wheels for PyPI |
 
 ## Building and testing
