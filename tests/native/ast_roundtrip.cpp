@@ -1,6 +1,6 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 //
-// hybast_roundtrip -- exercises the Python -> JSON -> C++ AST path end to end.
+// ast_roundtrip -- exercises the Python -> JSON -> C++ AST path end to end.
 //
 // Checks the three things that actually broke when CPython moved on:
 //   1. the tree arrives with the pre-3.9 shape the transcoder indexes

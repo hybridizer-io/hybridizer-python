@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """The third module in the chain, and one half of a name collision.
 
 Three things live here, and all of them are about where a name resolves.

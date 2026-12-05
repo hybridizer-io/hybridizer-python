@@ -2,7 +2,7 @@
 """An installed hybridizer on a machine with no GPU: it imports, it
 transcodes, and it says why each backend cannot run here.
 
-    python tests/no_gpu_check.py
+    python tests/install/no_gpu_check.py
 
 Run by the release workflow against the wheel, from outside the repository,
 so that it is the installed package being tested and not the source tree.

@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Multiply two square matrices with shared-memory tiling: C = A @ B.
 
 Each 16x16 block of threads computes a 16x16 tile of C. It walks along the

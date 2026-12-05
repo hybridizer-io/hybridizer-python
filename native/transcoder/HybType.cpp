@@ -1,3 +1,4 @@
+// (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 #include "transcoder/HybType.h"
 
 HybType HybType::thing = HybType("hybpython::thing", -1);

@@ -1,14 +1,15 @@
 #!/bin/bash
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 # Builds the extension and runs the end-to-end GPU check.
 #
-#   ./tests/run_gpu.sh                  # uses python3
-#   ./tests/run_gpu.sh python3.12       # or any interpreter with dev headers
-#   ./tests/run_gpu.sh python3 --dump   # also print the generated CUDA
-#   ./tests/run_gpu.sh --coverage       # the language coverage matrix instead
+#   ./tests/gpu/in_container.sh                  # uses python3
+#   ./tests/gpu/in_container.sh python3.12       # or any interpreter with dev headers
+#   ./tests/gpu/in_container.sh python3 --dump   # also print the generated CUDA
+#   ./tests/gpu/in_container.sh --coverage       # the language coverage matrix instead
 #
 # Needs a CUDA device, the driver, and the CUDA toolkit (nvrtc + the driver
 # API). Point CUDA_PATH at the toolkit if it is not in one of the usual
-# places. Unlike run.sh, this one cannot run without hardware.
+# places. Unlike tests/native/ast_roundtrip.sh, this one cannot run without hardware.
 #
 # A container is the easiest way to get the toolkit without installing it:
 #
@@ -16,8 +17,7 @@
 #       nvidia/cuda:12.6.0-devel-ubuntu24.04 \
 #       bash -c 'apt-get update -qq && apt-get install -y -qq \
 #                python3-dev python3-numpy python3-setuptools g++ && \
-#                cd /work/Hybridizer/Python/HybridPython/PythonCAPI && \
-#                ./tests/run_gpu.sh'
+#                cd /work && ./tests/gpu/in_container.sh'
 
 set -u
 
@@ -33,7 +33,7 @@ for arg in "$@"; do
 done
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SRC="$(dirname "$HERE")"
+SRC="$(dirname "$(dirname "$HERE")")"
 
 if ! command -v "$PY" >/dev/null 2>&1; then
     echo "no such interpreter: $PY" >&2

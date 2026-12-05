@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Run every sample and report which passed.
 
     python run_all.py

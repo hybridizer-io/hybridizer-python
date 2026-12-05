@@ -1,3 +1,4 @@
+// (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 // LINKING ISSUE !! 
 // >>> import hybridizer
 // Fatal Python error : PyThreadState_Get: no current thread

@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Price a book of European calls and puts with the Black-Scholes formula.
 
 One thread per option. Shows Python's math module on the device (log, sqrt,

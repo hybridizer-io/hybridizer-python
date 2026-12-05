@@ -28,13 +28,13 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - name: tests/run.sh
-        run: ./tests/run.sh python
+      - name: tests/native/ast_roundtrip.sh
+        run: ./tests/native/ast_roundtrip.sh python
 
   # The extension builds without a CUDA toolkit and imports without a driver
   # (it loads both on first use), so the transcoder runs on any machine: the
   # generated source for every kernel of the tests and samples is compared with
-  # tests/golden/cuda, on all three systems. No GPU is involved.
+  # tests/source/golden, on all three systems. No GPU is involved.
   golden-source:
     strategy:
       fail-fast: false
@@ -51,12 +51,12 @@ jobs:
           python -m pip install setuptools numpy
           python setup.py build_ext --inplace
       # Under four memory layouts: the source must not depend on where the
-      # functions it is made from sit (tests/golden_dump.py, scramble).
-      - name: tests/golden_dump.py --check
+      # functions it is made from sit (tests/source/golden_dump.py, scramble).
+      - name: tests/source/golden_dump.py --check
         shell: bash
         run: |
           for seed in 0 1 2 3; do
-            HYBRIDIZER_SCRAMBLE=$seed python tests/golden_dump.py --check
+            HYBRIDIZER_SCRAMBLE=$seed python tests/source/golden_dump.py --check
           done
 
   # Metal on macOS 15, the oldest system the package supports: MSL 3.2 wants
@@ -68,8 +68,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
-      - name: tests/metal_compile.py
+      - name: tests/source/metal_compile.py
         run: |
           sw_vers
           xcode-select -p
-          python3 tests/metal_compile.py
+          python3 tests/source/metal_compile.py

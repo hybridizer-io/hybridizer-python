@@ -1,3 +1,4 @@
+// (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 #include "transcoder/CUDAKernelWriter.h"
 
 // <pyarena.h> was removed from the public CPython headers in 3.10. Our own
@@ -151,7 +152,7 @@ std::string CUDAKernelWriter::GetSourceCode(PyObject* function)
 		// creates an empty one. getsource was then missing, INSPECT_GET_SOURCE
 		// stayed null and the call below segfaulted. It appeared to work only
 		// because the host had imported inspect first -- which is exactly what
-		// notebooks/samples/Mandelbrot.ipynb does in its second cell.
+		// notebooks/samples/mandelbrot.ipynb does in its second cell.
 		PyObject* inspect = PyImport_ImportModule("inspect");
 		if (inspect == nullptr)
 		{

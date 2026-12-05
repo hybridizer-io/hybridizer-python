@@ -9,5 +9,5 @@
 *.cuh -text
 hybridizer/include/*.h -text
 
-# Recorded generator output, compared byte for byte by tests/golden_dump.py.
-tests/golden/** -text
+# Recorded generator output, compared byte for byte by tests/source/golden_dump.py.
+tests/source/golden/** -text

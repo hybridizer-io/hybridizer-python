@@ -2,19 +2,19 @@
 """The CUDA source the transcoder generates, recorded, so a refactor can prove
 it changed nothing.
 
-    python tests/golden_dump.py            # rewrite tests/golden/
-    python tests/golden_dump.py --check    # compare with tests/golden/, exit 1 on a difference
-    python tests/golden_dump.py --check --reverse   # the same, kernels in reverse order
+    python tests/source/golden_dump.py            # rewrite tests/source/golden/
+    python tests/source/golden_dump.py --check    # compare with tests/source/golden/, exit 1 on a difference
+    python tests/source/golden_dump.py --check --reverse   # the same, kernels in reverse order
 
 Every kernel the tests and samples transcode goes through processfunction:
 
-  coverage   each case registered in tests/coverage.py
-  endtoend   each module-level function tests/gpu_endtoend.py hands to
+  coverage   each case registered in tests/gpu/coverage.py
+  endtoend   each module-level function tests/gpu/gpu_endtoend.py hands to
              hybridkernel() or processfunction()
   samples    each module-level function a sample hands to Kernel()
 
 Each is transcoded for every target (TARGETS). For a kernel that transcodes,
-hc["source"] goes to golden/<target>/<group>/<slug>.cu and kernelname,
+hc["source"] goes to golden/<target>/<group>/<slug>.cu (.metal for Metal) and kernelname,
 argtypes and raises to golden/<target>/<group>.json -- except that a target
 other than the first whose source is the same as the first's is only marked
 "same as cuda" in its index. For one the
@@ -23,10 +23,10 @@ behaviour too, and a refactor that turns one into a different refusal, or into
 generated code, has changed something.
 
 Nothing is compiled or launched, so this needs the built extension and no GPU.
-It is the guard for the backend refactor (docs/plan-backends.md, phases 1 to
+It is the guard for the backend refactor (docs/design/2026-12-backends.md, phases 1 to
 4): the CUDA source has to stay identical to the byte while the code that
 writes it is reorganised. When a change is meant to alter the generated code,
-rewrite the files in the same commit, and the diff of tests/golden/ is the
+rewrite the files in the same commit, and the diff of tests/source/golden/ is the
 review of what changed.
 
 Two things are normalised, and nothing else:
@@ -35,10 +35,11 @@ Two things are normalised, and nothing else:
     to run; each distinct pointer becomes P0, P1... in order of first
     appearance. No recorded kernel takes that path today;
   - paths: the file in each raises entry becomes its base name, and the path
-    of this checkout becomes <src> anywhere it appears.
+    of this checkout becomes <src> anywhere it appears. The base name stays:
+    renaming coverage.py or gpu_endtoend.py rewrites their indexes.
 
 Line numbers are part of the output: they are in each raises entry and in
-some generated names (__hyb_slice_<line>_<n>). Editing tests/coverage.py,
+some generated names (__hyb_slice_<line>_<n>). Editing tests/gpu/coverage.py,
 gpu_endtoend.py or a sample moves them, so rewrite the files in that commit too.
 
 --reverse transcodes the kernels in the opposite order. The output must not
@@ -56,18 +57,25 @@ import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.dirname(HERE)
+TESTS = os.path.dirname(HERE)
+SRC = os.path.dirname(TESTS)
 SAMPLES = os.path.join(SRC, "samples")
 GOLDEN = os.path.join(HERE, "golden")
+GPU_TESTS = os.path.join(TESTS, "gpu")
+FIXTURES = os.path.join(TESTS, "fixtures")
 
 # Every target is recorded. The first is recorded in full; for the others a
 # kernel whose source is the same as the first target's is marked so in the
 # index rather than written again, and only a source that differs gets a file.
 TARGETS = ("cuda", "hip", "metal")
 
+# The extension of a recorded source file, by target.
+EXTENSIONS = {"metal": ".metal"}
+
 # The in-place build, the tests' helper modules (coverage.py imports
-# _device_functions), and the samples' common.py.
-for path in (SRC, HERE, SAMPLES):
+# _device_functions), and the samples' common.py. Not tests/gpu: its
+# coverage.py would shadow the coverage package from PyPI.
+for path in (SRC, FIXTURES, SAMPLES):
     if path not in sys.path:
         sys.path.insert(0, path)
 
@@ -84,7 +92,7 @@ GROUPS = ("coverage", "endtoend", "samples")
 def load(path, name):
     """Import a file under a name of our choosing.
 
-    tests/coverage.py would otherwise be shadowed by, or shadow, the coverage
+    tests/gpu/coverage.py would otherwise be shadowed by, or shadow, the coverage
     package from PyPI. Registered in sys.modules before it runs, because the
     transcoder finds a function's module, and reads its source, through it.
     """
@@ -169,11 +177,11 @@ def kernels():
     out, skipped = [], []
 
     scramble()
-    coverage = load(os.path.join(HERE, "coverage.py"), "_golden_coverage")
+    coverage = load(os.path.join(GPU_TESTS, "coverage.py"), "_golden_coverage")
     for entry in coverage.CASES:
         out.append(("coverage", entry[0], entry[1]))
 
-    path = os.path.join(HERE, "gpu_endtoend.py")
+    path = os.path.join(GPU_TESTS, "gpu_endtoend.py")
     endtoend = load(path, "_golden_endtoend")
     found, missed = module_functions(
         endtoend, called_with(path, ("hybridkernel", "processfunction")))
@@ -272,7 +280,7 @@ def generate(reverse=False):
                 if target != first and source == results[(first, group, label, id(fn))][1]:
                     entry["source"] = "same as %s" % first
                 else:
-                    files[name + ".cu"] = source
+                    files[name + EXTENSIONS.get(target, ".cu")] = source
             index.append(entry)
     return out, skipped
 
@@ -352,10 +360,10 @@ def main(argv):
     if "--check" in argv:
         n = check(out)
         if n:
-            print("%d file(s) differ from tests/golden; if the change is "
-                  "intended, run tests/golden_dump.py and commit the result" % n)
+            print("%d file(s) differ from tests/source/golden; if the change is "
+                  "intended, run tests/source/golden_dump.py and commit the result" % n)
             return 1
-        print("generated source matches tests/golden")
+        print("generated source matches tests/source/golden")
         return 0
 
     write(out)

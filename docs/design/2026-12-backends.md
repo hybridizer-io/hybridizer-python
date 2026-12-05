@@ -1,5 +1,7 @@
 # Plan : backends HIP et Metal
 
+> Les fichiers de `spikes/` que cette note cite sont restés dans le monorepo privé : ils n'ont pas été repris dans ce dépôt.
+
 Rédigé le 2026-12-04, à partir du monorepo privé Hybridizer.
 L'arbre est sur `chore/392-hybridizer-copyright`, soit `feature/runtime-backends` (791e6559) plus un commit qui ne change que les lignes de copyright : les numéros de ligne cités valent pour les deux.
 Le backend Metal C# (PR #368) est déjà fusionné dans cet arbre ; je l'ai lu sur place, pas sur `origin/feature/metal-backend` (les fichiers ne diffèrent que par la ligne de copyright).

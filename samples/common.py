@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """What every sample shares: finding hybridizer, compiling a kernel, checking.
 
 Each sample is a plain script. Run it from anywhere:

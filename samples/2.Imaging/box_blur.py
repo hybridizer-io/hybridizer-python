@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Blur a greyscale image with a (2r+1) x (2r+1) box filter.
 
 A stencil: every output pixel reads a neighbourhood of input pixels. Shows a

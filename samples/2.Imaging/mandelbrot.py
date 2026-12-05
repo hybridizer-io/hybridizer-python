@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Render the Mandelbrot set into a 2D numpy array and save it as an image.
 
 Shows a 2D grid (threadIdx.y / blockIdx.y), a device function called from

@@ -1,8 +1,9 @@
 #!/bin/bash
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 # Builds and runs the hybast round-trip test against a given interpreter.
 #
-#   ./tests/run.sh                  # uses python3
-#   ./tests/run.sh python3.14       # or any interpreter with dev headers
+#   ./tests/native/ast_roundtrip.sh               # uses python3
+#   ./tests/native/ast_roundtrip.sh python3.14    # or any interpreter with dev headers
 #
 # Needs no CUDA toolkit: this covers Python -> JSON -> C++ AST only.
 
@@ -10,7 +11,7 @@ set -u
 
 PY="${1:-python3}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SRC="$(dirname "$HERE")"
+SRC="$(dirname "$(dirname "$HERE")")"
 
 if ! command -v "$PY" >/dev/null 2>&1; then
     echo "no such interpreter: $PY" >&2
@@ -37,10 +38,10 @@ echo "building against $("$PY" -V 2>&1)"
 
 ${CXX:-c++} -std=c++14 -g -O0 \
     -I"$SRC/native" -I"$SRC/third_party" -I"$INCLUDE" \
-    "$HERE/hybast_roundtrip.cpp" "$SRC/native/ast/hybast.cpp" \
+    "$HERE/ast_roundtrip.cpp" "$SRC/native/ast/hybast.cpp" \
     -L"$LIBDIR" -lpython"$VERSION" \
     -Wl,-rpath,"$LIBDIR" \
-    -o "$OUT/hybast_roundtrip" || exit 1
+    -o "$OUT/ast_roundtrip" || exit 1
 
 echo
-PYTHONHOME="$PREFIX" "$OUT/hybast_roundtrip" "$SRC"
+PYTHONHOME="$PREFIX" "$OUT/ast_roundtrip" "$SRC"

@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Coverage matrix for the source front-end, measured rather than claimed.
 
 One tiny kernel per Python language feature, each run through the whole
@@ -14,14 +15,14 @@ builtin accounts for many rows at a time.
 
 Needs a CUDA device and the built extension on sys.path:
 
-    ./tests/run_gpu.sh --coverage
+    ./tests/gpu/in_container.sh --coverage
 
 Pass --dump <text> to also print the CUDA generated for every case whose
 label contains <text>, which is how you tell a codegen bug from a missing
 runtime template.
 """
-
 import math
+import os
 import sys
 import traceback
 from math import pi
@@ -36,12 +37,11 @@ import hybridizer
 
 from hybridizer import atomic_add, intrinsic, intrinsic_type, shared, syncthreads, threadIdx
 
-# Device functions written in modules of their own. See _device_functions.py
-# and _device_inner.py: what matters is the names those modules have and this
-# one does not.
-#
-# `scale` is imported here from the inner module on purpose, and
-# _device_functions has a different function of the same name.
+# Device functions written in modules of their own, in tests/fixtures. See
+# _device_functions.py and _device_inner.py: what matters is the names those
+# modules have and this one does not. `scale` is imported here from the inner
+# module on purpose, and _device_functions has a different function of that name.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "fixtures"))
 from _device_functions import both_scales, by_mid_factor, from_inner
 from _device_functions import hypot2, ring, twice
 from _device_inner import scale

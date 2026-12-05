@@ -1,9 +1,9 @@
 # (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """A fingerprint of the PTX NVRTC makes of every kernel, to compare two trees.
 
-    python tests/ptx_equiv.py --out before.json      # in the tree before a change
-    python tests/ptx_equiv.py --out after.json       # in the tree after it
-    python tests/ptx_equiv.py --diff before.json after.json
+    python tests/source/ptx_equiv.py --out before.json      # in the tree before a change
+    python tests/source/ptx_equiv.py --out after.json       # in the tree after it
+    python tests/source/ptx_equiv.py --diff before.json after.json
 
 golden_dump.py proves the generated CUDA source did not change. That is not
 enough for a change to the runtime header, which every kernel is compiled

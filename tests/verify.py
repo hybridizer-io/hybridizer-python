@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """The whole verification sweep, in one command, on Linux or Windows.
 
     python tests/verify.py                 # all five stages
@@ -16,7 +17,7 @@ Five stages, in the order that puts the cheapest first:
   4  coverage matrix       one small kernel per language feature, each result
                            compared with a value computed by this interpreter.
   5  golden source         the CUDA generated for every kernel above, compared
-                           with tests/golden (golden_dump.py --check).
+                           with tests/source/golden (golden_dump.py --check).
 
 Exit code is the number of failed stages, so zero means everything the machine
 could run, ran.
@@ -104,7 +105,7 @@ def compute_capability():
 
 
 def roundtrip_command(outdir):
-    """The compiler invocation for hybast_roundtrip, per toolchain.
+    """The compiler invocation for ast_roundtrip, per toolchain.
 
     sysconfig is what says where this interpreter's headers and import library
     are, because a relocatable build (uv, python-build-standalone) has no
@@ -114,7 +115,7 @@ def roundtrip_command(outdir):
     if not os.path.isfile(os.path.join(include, "Python.h")):
         return None, "no Python.h under %s -- no dev headers" % include
 
-    sources = [os.path.join(HERE, "hybast_roundtrip.cpp"),
+    sources = [os.path.join(HERE, "native", "ast_roundtrip.cpp"),
                os.path.join(SRC, "native", "ast", "hybast.cpp")]
     includes = [os.path.join(SRC, "native"), os.path.join(SRC, "third_party")]
 
@@ -123,7 +124,7 @@ def roundtrip_command(outdir):
         libs = os.path.join(sys.base_prefix, "libs")
         if not os.path.isdir(libs):
             return None, "no import library directory under %s" % libs
-        exe = os.path.join(outdir, "hybast_roundtrip.exe")
+        exe = os.path.join(outdir, "ast_roundtrip.exe")
         return ([os.environ.get("CXX", "cl"), "/nologo", "/std:c++14", "/EHsc"] +
                 ["/I" + d for d in includes] + ["/I" + include] + sources +
                 ["/Fe:" + exe, "/Fo:" + outdir + os.sep,
@@ -131,7 +132,7 @@ def roundtrip_command(outdir):
 
     libdir = sysconfig.get_config_var("LIBDIR")
     version = sysconfig.get_config_var("VERSION")
-    exe = os.path.join(outdir, "hybast_roundtrip")
+    exe = os.path.join(outdir, "ast_roundtrip")
     return ([os.environ.get("CXX", "c++"), "-std=c++14", "-g", "-O0"] +
             ["-I" + d for d in includes] + ["-I" + include] + sources +
             ["-L" + libdir, "-lpython" + version,
@@ -189,7 +190,7 @@ def check_offline(arch):
     if cuh is None:
         return "skip", "no hybpython.cuh in the package"
     cmd = ["nvcc", "-std=c++14", "-arch=" + arch, "-I" + cuh,
-           "-o", out_exe, os.path.join(HERE, "offline_check.cu")]
+           "-o", out_exe, os.path.join(HERE, "native", "offline_check.cu")]
     code, out = run(cmd, cwd=outdir)
     if code is None:
         return "skip", "no nvcc on PATH (%s)" % out
@@ -214,7 +215,7 @@ def check_endtoend():
     code, out = build_extension()
     if code != 0:
         return False, "building the extension failed:\n%s" % tail(out, 30)
-    code, out = run([sys.executable, os.path.join(HERE, "gpu_endtoend.py")],
+    code, out = run([sys.executable, os.path.join(HERE, "gpu", "gpu_endtoend.py")],
                     cwd=SRC, env={"PYTHONPATH": SRC})
     print(indent(interesting(out)))
     return code == 0, "" if code == 0 else "see above"
@@ -222,7 +223,7 @@ def check_endtoend():
 
 @stage(4, "language coverage")
 def check_coverage():
-    code, out = run([sys.executable, os.path.join(HERE, "coverage.py")],
+    code, out = run([sys.executable, os.path.join(HERE, "gpu", "coverage.py")],
                     cwd=SRC, env={"PYTHONPATH": SRC})
     for line in out.splitlines():
         if ("cases work" in line or "record matches" in line
@@ -236,7 +237,7 @@ def check_golden():
     # Four memory layouts, not one: the source must not depend on where the
     # functions it is made from sit (see golden_dump.scramble).
     for seed in ("0", "1", "2", "3"):
-        code, out = run([sys.executable, os.path.join(HERE, "golden_dump.py"), "--check"],
+        code, out = run([sys.executable, os.path.join(HERE, "source", "golden_dump.py"), "--check"],
                         cwd=SRC, env={"PYTHONPATH": SRC, "HYBRIDIZER_SCRAMBLE": seed})
         if code != 0:
             print(indent("\n".join(l for l in out.splitlines() if l.strip())[-4000:]))

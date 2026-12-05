@@ -1,3 +1,4 @@
+# (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Compile a kernel from a module that is not the kernel's own.
 
 Deliberately imports nothing the kernel uses -- no hybridizer, no threadIdx. A

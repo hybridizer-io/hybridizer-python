@@ -113,7 +113,7 @@ jobs:
           python -m venv /tmp/v
           /tmp/v/bin/pip install --find-links dist "hybridizer-python==${{ needs.version.outputs.version }}" numpy
           cd /tmp
-          /tmp/v/bin/python "$GITHUB_WORKSPACE/tests/no_gpu_check.py"
+          /tmp/v/bin/python "$GITHUB_WORKSPACE/tests/install/no_gpu_check.py"
 
   # The wheel on the GPUs, installed with pip in a container that has nothing
   # else: the samples, from a copy outside the repository. Only while the
