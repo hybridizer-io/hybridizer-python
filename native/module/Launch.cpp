@@ -527,9 +527,11 @@ PyObject* hybridizer_inspect(PyObject* self, PyObject* args)
 }
 
 // _transfer_info(): (to the device, back to the host), the bytes of array
-// data launch(..., arrays="copy") has copied since the extension was loaded.
-// Internal: what the tests of In and Out read, since an array that was not
-// copied can hold the same numbers as one that was.
+// data launch(..., arrays="copy") has copied since the extension was loaded,
+// and a device array's own copies: device_array and copy_from one way,
+// to_host the other. Internal: what the tests of In and Out and of device
+// arrays read, since an array that was not copied can hold the same numbers
+// as one that was.
 PyObject* hybridizer_transfer_info(PyObject* self, PyObject* args)
 {
 	return Py_BuildValue("(KK)", (unsigned long long)Marshaller::BytesToDevice(),

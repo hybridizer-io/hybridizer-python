@@ -389,5 +389,34 @@
   "raises": [],
   "slug": "sum-of",
   "target": "cuda"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "accumulate",
+  "label": "accumulate",
+  "raises": [],
+  "slug": "accumulate",
+  "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "int",
+   "int",
+   "hybpython::nparray<int64_t>"
+  ],
+  "kernelname": "table_typed",
+  "label": "table_typed",
+  "raises": [],
+  "slug": "table-typed",
+  "target": "cuda"
  }
 ]

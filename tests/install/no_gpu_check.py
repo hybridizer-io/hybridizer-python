@@ -46,6 +46,18 @@ def main():
     except RuntimeError as exc:
         print("init() refused:", str(exc).splitlines()[0])
 
+    # Device memory needs a backend, and its absence is an exception.
+    try:
+        import numpy
+    except ImportError:
+        numpy = None
+    if numpy is not None:
+        try:
+            hybridizer.device_array(numpy.zeros(4))
+            failed.append("device_array() succeeded with no GPU")
+        except RuntimeError as exc:
+            print("device_array() refused:", str(exc).splitlines()[0])
+
     for f in failed:
         print("FAILED:", f)
     return 1 if failed else 0

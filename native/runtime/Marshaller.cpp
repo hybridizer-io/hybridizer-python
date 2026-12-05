@@ -10,6 +10,9 @@
 #include "core/TargetDialect.h"
 #include "transcoder/KernelWriter.h"
 
+// An array kept on the device by device_array(), handed over as it is.
+#include "module/DeviceArray.h"
+
 // The tag of a numpy array's thing: its rank in the low bits, which is how
 // the device side tells a one-axis array from a two-axis one, and its dtype
 // in the next eight, which is how it tells a float32 cell from a float64 one.
@@ -752,8 +755,11 @@ void Marshaller::MarshalParameter(const std::string& expectedType, Direction par
 		PyObject* scalar = UnboxNumpyScalar(item);
 		const bool number = (scalar != nullptr);
 		Py_XDECREF(scalar);
-		const bool array = !number && IsInstanceNamed(item, "numpy.ndarray");
-		if (!array && !PyList_Check(item))
+		// A device array is written where it is, and nothing comes back
+		// for any direction; it has no read-only flag.
+		const bool device = IsDeviceArray(item);
+		const bool array = !number && !device && IsInstanceNamed(item, "numpy.ndarray");
+		if (!array && !device && !PyList_Check(item))
 		{
 			PushError("Parameter " + std::to_string(position) + " is annotated Out and was "
 				"given a " + Py_TYPE(item)->tp_name + ", which nothing is copied back into; "
@@ -853,7 +859,7 @@ char* Marshaller::MarshalForType(const std::string& expectedType, PyObject* item
 		const nptyped* wanted = TypedArrayOf(0, &celltype);
 		if (wanted == nullptr)
 			throw HybridPythonResult::NOT_IMPLEMENTED;
-		if (!IsInstanceNamed(item, "numpy.ndarray"))
+		if (!IsInstanceNamed(item, "numpy.ndarray") && !IsDeviceArray(item))
 		{
 			PushError(std::string("A parameter annotated NDArray[") +
 				wanted->numpyname + "] was given a " + Py_TYPE(item)->tp_name +
@@ -866,11 +872,12 @@ char* Marshaller::MarshalForType(const std::string& expectedType, PyObject* item
 		if (given != (int)(wanted->dtype))
 		{
 			const nptyped* got = TypedArrayOf(given, nullptr);
+			const bool device = IsDeviceArray(item);
 			PushError(std::string("A parameter annotated NDArray[") +
-				wanted->numpyname + "] was given an array of " +
-				((got != nullptr) ? got->numpyname : "another dtype") +
-				"; convert it with a.astype(numpy." + wanted->numpyname +
-				"), or change the annotation");
+				wanted->numpyname + "] was given " + (device ? "a device array" : "an array") +
+				" of " + ((got != nullptr) ? got->numpyname : "another dtype") +
+				(device ? "; make it with device_array(a.astype(numpy." : "; convert it with a.astype(numpy.") +
+				wanted->numpyname + (device ? "))" : ")") + ", or change the annotation");
 			throw 1;
 		}
 		return next;
@@ -913,6 +920,22 @@ char* Marshaller::MarshalForType(const std::string& expectedType, PyObject* item
 			int dtype = 0;
 			t._ptr = MapNumpyArray(item, &ndim, &dtype);
 			t._type = NumpyTag(ndim, dtype);
+			*((thing*)current) = t;
+			return current + sizeof(thing);
+		}
+		// The descriptor it was given when it was made, pointing at its
+		// memory: nothing to map, to copy, or to release.
+		else if (IsDeviceArray(item))
+		{
+			const DeviceArrayObject* array = (const DeviceArrayObject*)item;
+			const std::string why = DeviceArrayUnusable(array);
+			if (!why.empty())
+			{
+				PushError("A device array argument " + why);
+				throw 1;
+			}
+			t._ptr = (void*)(uintptr_t)(array->descriptor);
+			t._type = NumpyTag(array->ndim, array->dtype);
 			*((thing*)current) = t;
 			return current + sizeof(thing);
 		}

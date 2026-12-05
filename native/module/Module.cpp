@@ -326,13 +326,19 @@ static PyMethodDef HybridizerMethods[] = {
 		"	*{kernelfunctionarguments} stands for all arguments in function call \n"
 		"	arrays is \"map\" to page-lock numpy arrays and map them to the device, \n"
 		"	or \"copy\" to copy them there and back; a read-only array or an In parameter \n"
-		"	is not copied back, and an Out parameter is not copied there"
+		"	is not copied back, and an Out parameter is not copied there. \n"
+		"	A device array (see device_array) is neither: the kernel works in its memory"
 		""},
+	{"device_array", (PyCFunction)(void(*)(void))hybridizer_device_array, METH_VARARGS | METH_KEYWORDS,
+		"device_array(a, arrays=\"copy\"): a numpy array's cells copied once to device memory, "
+		"where they stay across launches; launch takes it where it takes a numpy array, and moves "
+		"nothing. to_host() reads it back, copy_from(a) writes it again, free() releases it." },
 	{"_disassemble", hybridizer_disassemble, METH_VARARGS, "INTERNAL USE ONLY." },
 	{"_inspect", hybridizer_inspect, METH_VARARGS, "INTERNAL USE ONLY." },
 	{"_memory_info", hybridizer_memory_info, METH_NOARGS, "INTERNAL USE ONLY: (free, total) device bytes." },
 	{"_transfer_info", hybridizer_transfer_info, METH_NOARGS,
-		"INTERNAL USE ONLY: (to the device, back to the host) array bytes copied by arrays=\"copy\"." },
+		"INTERNAL USE ONLY: (to the device, back to the host) array bytes copied by arrays=\"copy\" "
+		"and by device arrays." },
 
 	 // ...
     {NULL, NULL, 0, NULL}        /* Sentinel */
@@ -366,5 +372,11 @@ PyInit__hybridizer(void)
 	HybridCUDAError = PyErr_NewException("hybridizer.error", NULL, NULL);
 	Py_INCREF(HybridCUDAError);
 	PyModule_AddObject(m, "error", HybridCUDAError);
+	// What device_array() makes, public so that isinstance can name it.
+	if (!AddDeviceArrayType(m))
+	{
+		Py_DECREF(m);
+		return NULL;
+	}
 	return m;
 }

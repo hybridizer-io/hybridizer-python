@@ -139,6 +139,7 @@ hybridizer = Extension(
         "native/module/Module.cpp",
         "native/module/Compile.cpp",
         "native/module/Launch.cpp",
+        "native/module/DeviceArray.cpp",
         "native/ast/HybAst.cpp",  # arena + JSON -> AST reader
         "native/transcoder/Transcoder.cpp",
         "native/transcoder/Disassembler.cpp",

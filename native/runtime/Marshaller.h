@@ -43,7 +43,9 @@ struct Marshaller
 	// Array bytes copied to the device and back by arrays="copy", since the
 	// extension was loaded: what the tests read, through _transfer_info, to
 	// tell an array that was not copied from one that only came back the
-	// same. Descriptors and lists are not counted.
+	// same. A device array's own copies count here too (device_array,
+	// copy_from, to_host), so that a launch given only device arrays is seen
+	// to move nothing. Descriptors and lists are not counted.
 	static uint64_t& BytesToDevice() { static uint64_t n = 0; return n; }
 	static uint64_t& BytesToHost() { static uint64_t n = 0; return n; }
 

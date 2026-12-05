@@ -1393,6 +1393,7 @@ def main():
     run_overlapping_views()
     run_neutral_api()
     run_directions()
+    run_device_arrays()
 
     km = build_mandelbrot()
     if km is not None:
@@ -1618,6 +1619,204 @@ def run_directions():
         else:
             raise AssertionError("launch took %s" % said)
     return "copies counted in 12 launches; %d refusals" % refused
+
+
+# --------------------------------------------------------------------------
+# Device arrays: device_array(a) copies a's cells to device memory once, and a
+# launch given one moves nothing, in either arrays= mode and whatever In or
+# Out says. Down here so that no kernel line the golden files record moved.
+# Its own copies are counted by _transfer_info() with launch's: device_array
+# and copy_from one way, to_host the other.
+# --------------------------------------------------------------------------
+
+
+def accumulate(n: int, x: In[NDArray[numpy.float64]], total: NDArray[numpy.float64]):
+    k = threadIdx.x + blockIdx.x * blockDim.x
+    if k < n:
+        total[k] += x[k]
+
+
+def counted(what, want, action):
+    """What action() returns, after checking the bytes it copied each way."""
+    before = hybridizer._hybridizer._transfer_info()
+    out = action()
+    after = hybridizer._hybridizer._transfer_info()
+    expect(what, (after[0] - before[0], after[1] - before[1]), want)
+    return out
+
+
+def refused_with(what, said, action, error=Exception):
+    try:
+        action()
+    except error as exc:  # noqa: BLE001
+        if said not in str(exc):
+            raise AssertionError("%s refused, but as: %s" % (what, exc))
+        return 1
+    raise AssertionError("%s was accepted" % what)
+
+
+@stage("device arrays: kept on the device, nothing moved")
+def run_device_arrays():
+    n = 1000
+    size = 8 * n
+    grid = ((n + 255) // 256, 1)
+
+    # Made once: a snapshot of x, which stays x's own afterwards.
+    x = numpy.arange(float(n))
+    dx = counted("device_array", (size, 0), lambda: hybridizer.device_array(x))
+    if not isinstance(dx, hybridizer.DeviceArray):
+        raise AssertionError("device_array made a %s" % type(dx).__name__)
+    got = (dx.shape, str(dx.dtype), dx.ndim, dx.nbytes, dx.backend)
+    if got != ((n,), "float64", 1, size, BACKEND):
+        raise AssertionError("shape, dtype, ndim, nbytes, backend: %r" % (got,))
+    x[:] = -7.0
+
+    # Launched three times, in both modes, In and not: nothing is copied, and
+    # what the kernel wrote is there for the next launch.
+    k = hybridkernel(accumulate)
+    total = hybridizer.device_array(numpy.zeros(n))
+    for mode in ("map", "copy", "copy"):
+        counted("accumulate, " + mode, (0, 0), lambda: k.launch(grid, (256, 1), n, dx, total, arrays=mode))
+    host = counted("to_host", (0, size), total.to_host)
+    if not numpy.array_equal(host, 3.0 * numpy.arange(float(n))):
+        raise AssertionError("three launches into a device array: %s" % (host[:4],))
+    if not (x == -7.0).all():
+        raise AssertionError("the array a device array was made from changed: %s" % (x[:4],))
+    host[:] = 0.0
+    if total.to_host()[1] != 3.0:
+        raise AssertionError("to_host gave a view of the device array, not a copy")
+
+    # In and Out, typed or bare: still nothing, either way.
+    for kernel in (hybridkernel(plus_one_typed), hybridkernel(plus_one)):
+        name = kernel.hc["kernelname"]
+        for mode in ("map", "copy"):
+            y = hybridizer.device_array(numpy.full(n, 7.0))
+            counted(name + ", " + mode, (0, 0),
+                    lambda: kernel.launch(grid, (256, 1), n, dx, y, arrays=mode))
+            if not numpy.array_equal(y.to_host(), numpy.arange(float(n)) + 1.0):
+                raise AssertionError("%s into a device array, %s: %s" % (name, mode, y.to_host()[:4]))
+
+    # Beside a numpy array, the numpy array is copied as it would be alone.
+    k = hybridkernel(plus_one_both_ways)
+    y = numpy.zeros(n)
+    counted("a device array and a numpy array", (size, size),
+            lambda: k.launch(grid, (256, 1), n, dx, y, arrays="copy"))
+    if not numpy.array_equal(y, numpy.arange(float(n)) + 1.0):
+        raise AssertionError("a numpy array beside a device array: %s" % (y[:4],))
+
+    # The same device array for two parameters is the same memory: each
+    # thread reads its cell through one and writes it through the other.
+    d = hybridizer.device_array(numpy.arange(float(n)))
+    counted("one device array twice", (0, 0), lambda: k.launch(grid, (256, 1), n, d, d, arrays="copy"))
+    if not numpy.array_equal(d.to_host(), numpy.arange(float(n)) + 1.0):
+        raise AssertionError("one device array passed twice: %s" % (d.to_host()[:4],))
+
+    # copy_from writes it again, from any layout of the same shape and dtype.
+    wide = numpy.arange(2.0 * n)
+    counted("copy_from", (size, 0), lambda: d.copy_from(wide[::-2]))
+    if not numpy.array_equal(d.to_host(), wide[::-2]):
+        raise AssertionError("copy_from a reversed strided view: %s" % (d.to_host()[:4],))
+
+    # Views are stored as their own cells, and two axes keep their shape.
+    k = hybridkernel(table_typed)
+    base = numpy.arange(40 * 66, dtype=numpy.int64).reshape(40, 66)
+    view = base[:, ::2]
+    t = hybridizer.device_array(view)
+    if t.shape != (40, 33) or not numpy.array_equal(t.to_host(), view):
+        raise AssertionError("a strided two-axis view: %r" % (t.shape,))
+    counted("two axes", (0, 0), lambda: k.launch((3, 3), (16, 16), 40, 33, t))
+    k.launch((3, 3), (16, 16), 40, 33, view)
+    if not numpy.array_equal(t.to_host(), view):
+        raise AssertionError("a two-axis kernel on a device array and on the numpy view disagree")
+    column = numpy.arange(30.0).reshape(10, 3)[:, 1]
+    if not numpy.array_equal(hybridizer.device_array(column).to_host(), column):
+        raise AssertionError("a column, stored and read back")
+
+    # Every dtype a kernel can hold goes and comes back as it was.
+    dtypes = (numpy.float64, numpy.float32, numpy.int64, numpy.int32, numpy.int16, numpy.int8,
+              numpy.uint64, numpy.uint32, numpy.uint16, numpy.uint8, numpy.bool_)
+    for dtype in dtypes:
+        a = (numpy.arange(24) % 5).astype(dtype).reshape(2, 3, 4)
+        back = hybridizer.device_array(a).to_host()
+        if back.dtype != a.dtype or back.shape != a.shape or not numpy.array_equal(back, a):
+            raise AssertionError("%s did not come back as it went" % numpy.dtype(dtype).name)
+
+    # A typed parameter checks a device array's dtype at launch, and its rank
+    # on the device, as it does a numpy array's.
+    k = hybridkernel(stencil_typed)
+    src = hybridizer.device_array(numpy.arange(16, dtype=numpy.float32))
+    dst, counts = numpy.zeros(16), numpy.zeros(16, dtype=numpy.int16)
+    k.launch((1, 1), (16, 1), 16, src, dst, counts)
+    if dst[5] != 5.0:
+        raise AssertionError("a typed kernel read %s from a float32 device array" % dst[5])
+    refused = refused_with("a float64 device array for NDArray[float32]",
+                           "NDArray[float32] was given a device array of float64",
+                           lambda: k.launch((1, 1), (16, 1), 16, hybridizer.device_array(numpy.zeros(16)),
+                                            dst, counts))
+    refused += refused_with("a two-axis device array for a one-axis subscript", "annotation",
+                            lambda: k.launch((1, 1), (16, 1), 16,
+                                             hybridizer.device_array(numpy.zeros((16, 2), numpy.float32)),
+                                             dst, counts), TypeError)
+
+    # What launch refuses, device_array refuses, in the same words; and what
+    # is not available yet is refused by name.
+    for what, said, action in (
+            ("arrays=\"map\"", "arrays=\"map\", a device array that is a view of the host array, "
+             "is not available yet", lambda: hybridizer.device_array(x, arrays="map")),
+            ("arrays=\"pinned\"", "arrays must be \"copy\"", lambda: hybridizer.device_array(x, arrays="pinned")),
+            ("a list", "a must be a numpy array, not list", lambda: hybridizer.device_array([1.0])),
+            ("an empty axis", "A numpy argument has an empty axis",
+             lambda: hybridizer.device_array(numpy.zeros((0, 3)))),
+            ("float16", "A numpy argument has a dtype no kernel can hold: 'e'",
+             lambda: hybridizer.device_array(numpy.zeros(3, dtype=numpy.float16))),
+            ("big-endian", "A numpy argument is not in native byte order",
+             lambda: hybridizer.device_array(numpy.zeros(3, dtype=">f8"))),
+            ("no axis", "A numpy argument has an unsupported number of axes",
+             lambda: hybridizer.device_array(numpy.zeros(()))),
+            ("copy_from another shape", "the array is float64 of shape (999,), and this device "
+             "array holds float64 of shape (1000,)", lambda: dx.copy_from(numpy.zeros(n - 1))),
+            ("copy_from another dtype", "the array is float32 of shape (1000,)",
+             lambda: dx.copy_from(numpy.zeros(n, numpy.float32))),
+            ("DeviceArray()", "cannot create", lambda: hybridizer.DeviceArray())):
+        refused += refused_with(what, said, action)
+
+    # free() releases it now; using it afterwards says so, and a second free
+    # does nothing.
+    d.free()
+    d.free()
+    for what, action in (("to_host", d.to_host), ("copy_from", lambda: d.copy_from(numpy.zeros(n))),
+                         ("launch", lambda: hybridkernel(plus_one).launch(grid, (256, 1), n, d, y))):
+        refused += refused_with(what + " after free()", "has been freed", action, RuntimeError)
+
+    # Collected or freed, its memory goes back.
+    before = device_memory_used()
+    for _ in range(200):
+        hybridizer.device_array(numpy.zeros(1 << 17))
+        hybridizer.device_array(numpy.zeros(1 << 17)).free()
+    grown = device_memory_used() - before
+    if grown > 8:
+        raise AssertionError("device memory grew by %d MiB over 400 device arrays of 1 MiB" % grown)
+
+    # A second init: under CUDA a new context, in which the array is refused,
+    # and freeing or collecting it is harmless; HIP and Metal keep theirs.
+    if hybridizer.init(BACKEND) != BACKEND:
+        raise AssertionError("a second init did not answer %s" % BACKEND)
+    if BACKEND == "cuda":
+        refused += refused_with("a device array from the previous context", "no longer the current one",
+                                lambda: hybridizer.launch(hybridkernel(accumulate).hc, 4, 1, 1, 256, 1, 1,
+                                                          0, 0, n, dx, total))
+        refused += refused_with("to_host from the previous context", "no longer the current one",
+                                total.to_host, RuntimeError)
+        dx.free()
+        del total
+    else:
+        hybridkernel(accumulate).launch(grid, (256, 1), n, dx, total)
+        if not numpy.array_equal(total.to_host(), 4.0 * numpy.arange(float(n))):
+            raise AssertionError("a device array after a second init: %s" % (total.to_host()[:4],))
+    import gc
+    gc.collect()
+    return "launches moved nothing; %d dtypes; %d refusals; %+d MiB over 400 arrays" % (
+        len(dtypes), refused, grown)
 
 
 if __name__ == "__main__":
