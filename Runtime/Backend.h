@@ -60,6 +60,9 @@ namespace hybpy
 		virtual const char* name() const = 0;              // "cuda"
 		virtual const char* codeLabel() const = 0;         // "CUresult", for messages
 		virtual const TargetDialect* dialect() const = 0;
+		// Whether compile()'s intermediate form is text (PTX), kept in the
+		// kernel dict as a str, or a binary (a HIP code object), kept as bytes.
+		virtual bool intermediateIsText() const { return true; }
 
 		// Whether the runtime's libraries are on this machine: the versions
 		// found when they are, what was looked for and where when not.
@@ -118,4 +121,5 @@ namespace hybpy
 
 	// Each backend's instance, defined beside it.
 	Backend& CudaBackendInstance();
+	Backend& HipBackendInstance();
 }

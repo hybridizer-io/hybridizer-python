@@ -8,18 +8,16 @@
 #endif
 
 #include "CudaApi.h"
+#include "../DynamicLibrary.h"
 
 #include <cstdlib>
 #include <vector>
 
-#if defined(_WIN32)
-#include <windows.h>
-#else
-#include <dlfcn.h>
-#endif
 
 namespace cudrv
 {
+	using namespace hybpy::dyn;
+
 	CUresult (*cuInit)(unsigned int) = nullptr;
 	CUresult (*cuDriverGetVersion)(int*) = nullptr;
 	CUresult (*cuDeviceGet)(CUdevice*, int) = nullptr;
@@ -65,102 +63,6 @@ namespace cudrv
 	namespace
 	{
 #if !defined(__APPLE__)
-#if defined(_WIN32)
-		typedef HMODULE Library;
-		Library Open(const std::string& name, std::string* error)
-		{
-			// The default directories plus every os.add_dll_directory the
-			// package made, which is where the pip NVRTC and the toolkit's
-			// bin directory are put (hybridizer/__init__.py).
-			Library lib = ::LoadLibraryExA(name.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-			if (lib == nullptr)
-				*error = "Windows error " + std::to_string((unsigned long)::GetLastError());
-			return lib;
-		}
-		void* Symbol(Library lib, const char* name)
-		{
-			return (void*)::GetProcAddress(lib, name);
-		}
-		// The directory a loaded library was loaded from, or empty.
-		std::string DirectoryOf(Library lib, void* /*symbol*/)
-		{
-			char path[MAX_PATH] = { 0 };
-			const DWORD n = ::GetModuleFileNameA(lib, path, MAX_PATH);
-			if ((n == 0) || (n >= MAX_PATH))
-				return std::string();
-			std::string p(path, n);
-			const size_t cut = p.find_last_of("\\/");
-			return (cut == std::string::npos) ? std::string() : p.substr(0, cut);
-		}
-		const char* const kSeparator = "\\";
-#else
-		typedef void* Library;
-		Library Open(const std::string& name, std::string* error)
-		{
-			// RTLD_GLOBAL is not needed: nothing else resolves against these.
-			Library lib = ::dlopen(name.c_str(), RTLD_NOW | RTLD_LOCAL);
-			if (lib == nullptr)
-			{
-				const char* e = ::dlerror();
-				*error = (e != nullptr) ? e : "unknown error";
-			}
-			return lib;
-		}
-		void* Symbol(Library lib, const char* name)
-		{
-			return ::dlsym(lib, name);
-		}
-		// The directory the library holding `symbol` was loaded from, or empty.
-		std::string DirectoryOf(Library /*lib*/, void* symbol)
-		{
-			Dl_info info;
-			if ((symbol == nullptr) || (::dladdr(symbol, &info) == 0) || (info.dli_fname == nullptr))
-				return std::string();
-			std::string p(info.dli_fname);
-			const size_t cut = p.find_last_of('/');
-			return (cut == std::string::npos) ? std::string() : p.substr(0, cut);
-		}
-		const char* const kSeparator = "/";
-#endif
-
-		// The first of `names` that loads, trying each bare (the loader's own
-		// search, and a library the package preloaded) and then under each
-		// of `dirs`.
-		Library OpenFirst(const std::vector<std::string>& names, const std::vector<std::string>& dirs,
-			std::string* why)
-		{
-			std::string tried;
-			for (const std::string& name : names)
-			{
-				std::vector<std::string> paths(1, name);
-				for (const std::string& d : dirs)
-					paths.push_back(d + "/" + name);
-				for (const std::string& path : paths)
-				{
-					std::string error;
-					Library lib = Open(path, &error);
-					if (lib != nullptr)
-						return lib;
-					tried += "\n  " + path + ": " + error;
-				}
-			}
-			*why += tried;
-			return nullptr;
-		}
-
-		template <typename F>
-		bool Bind(Library lib, const char* name, F& slot, std::string* missing)
-		{
-			slot = reinterpret_cast<F>(Symbol(lib, name));
-			if (slot == nullptr)
-			{
-				*missing += missing->empty() ? "" : ", ";
-				*missing += name;
-				return false;
-			}
-			return true;
-		}
-
 		// A toolkit's library directories, for a build or a machine where the
 		// loader's own search does not reach them: CUDA_PATH, CUDA_HOME and
 		// the usual place.
@@ -344,7 +246,7 @@ namespace cudrv
 				std::to_string(minor);
 #endif
 			std::string ignored;
-			Open(dir + kSeparator + builtins, &ignored);
+			Open(dir + Separator() + builtins, &ignored);
 		}
 		state = 1;
 		return true;

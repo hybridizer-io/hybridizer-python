@@ -182,6 +182,9 @@ hybridizer = Extension(
         "Transcoder/HybridPythonWriter.cpp",
         "Backends/Cuda/CudaBackend.cpp",
         "Backends/Cuda/CudaApi.cpp",
+        "Backends/Hip/HipBackend.cpp",
+        "Backends/Hip/HipApi.cpp",
+        "Backends/DynamicLibrary.cpp",
         "Runtime/Backends.cpp",
     ],
 )

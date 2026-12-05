@@ -83,7 +83,7 @@ static PyObject* SetBackendError(const char* what, const hybpy::Status& status,
 {
 	const char* label = hybpy::ActiveBackend().codeLabel();
 	if ((hint == nullptr) && (status.kind == hybpy::Status::NoContext))
-		hint = "there is no CUDA context on this thread -- call hybridizer.init() first, "
+		hint = "nothing is initialised on this thread -- call hybridizer.init() first, "
 			"and launch from the thread that called it";
 	if (hint != nullptr)
 		PyErr_Format(PyExc_RuntimeError, "%s: %s (%s %d); %s", what, status.name.c_str(),
@@ -320,6 +320,7 @@ static bool ReadWholeFile(const std::string& path, std::string& out)
 static const char* const kRuntimeHeaders[] = {
 	"hybpython.cuh",       // the switch: the target's prelude, then the core
 	"hybpython.cuda.h",    // the CUDA prelude
+	"hybpython.hip.h",     // the HIP prelude
 	"hybpython.core.h",    // the Python semantics, shared by every target
 };
 
@@ -452,7 +453,17 @@ static bool JitKernel(PyObject* kernel, bool boundscheck, const char* where)
 	std::string intermediate, log;
 	backend.compile(source, headers, KernelDefines(kernel), &intermediate, &log);
 
-	if (!SetDictString(kernel, "intermediate", intermediate) || !SetDictString(kernel, "log", log))
+	// Text (PTX) as a str, a binary (a HIP code object) as bytes.
+	bool stored = SetDictString(kernel, "log", log);
+	if (stored && backend.intermediateIsText())
+		stored = SetDictString(kernel, "intermediate", intermediate);
+	else if (stored)
+	{
+		PyObject* bytes = PyBytes_FromStringAndSize(intermediate.data(), (Py_ssize_t)intermediate.size());
+		stored = (bytes != nullptr) && (PyDict_SetItemString(kernel, "intermediate", bytes) == 0);
+		Py_XDECREF(bytes);
+	}
+	if (!stored)
 		return false;
 	if ((::strcmp(backend.name(), "cuda") == 0) &&
 		(!SetDictString(kernel, "ptx", intermediate) || !SetDictString(kernel, "nvrtclog", log)))
@@ -460,7 +471,7 @@ static bool JitKernel(PyObject* kernel, bool boundscheck, const char* where)
 
 	if (intermediate.empty())
 	{
-		std::string report("ERROR in cuda JIT :\n");
+		std::string report = std::string("ERROR compiling for ") + backend.name() + " :\n";
 		report.append(log);
 		PyErr_SetString(PyExc_RuntimeError, report.c_str());
 		return false;
@@ -479,18 +490,23 @@ static bool LinkKernel(PyObject* kernel, const char* where)
 		PyErr_Format(PyExc_TypeError, "%s: expected the dict cudajitcode returns", where);
 		return false;
 	}
-	PyObject* intermediateString = PyDict_GetItemString(kernel, "intermediate");
-	if ((intermediateString == nullptr) || !PyUnicode_Check(intermediateString))
-		intermediateString = PyDict_GetItemString(kernel, "ptx");
-	if ((intermediateString == nullptr) || !PyUnicode_Check(intermediateString))
+	// A str (PTX) or bytes (a HIP code object); "ptx" is CUDA's old name.
+	PyObject* intermediateObject = PyDict_GetItemString(kernel, "intermediate");
+	if ((intermediateObject == nullptr) ||
+		!(PyUnicode_Check(intermediateObject) || PyBytes_Check(intermediateObject)))
+		intermediateObject = PyDict_GetItemString(kernel, "ptx");
+	if ((intermediateObject == nullptr) ||
+		!(PyUnicode_Check(intermediateObject) || PyBytes_Check(intermediateObject)))
 	{
 		PyErr_Format(PyExc_RuntimeError,
-			"%s: no PTX in this kernel -- call cudajitcode on it first", where);
+			"%s: nothing compiled in this kernel -- call compile on it", where);
 		return false;
 	}
 
 	hybpy::Backend& backend = hybpy::ActiveBackend();
-	const std::string intermediate = CUDAKernelWriter::TO_STRING(intermediateString);
+	const std::string intermediate = PyBytes_Check(intermediateObject)
+		? std::string(PyBytes_AS_STRING(intermediateObject), (size_t)PyBytes_GET_SIZE(intermediateObject))
+		: CUDAKernelWriter::TO_STRING(intermediateObject);
 	std::string image, infolog, errorlog;
 	backend.link(intermediate, &image, &infolog, &errorlog);
 	if (image.empty())
@@ -1155,7 +1171,7 @@ static PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwa
 		status = backend.launch(hKernel, grid, block, (unsigned)fixed[6], stream, &kpaddr[0]);
 	}
 	if (!status.ok())
-		return SetBackendError("launch: cuLaunchKernel refused the launch", status,
+		return SetBackendError("launch: the launch was refused", status,
 			(status.kind == hybpy::Status::InvalidValue)
 				? "check the grid and block dimensions against the device's limits" : nullptr);
 	status = backend.synchronize();
@@ -1163,7 +1179,7 @@ static PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwa
 		return SetBackendError("launch: the kernel failed", status,
 			(status.kind == hybpy::Status::Trapped)
 				? "a thread trapped -- an index outside its array, or a value of the wrong type. "
-				  "The CUDA context does not survive this: restart the process"
+				  "The GPU context does not survive this: restart the process"
 				: nullptr);
 
 	// Did a thread raise? Asked of a kernel that has a raise or an assert in
