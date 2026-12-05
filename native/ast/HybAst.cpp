@@ -1,6 +1,6 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 //
-// hybast.cpp -- arena + JSON reader for the node model declared in hybast.h.
+// HybAst.cpp -- arena + JSON reader for the node model declared in HybAst.h.
 //
 // The JSON is produced by astexport.py, which runs on the Python side against
 // whatever CPython is hosting us. All version drift is absorbed there; this
@@ -10,7 +10,7 @@
 // because the transcoder reads them with the public PyUnicode_* / PyLong_*
 // API in ~40 places. The arena owns those references.
 
-#include "ast/hybast.h"
+#include "ast/HybAst.h"
 #include "nlohmann/json.hpp"
 
 #include <cstdlib>

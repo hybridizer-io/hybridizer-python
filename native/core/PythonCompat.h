@@ -1,9 +1,9 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 //
-// pycompat.h -- the handful of CPython APIs this extension used that were
+// PythonCompat.h -- the handful of CPython APIs this extension used that were
 // private or have since been renamed/removed.
 //
-// Distinct from core/msvc_compat.h on purpose: that one absorbs toolchain
+// Distinct from core/MsvcCompat.h on purpose: that one absorbs toolchain
 // differences, this one absorbs CPython version drift. Both exist so the
 // transcoder sources carry no version conditionals of their own.
 

@@ -1,6 +1,6 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 //
-// hybast.h -- self-contained Python AST node model.
+// HybAst.h -- self-contained Python AST node model.
 //
 // WHY THIS FILE EXISTS
 // --------------------
@@ -31,7 +31,7 @@
 
 #include <Python.h>
 
-#include "core/msvc_compat.h"
+#include "core/MsvcCompat.h"
 
 // ---------------------------------------------------------------------------
 // Payload aliases (identical to CPython 3.7's Python-ast.h)

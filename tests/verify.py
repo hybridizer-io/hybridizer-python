@@ -116,7 +116,7 @@ def roundtrip_command(outdir):
         return None, "no Python.h under %s -- no dev headers" % include
 
     sources = [os.path.join(HERE, "native", "ast_roundtrip.cpp"),
-               os.path.join(SRC, "native", "ast", "hybast.cpp")]
+               os.path.join(SRC, "native", "ast", "HybAst.cpp")]
     includes = [os.path.join(SRC, "native"), os.path.join(SRC, "third_party")]
 
     if IS_WINDOWS:

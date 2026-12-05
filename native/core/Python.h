@@ -17,10 +17,10 @@
 
 // Replacements for the private / removed CPython entry points this extension
 // was written against (_PyLong_AsInt, _PyUnicode_FromASCII, PyEval_CallObject).
-#include "core/pycompat.h"
+#include "core/PythonCompat.h"
 
 // Was also where <Python-ast.h> came in, a public CPython header until 3.9
-// removed it. The node model now lives in ast/hybast.h, fed from JSON produced
+// removed it. The node model now lives in ast/HybAst.h, fed from JSON produced
 // by hybridizer_ast.py; the files that use it include it themselves, so that
 // core/ depends on nothing of ast/.
 

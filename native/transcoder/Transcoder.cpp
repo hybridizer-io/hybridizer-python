@@ -1,8 +1,8 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 
 
-#include "core/ImportPython.h"
-#include "transcoder/Hybridizer.h"
+#include "core/Python.h"
+#include "transcoder/Transcoder.h"
 
 void nullPrinterCallback(void* handle, const char* line) {}
 
@@ -27,16 +27,16 @@ KernelGlobalsScope::~KernelGlobalsScope()
 	s_kernelGlobals = previous;
 }
 
-#pragma region Hybridizer
+#pragma region Transcoder
 
-unsigned Hybridizer::TakeArena(unsigned& arena, unsigned bytes)
+unsigned Transcoder::TakeArena(unsigned& arena, unsigned bytes)
 {
 	const unsigned offset = arena;
 	arena += (bytes + 15u) & ~15u;
 	return offset;
 }
 
-std::string Hybridizer::ArenaView(const std::string& name)
+std::string Transcoder::ArenaView(const std::string& name)
 {
 	// 32 bytes: a numpyndarray<1> and its dtype, which hybpython.core.h
 	// asserts.
@@ -46,21 +46,21 @@ std::string Hybridizer::ArenaView(const std::string& name)
 		std::to_string(at) + ") ;";
 }
 
-void Hybridizer::ThrowIfRefused(const std::string& name)
+void Transcoder::ThrowIfRefused(const std::string& name)
 {
 	const char* why = RefusedWhy(_dialect, name.c_str());
 	if (why != nullptr)
 		ThrowNotImplemented(name + " on the " + _dialect->name + " target: " + why);
 }
 
-std::string Hybridizer::LocalTypeName(HybType* type)
+std::string Transcoder::LocalTypeName(HybType* type)
 {
 	if ((_dialect->stringType != nullptr) && (type == HybType::builtin<const char*>()))
 		return _dialect->stringType;
 	return type->_name;
 }
 
-std::string Hybridizer::GetCallSymbolMapping(std::string symbol)
+std::string Transcoder::GetCallSymbolMapping(std::string symbol)
 {
 	ThrowIfRefused(symbol);
 	// hybpython:: names, not compiler builtins -- see the comment on
@@ -81,10 +81,10 @@ std::string Hybridizer::GetCallSymbolMapping(std::string symbol)
 	return _symbolMapCallback(_handle, symbol.c_str());
 }
 
-bool Hybridizer::IsBuiltinFunc(std::string symbol)
+bool Transcoder::IsBuiltinFunc(std::string symbol)
 {
 	// Exactly the names hybpython.cuh implements and
-	// CUDAKernelWriter::GetFunctionReturnType gives a return type. Saying
+	// KernelWriter::GetFunctionReturnType gives a return type. Saying
 	// yes here is what stops GetType from throwing UNKNOWN_SYMBOL_TYPE on
 	// the way to the call, which is why abs(), int() and len() failed even
 	// though their return types had been written years ago.
@@ -122,22 +122,22 @@ static std::string UNICODE_TO_STRING(PyObject* o)
 	}
 }
 
-Hybridizer::IntrinsicKind Hybridizer::IsIntrinsic(expr_ty function, std::string* intrinsicname)
+Transcoder::IntrinsicKind Transcoder::IsIntrinsic(expr_ty function, std::string* intrinsicname)
 {
-	if (function->kind != _expr_kind::Name_kind) return Hybridizer::IntrinsicKind::NOT_INTRINSIC;
+	if (function->kind != _expr_kind::Name_kind) return Transcoder::IntrinsicKind::NOT_INTRINSIC;
 	std::string name = UNICODE_TO_STRING(function->v.Name.id);
 
 	return IsIntrinsic(name, intrinsicname);
 }
 
-Hybridizer::IntrinsicKind Hybridizer::IsIntrinsic(const std::string& name, std::string* intrinsicname)
+Transcoder::IntrinsicKind Transcoder::IsIntrinsic(const std::string& name, std::string* intrinsicname)
 {
 	// find corresponding PyObject
 	PyObject * dict = KernelGlobals();
 	if(nullptr == dict)
-		return Hybridizer::IntrinsicKind::NOT_INTRINSIC;
+		return Transcoder::IntrinsicKind::NOT_INTRINSIC;
 	PyObject* func = PyDict_GetItemString(dict, name.c_str());
-	if (func == nullptr) return Hybridizer::IntrinsicKind::NOT_INTRINSIC;
+	if (func == nullptr) return Transcoder::IntrinsicKind::NOT_INTRINSIC;
 
 	static const struct { const char* attr; IntrinsicKind kind; } kinds[] = {
 		{ HYBRID_CUDA_INTRINSIC_FUNCTION_ATTR_NAME, IntrinsicKind::INTRINSIC_FUNCTION },
@@ -156,14 +156,14 @@ Hybridizer::IntrinsicKind Hybridizer::IsIntrinsic(const std::string& name, std::
 		*intrinsicname = IntrinsicSpelling(name, spelling);
 		return k.kind;
 	}
-	return Hybridizer::IntrinsicKind::NOT_INTRINSIC;
+	return Transcoder::IntrinsicKind::NOT_INTRINSIC;
 }
 
 // An intrinsic's attribute is its C++ name, the same for every target, or a
 // dict from target to name with "*" for every target it does not list:
 // hybridizer.intrinsic("atomicAdd", metal="hyb_atomic_add"). A target with no
 // name is refused here, by name, rather than by the GPU compiler later.
-std::string Hybridizer::IntrinsicSpelling(const std::string& name, PyObject* spelling)
+std::string Transcoder::IntrinsicSpelling(const std::string& name, PyObject* spelling)
 {
 	if (PyUnicode_Check(spelling))
 		return UNICODE_TO_STRING(spelling);
@@ -181,9 +181,9 @@ std::string Hybridizer::IntrinsicSpelling(const std::string& name, PyObject* spe
 		Py_TYPE(spelling)->tp_name + "; it takes a str or a dict of str by target");
 }
 
-HybType* Hybridizer::InferType(InferrenceKind kind, HybType* left, HybType* right)
+HybType* Transcoder::InferType(InferenceKind kind, HybType* left, HybType* right)
 {
-	if (kind == InferrenceKind::ENCLOSING)
+	if (kind == InferenceKind::ENCLOSING)
 	{
 		if (left->IsScalar() && right->IsScalar())
 		{
@@ -210,11 +210,11 @@ HybType* Hybridizer::InferType(InferrenceKind kind, HybType* left, HybType* righ
 			return HybType::scalar(common);
 		}
 	}
-	else if ((kind > InferrenceKind::OPERATOR_TY_OFFSET) && (kind < InferrenceKind::OPERATOR_TY_MAX))
+	else if ((kind > InferenceKind::OPERATOR_TY_OFFSET) && (kind < InferenceKind::OPERATOR_TY_MAX))
 	{
 		switch (kind)
 		{
-		case InferrenceKind::OPERATOR_TY_Div:
+		case InferenceKind::OPERATOR_TY_Div:
 			#if PYTHON_VERSION_MAJOR==3
 			{
 				/*
@@ -223,30 +223,30 @@ HybType* Hybridizer::InferType(InferrenceKind kind, HybType* left, HybType* righ
 					>>> type(6/2)
 					<class 'float'>
 				*/
-				HybType* res = InferType(InferrenceKind::ENCLOSING, left, right);
+				HybType* res = InferType(InferenceKind::ENCLOSING, left, right);
 				if (res->ScalarIndex() == 1) // for integer types, return float, otherwise, stay identical
 					return HybType::scalar(2);
 				return res;
 			}
 			#elif PYTHON_VERSION_MAJOR==2
-			return InferType(InferrenceKind::ENCLOSING, left, right);
+			return InferType(InferenceKind::ENCLOSING, left, right);
 			#else
 			#error unsupported PYTHON_VERSION_MAJOR
 			#endif
-		case InferrenceKind::OPERATOR_TY_Add:
-		case InferrenceKind::OPERATOR_TY_Mult:
-		case InferrenceKind::OPERATOR_TY_Sub:
-		case InferrenceKind::OPERATOR_TY_Pow:
-		case InferrenceKind::OPERATOR_TY_Mod:
-		case InferrenceKind::OPERATOR_TY_FloorDiv:
+		case InferenceKind::OPERATOR_TY_Add:
+		case InferenceKind::OPERATOR_TY_Mult:
+		case InferenceKind::OPERATOR_TY_Sub:
+		case InferenceKind::OPERATOR_TY_Pow:
+		case InferenceKind::OPERATOR_TY_Mod:
+		case InferenceKind::OPERATOR_TY_FloorDiv:
 
-		case InferrenceKind::OPERATOR_TY_BitAnd:
-		case InferrenceKind::OPERATOR_TY_BitOr:
-		case InferrenceKind::OPERATOR_TY_BitXor:
+		case InferenceKind::OPERATOR_TY_BitAnd:
+		case InferenceKind::OPERATOR_TY_BitOr:
+		case InferenceKind::OPERATOR_TY_BitXor:
 
-		case InferrenceKind::OPERATOR_TY_LShift:
-		case InferrenceKind::OPERATOR_TY_RShift:
-			return InferType(InferrenceKind::ENCLOSING, left, right);
+		case InferenceKind::OPERATOR_TY_LShift:
+		case InferenceKind::OPERATOR_TY_RShift:
+			return InferType(InferenceKind::ENCLOSING, left, right);
 		default:
 			ThrowNotImplemented();
 		}
@@ -276,7 +276,7 @@ std::string ExpressCompareOpFunctor(cmpop_ty compare)
 	return "";
 }
 
-template <> TypedExpression Hybridizer::Express<_expr_kind::Num_kind>(expr_ty expr)
+template <> TypedExpression Transcoder::Express<_expr_kind::Num_kind>(expr_ty expr)
 {
 	// A literal in the source and a module-level constant folded into a kernel
 	// are the same problem -- how to spell a Python number as C++ -- and this
@@ -284,7 +284,7 @@ template <> TypedExpression Hybridizer::Express<_expr_kind::Num_kind>(expr_ty ex
 	return ExpressNumericObject(expr->v.Num.n);
 }
 
-TypedExpression Hybridizer::ExpressNumericObject(PyObject* o)
+TypedExpression Transcoder::ExpressNumericObject(PyObject* o)
 {
 	char buffer[1024];
 
@@ -465,7 +465,7 @@ std::string GetPyObjectAsString(PyObject* o)
 static PyObject* MathModuleNamed(const std::string& name);
 static std::string MathMemberNamed(const std::string& name);
 
-template <> TypedExpression Hybridizer::Express<_expr_kind::Name_kind>(expr_ty expr)
+template <> TypedExpression Transcoder::Express<_expr_kind::Name_kind>(expr_ty expr)
 {
 	PyObject* o = expr->v.Name.id;
 
@@ -604,7 +604,7 @@ static const char* SliceKindName(slice_ty s)
 	}
 }
 
-template <> TypedExpression Hybridizer::Express<_expr_kind::NameConstant_kind>(expr_ty expr)
+template <> TypedExpression Transcoder::Express<_expr_kind::NameConstant_kind>(expr_ty expr)
 {
 	singleton o = expr->v.NameConstant.value;
 	
@@ -626,7 +626,7 @@ template <> TypedExpression Hybridizer::Express<_expr_kind::NameConstant_kind>(e
 	}
 }
 
-template <> TypedExpression Hybridizer::Express<_expr_kind::Str_kind>(expr_ty expr)
+template <> TypedExpression Transcoder::Express<_expr_kind::Str_kind>(expr_ty expr)
 {
 	//char buffer[1024];
 	PyObject* o = expr->v.Str.s;
@@ -931,7 +931,7 @@ static bool IsNumpyModule(const std::string& name)
 	return ::strcmp(modname, "numpy") == 0;
 }
 
-bool Hybridizer::IsSharedAllocation(expr_ty call)
+bool Transcoder::IsSharedAllocation(expr_ty call)
 {
 	if ((call == nullptr) || (call->kind != _expr_kind::Call_kind))
 		return false;
@@ -989,7 +989,7 @@ bool Hybridizer::IsSharedAllocation(expr_ty call)
 	return bound == shared;
 }
 
-TypedExpression Hybridizer::ExpressSharedBinding(const std::string& name,
+TypedExpression Transcoder::ExpressSharedBinding(const std::string& name,
 	expr_ty call, LinePrinterCallback cb)
 {
 	char buffer[2048];
@@ -1076,7 +1076,7 @@ TypedExpression Hybridizer::ExpressSharedBinding(const std::string& name,
 	return TypedExpression::Build(HybType::typedarray(cell->cppname), viewname + ".as_thing()");
 }
 
-TypedExpression Hybridizer::ExpressMathCall(const std::string& member,
+TypedExpression Transcoder::ExpressMathCall(const std::string& member,
 	const std::vector<TypedExpression>& params)
 {
 	ThrowIfRefused("math." + member);
@@ -1136,7 +1136,7 @@ TypedExpression Hybridizer::ExpressMathCall(const std::string& member,
 // there is no cache in the way. The faithful alternative is a __constant__ per
 // global uploaded at every launch, which is a change to the module assembly and
 // the launch path, not to this function.
-TypedExpression Hybridizer::ExpressGlobalValue(const std::string& symbol,
+TypedExpression Transcoder::ExpressGlobalValue(const std::string& symbol,
 	PyObject* value)
 {
 	if (PyBool_Check(value) || PyLong_Check(value) || PyFloat_Check(value))
@@ -1150,7 +1150,7 @@ TypedExpression Hybridizer::ExpressGlobalValue(const std::string& symbol,
 		"; only a number can be folded into a kernel, so pass it as an argument");
 }
 
-TypedExpression Hybridizer::ExpressMathConstant(const std::string& member,
+TypedExpression Transcoder::ExpressMathConstant(const std::string& member,
 	const std::string& shown)
 {
 	if (!IsMathConstant(member))
@@ -1165,7 +1165,7 @@ TypedExpression Hybridizer::ExpressMathConstant(const std::string& member,
 		"hybpython::pymath::" + member + " ( )");
 }
 
-template <> TypedExpression Hybridizer::Express < _expr_kind::Call_kind >(expr_ty expr)
+template <> TypedExpression Transcoder::Express < _expr_kind::Call_kind >(expr_ty expr)
 {
 	// Before the arguments are expressed, not after. shared() anywhere but
 	// the right-hand side of an assignment to a plain name is refused: the
@@ -1379,12 +1379,12 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::Call_kind >(expr_t
 	std::string callLine;
 	// is it an intrinsic ?
 	std::string intrinsic;
-	Hybridizer::IntrinsicKind kind = IsIntrinsic(expr->v.Call.func, &intrinsic);
-	if (kind == Hybridizer::IntrinsicKind::INTRINSIC_CONSTANT)
+	Transcoder::IntrinsicKind kind = IsIntrinsic(expr->v.Call.func, &intrinsic);
+	if (kind == Transcoder::IntrinsicKind::INTRINSIC_CONSTANT)
 	{
 		return TypedExpression::Build(HybType::forge(returnType), intrinsic);
 	}
-	else if (kind == Hybridizer::IntrinsicKind::INTRINSIC_FUNCTION)
+	else if (kind == Transcoder::IntrinsicKind::INTRINSIC_FUNCTION)
 	{
 		callLine = intrinsic;
 	} 
@@ -1434,7 +1434,7 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::Call_kind >(expr_t
 	return TypedExpression::Build(HybType::forge(returnType), callLine);
 }
 
-HybType* Hybridizer::GetAttributeType(HybType* type, std::string attribute)
+HybType* Transcoder::GetAttributeType(HybType* type, std::string attribute)
 {
 // check if type is intrinsic type
 	std::string intrinName;
@@ -1472,7 +1472,7 @@ HybType* Hybridizer::GetAttributeType(HybType* type, std::string attribute)
 	return HybType::forge(at);
 }
 
-HybType* Hybridizer::GetAttributeSetterType(HybType* type, std::string attribute, HybType* rht)
+HybType* Transcoder::GetAttributeSetterType(HybType* type, std::string attribute, HybType* rht)
 {
 	const char* ast = _attributeSetterTypeCallback(_handle, type->_name.c_str(), attribute.c_str(), rht->_name.c_str());
 	if (ast == nullptr)
@@ -1481,7 +1481,7 @@ HybType* Hybridizer::GetAttributeSetterType(HybType* type, std::string attribute
 	return HybType::forge(ast);
 }
 
-template <> TypedExpression Hybridizer::Express < _expr_kind::Attribute_kind >(expr_ty expr)
+template <> TypedExpression Transcoder::Express < _expr_kind::Attribute_kind >(expr_ty expr)
 {
 	char buffer[1024];
 
@@ -1511,11 +1511,11 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::Attribute_kind >(e
 	}
 
 	std::string intrinsicName;
-	Hybridizer::IntrinsicKind intrin = IsIntrinsic(value._value, &intrinsicName);
+	Transcoder::IntrinsicKind intrin = IsIntrinsic(value._value, &intrinsicName);
 
 	// The declared C++ name, not the Python one: they only coincide for
 	// threadIdx and its siblings.
-	if (intrin == Hybridizer::IntrinsicKind::INTRINSIC_TYPE)
+	if (intrin == Transcoder::IntrinsicKind::INTRINSIC_TYPE)
 		::snprintf(buffer, 1024, "%s.%s", intrinsicName.c_str(), attribute.c_str());
 	else
 		::snprintf(buffer, 1024, "%s.get_attribute<%s>(\"%s\")", value._value.c_str(), attributeType.c_str(), attribute.c_str());
@@ -1524,7 +1524,7 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::Attribute_kind >(e
 	return TypedExpression::Build(HybType::forge(attributeType), buffer);
 }
 
-template <> TypedExpression Hybridizer::Express < _expr_kind::BoolOp_kind >(expr_ty expr)
+template <> TypedExpression Transcoder::Express < _expr_kind::BoolOp_kind >(expr_ty expr)
 {
 	char buffer[1024];
 	auto op = expr->v.BoolOp.op;
@@ -1541,7 +1541,7 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::BoolOp_kind >(expr
 	return TypedExpression::Build(HybType::builtin<bool>(), buffer);
 }
 
-template <> TypedExpression Hybridizer::Express < _expr_kind::IfExp_kind >(expr_ty expr)
+template <> TypedExpression Transcoder::Express < _expr_kind::IfExp_kind >(expr_ty expr)
 {
 	char buffer[1024];
 
@@ -1554,7 +1554,7 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::IfExp_kind >(expr_
 	}
 	else {
 		TypedExpression orelse = Express(expr->v.IfExp.orelse);
-		HybType* inferred = InferType(InferrenceKind::ENCLOSING, body._type, orelse._type);
+		HybType* inferred = InferType(InferenceKind::ENCLOSING, body._type, orelse._type);
 		// get cast
 		int offset = ::snprintf(buffer, 1024, "hybpython::ternary <%s> (%s , ", inferred->_name.c_str(), Express(func)._value.c_str());
 		if (body._type != inferred)
@@ -1603,7 +1603,7 @@ static bool IsSafeToRepeat(expr_ty e)
 	}
 }
 
-template <> TypedExpression Hybridizer::Express < _expr_kind::Compare_kind >(expr_ty expr)
+template <> TypedExpression Transcoder::Express < _expr_kind::Compare_kind >(expr_ty expr)
 {
 	char buffer[1024];
 
@@ -1660,7 +1660,7 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::Compare_kind >(exp
 	return TypedExpression::Build(HybType::builtin<bool>(), result);
 }
 
-TypedExpression Hybridizer::ExpressIndexed(expr_ty value)
+TypedExpression Transcoder::ExpressIndexed(expr_ty value)
 {
 	TypedExpression res = Express(value);
 	if ((value != nullptr) && (value->kind == _expr_kind::Name_kind))
@@ -1675,14 +1675,14 @@ TypedExpression Hybridizer::ExpressIndexed(expr_ty value)
 	return res;
 }
 
-const char* Hybridizer::IndexedTypeName(const TypedExpression& value, const TypedExpression& index)
+const char* Transcoder::IndexedTypeName(const TypedExpression& value, const TypedExpression& index)
 {
 	if (value._type->IsTypedArray())
 		return value._type->TypedArrayElement()->_name.c_str();
 	return _indexerTypeCallback(_handle, value._type->_name.c_str(), index._type->_name.c_str());
 }
 
-HybType* Hybridizer::GetElementType(HybType* type)
+HybType* Transcoder::GetElementType(HybType* type)
 {
 	if (type->IsTypedArray()) return type->TypedArrayElement();
 	if (type == HybType::getthing()) return HybType::getthing();
@@ -1759,7 +1759,7 @@ static void CheckIndexTypes(const std::vector<TypedExpression>& axes)
 // joined here because the caller needs the first one's type for the element
 // type callback, and expressing it a second time to get it would evaluate it
 // twice.
-std::vector<TypedExpression> Hybridizer::ExpressAxes(asdl_seq* elts)
+std::vector<TypedExpression> Transcoder::ExpressAxes(asdl_seq* elts)
 {
 	std::vector<TypedExpression> res;
 	const int n = (int)(elts->size);
@@ -1785,7 +1785,7 @@ static void JoinAxes(const std::vector<TypedExpression>& axes,
 	}
 }
 
-template <> TypedExpression Hybridizer::Express < _expr_kind::Subscript_kind >(expr_ty expr)
+template <> TypedExpression Transcoder::Express < _expr_kind::Subscript_kind >(expr_ty expr)
 {
 	char buffer[1024];
 
@@ -1893,7 +1893,7 @@ static const char* S_BINARY_OPERATOR_FUNCTORS[] = {
 };
 
 
-// Verified against enum _operator in hybast.h: fourteen entries, 0 at index 0
+// Verified against enum _operator in HybAst.h: fourteen entries, 0 at index 0
 // and at index 4, where MatMult sits. The @ and @= forms have no functor and
 // are refused by the null check at each use -- which they were not, so
 // S_ASSIGN_OPERATOR_FUNCTORS[MatMult] went into a %s as a null pointer.
@@ -1937,14 +1937,14 @@ static const char* BinaryFunctorFor(operator_ty op, const char* which)
 	return functor;
 }
 
-template <> TypedExpression Hybridizer::Express < _expr_kind::BinOp_kind >(expr_ty expr)
+template <> TypedExpression Transcoder::Express < _expr_kind::BinOp_kind >(expr_ty expr)
 {
 	char buffer[1024];
 
 	TypedExpression left = Express(expr->v.BinOp.left);
 	TypedExpression right = Express(expr->v.BinOp.right);
 
-	HybType* inferred = InferType((InferrenceKind)((int)(InferrenceKind::OPERATOR_TY_OFFSET) + expr->v.BinOp.op), left._type, right._type);
+	HybType* inferred = InferType((InferenceKind)((int)(InferenceKind::OPERATOR_TY_OFFSET) + expr->v.BinOp.op), left._type, right._type);
 
 	if (S_BINARY_OPERATOR_FUNCTORS[expr->v.BinOp.op] == 0)
 		ThrowNotImplemented();
@@ -1956,7 +1956,7 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::BinOp_kind >(expr_
 }
 
 
-template <> TypedExpression Hybridizer::Express < _expr_kind::UnaryOp_kind >(expr_ty expr)
+template <> TypedExpression Transcoder::Express < _expr_kind::UnaryOp_kind >(expr_ty expr)
 {
 	expr_ty operand = expr->v.UnaryOp.operand;
 	unaryop_ty op = expr->v.UnaryOp.op;
@@ -1997,7 +1997,7 @@ template <> TypedExpression Hybridizer::Express < _expr_kind::UnaryOp_kind >(exp
 // The elements go in one put() at a time rather than as a braced initializer so
 // that each one is converted through hybpython::cast, the same conversion a
 // call site uses for an argument.
-TypedExpression Hybridizer::ExpressSequenceLiteral(expr_ty expr, LinePrinterCallback cb)
+TypedExpression Transcoder::ExpressSequenceLiteral(expr_ty expr, LinePrinterCallback cb)
 {
 	char buffer[1024];
 
@@ -2044,13 +2044,13 @@ TypedExpression Hybridizer::ExpressSequenceLiteral(expr_ty expr, LinePrinterCall
 
 // Both of these exist to say where a literal is allowed, rather than to let the
 // dispatch default report "list literal" with no hint that it works elsewhere.
-template <> TypedExpression Hybridizer::Express<_expr_kind::List_kind>(expr_ty expr)
+template <> TypedExpression Transcoder::Express<_expr_kind::List_kind>(expr_ty expr)
 {
 	ThrowNotImplemented("a list literal anywhere but the right-hand side of an "
 		"assignment, which is the only place its backing store can be declared");
 }
 
-template <> TypedExpression Hybridizer::Express<_expr_kind::Tuple_kind>(expr_ty expr)
+template <> TypedExpression Transcoder::Express<_expr_kind::Tuple_kind>(expr_ty expr)
 {
 	ThrowNotImplemented("a tuple literal anywhere but the right-hand side of an "
 		"assignment, which is the only place its backing store can be declared");
@@ -2064,7 +2064,7 @@ template <> TypedExpression Hybridizer::Express<_expr_kind::Tuple_kind>(expr_ty 
 // rules for a missing or negative bound need the array's length, which is only
 // known on the device, and splitting them across the two sides would put half
 // of them in generated code where nobody would find them again.
-TypedExpression Hybridizer::ExpressSliceBinding(expr_ty expr, LinePrinterCallback cb)
+TypedExpression Transcoder::ExpressSliceBinding(expr_ty expr, LinePrinterCallback cb)
 {
 	char buffer[2048];
 
@@ -2120,7 +2120,7 @@ TypedExpression Hybridizer::ExpressSliceBinding(expr_ty expr, LinePrinterCallbac
 //
 // Nothing else can emit this: `auto` is not a type the transcoder can put in a
 // declaration, so a lambda is bound here or not at all.
-HybridPythonResult Hybridizer::ExpressLambdaAssignment(const std::string& name,
+HybridPythonResult Transcoder::ExpressLambdaAssignment(const std::string& name,
 	expr_ty lambda, LinePrinterCallback cb)
 {
 	arguments_ty la = lambda->v.Lambda.args;
@@ -2186,13 +2186,13 @@ HybridPythonResult Hybridizer::ExpressLambdaAssignment(const std::string& name,
 
 // Says where a lambda is accepted, rather than letting the dispatch default
 // report "Lambda" with no hint that it works at all.
-template <> TypedExpression Hybridizer::Express<_expr_kind::Lambda_kind>(expr_ty expr)
+template <> TypedExpression Transcoder::Express<_expr_kind::Lambda_kind>(expr_ty expr)
 {
 	ThrowNotImplemented("a lambda anywhere but the right-hand side of an assignment "
 		"to a plain name, which is the only place `auto` can be declared");
 }
 
-TypedExpression Hybridizer::Express(expr_ty expr)
+TypedExpression Transcoder::Express(expr_ty expr)
 {
 	switch (expr->kind)
 	{
@@ -2216,7 +2216,7 @@ TypedExpression Hybridizer::Express(expr_ty expr)
 	}
 }
 
-TypedExpression Hybridizer::Express(slice_ty slice)
+TypedExpression Transcoder::Express(slice_ty slice)
 {
 	switch (slice->kind)
 	{
@@ -2240,37 +2240,37 @@ TypedExpression Hybridizer::Express(slice_ty slice)
 	}
 }
 
-HybridPythonResult Hybridizer::ExpressForIterator(expr_ty target, expr_ty iter)
+HybridPythonResult Transcoder::ExpressForIterator(expr_ty target, expr_ty iter)
 {
 	static char buffer[1024];
 
 	if (target->kind != _expr_kind::Name_kind)
 	{
-		// ERROR_STACK.push("Not Implemented : expecting a name kind in " __FUNCTION__);
+		// PushError("Not Implemented : expecting a name kind in " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 	std::string itername = GetNameAsString(target) ;
 
 	if (iter->kind != _expr_kind::Call_kind)
 	{
-		// ERROR_STACK.push("Not Implemented : expecting a call kind in " __FUNCTION__);
+		// PushError("Not Implemented : expecting a call kind in " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 	if ((iter->v.Call.keywords != nullptr) && (iter->v.Call.keywords->size != 0))
 	{
-		// ERROR_STACK.push("Not Implemented : expecting no keyword in iter call in " __FUNCTION__);
+		// PushError("Not Implemented : expecting no keyword in iter call in " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 	if (iter->v.Call.func->kind != _expr_kind::Name_kind)
 	{
-		// ERROR_STACK.push("Not Implemented : expecting a named function in iter call in " __FUNCTION__);
+		// PushError("Not Implemented : expecting a named function in iter call in " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 
 	asdl_seq * args = iter->v.Call.args;
 	if (args == nullptr)
 	{
-		// ERROR_STACK.push("Not Implemented : expecting non null arg in iter call in " __FUNCTION__);
+		// PushError("Not Implemented : expecting non null arg in iter call in " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 
@@ -2283,13 +2283,13 @@ HybridPythonResult Hybridizer::ExpressForIterator(expr_ty target, expr_ty iter)
 	}
 	else
 	{
-		// ERROR_STACK.push("Not Implemented : expecting <range> function in iter call in " __FUNCTION__);
+		// PushError("Not Implemented : expecting <range> function in iter call in " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 
 	if (args == nullptr)
 	{
-		// ERROR_STACK.push("Not Implemented : expecting non null arg in iter call in " __FUNCTION__);
+		// PushError("Not Implemented : expecting non null arg in iter call in " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 	
@@ -2311,7 +2311,7 @@ HybridPythonResult Hybridizer::ExpressForIterator(expr_ty target, expr_ty iter)
 		TypedExpression upper = Express((expr_ty)(iter->v.Call.args->elements[1]));
 
 		//HybType* 
-			//iterType = InferType(InferrenceKind::ENCLOSING, start._type, upper._type);
+			//iterType = InferType(InferenceKind::ENCLOSING, start._type, upper._type);
 
 		DefineSymbol(itname, iterType);
 
@@ -2339,8 +2339,8 @@ HybridPythonResult Hybridizer::ExpressForIterator(expr_ty target, expr_ty iter)
 		TypedExpression upper = Express((expr_ty)(iter->v.Call.args->elements[1]));
 		TypedExpression step = Express((expr_ty)(iter->v.Call.args->elements[2]));
 
-		HybType* iterType = InferType(InferrenceKind::ENCLOSING, start._type, upper._type);
-		iterType = InferType(InferrenceKind::ENCLOSING, iterType, step._type);
+		HybType* iterType = InferType(InferenceKind::ENCLOSING, start._type, upper._type);
+		iterType = InferType(InferenceKind::ENCLOSING, iterType, step._type);
 
 		DefineSymbol(itname, iterType);
 
@@ -2366,12 +2366,12 @@ HybridPythonResult Hybridizer::ExpressForIterator(expr_ty target, expr_ty iter)
 		return HybridPythonResult::SUCCESS;
 	}
 	else {
-		// ERROR_STACK.push("Not Implemented : more that 3 parameters in range " __FUNCTION__);
+		// PushError("Not Implemented : more that 3 parameters in range " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 }
 
-HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb)
+HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb)
 {
 	char buffer[1024];
 	try
@@ -2654,7 +2654,7 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 
 						HybType* attributeSetterType = GetAttributeSetterType(value._type, attribute, rht._type);
 
-						HybType* addType = InferType((InferrenceKind)((int)(InferrenceKind::OPERATOR_TY_OFFSET) + op), lht._type, rht._type);
+						HybType* addType = InferType((InferenceKind)((int)(InferenceKind::OPERATOR_TY_OFFSET) + op), lht._type, rht._type);
 						std::string op_template = "<" + lht._type->_name + ", " + rht._type->_name + ", " + addType->_name + ">";
 						::snprintf(buffer, 1024, "%s.set_attribute<%s>(\"%s\", hybpython::binary_op <%s%s>::eval <> (%s , %s));", value._value.c_str(), attributeSetterType->_name.c_str(), attribute.c_str(), st_op.c_str(), op_template.c_str(), lht._value.c_str(), rht._value.c_str());
 						cb(_handle, buffer);
@@ -2672,7 +2672,7 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 						// applied in place -- ill-formed as soon as the two types
 						// differ, which any numpy read on the right makes true.
 						HybType* inferred = InferType(
-							(InferrenceKind)((int)(InferrenceKind::OPERATOR_TY_OFFSET) + op),
+							(InferenceKind)((int)(InferenceKind::OPERATOR_TY_OFFSET) + op),
 							lht._type, rht._type);
 
 						std::string st_op = functor;
@@ -2703,7 +2703,7 @@ HybridPythonResult Hybridizer::Express(stmt_ty statement, LinePrinterCallback cb
 
 						TypedExpression getindex = TypedExpression::Build(elementtype, buffer);
 
-						HybType* inferred = InferType((InferrenceKind)((int)(InferrenceKind::OPERATOR_TY_OFFSET) + op), getindex._type, rht._type);
+						HybType* inferred = InferType((InferenceKind)((int)(InferenceKind::OPERATOR_TY_OFFSET) + op), getindex._type, rht._type);
 
 						const char* functor = BinaryFunctorFor(op, "a[i] op= y");
 

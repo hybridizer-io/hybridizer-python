@@ -21,7 +21,7 @@
 #  endif
 
 // MSVC's __FUNCTION__ is a string *literal*, which is why the codebase writes
-// ERROR_STACK.push("message " __FUNCTION__). Clang and GCC make it a variable
+// PushError("message " __FUNCTION__). Clang and GCC make it a variable
 // instead, so literal concatenation is a syntax error. Splicing a std::string
 // in keeps both halves of the diagnostic rather than throwing the function name
 // away. Every use in this project is such a concatenation -- verified -- so the

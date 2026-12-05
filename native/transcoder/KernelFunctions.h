@@ -1,7 +1,7 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 #pragma once
 
-#include "core/ImportPython.h"
+#include "core/Python.h"
 #include <string>
 #include <vector>
 #include <map>
@@ -16,7 +16,7 @@ struct TypeHurd
 };
 
 /// one parameter of a transcoded function
-struct CUDAFunctionArg
+struct FunctionArg
 {
 	std::string name;
 	HybType* type;
@@ -36,15 +36,15 @@ struct CUDAFunctionArg
 	/// they were supposed to describe.
 	std::string defaultvalue;
 
-	CUDAFunctionArg(std::string n, HybType* ty, std::string dflt = std::string(),
+	FunctionArg(std::string n, HybType* ty, std::string dflt = std::string(),
 		HybType* decl = nullptr)
 		: name(n), type(ty), declared((decl != nullptr) ? decl : ty), defaultvalue(dflt) {}
 };
 
 /// arguments to a function
-struct CUDAFunctionArgs
+struct FunctionArgs
 {
-	std::vector<CUDAFunctionArg> args;
+	std::vector<FunctionArg> args;
 
 	int size() const { return (int)(args.size()); }
 
@@ -59,7 +59,7 @@ struct CUDAFunctionArgs
 	}
 };
 
-struct CUDAFunction
+struct KernelFunction
 {
 protected:
 	std::string name;
@@ -73,17 +73,17 @@ public:
 	const std::string& getname() const { return name; }
 
 	TypeHurd hurd;
-	CUDAFunctionArgs args;
+	FunctionArgs args;
 
 	std::vector<std::string> statements;
 };
 
 /// __global__ device-side function
-struct CUDAGlobalFunction : public CUDAFunction
+struct GlobalFunction : public KernelFunction
 {
 };
 
-struct CUDAFunctorDef : public CUDAFunction
+struct FunctorDef : public KernelFunction
 {
 	std::string holdertypename;
 
@@ -98,7 +98,7 @@ struct CUDAFunctorDef : public CUDAFunction
 };
 
 /// __device__ device-side function
-struct CUDADeviceFunction : public CUDAFunctorDef
+struct DeviceFunction : public FunctorDef
 {
 	PyObject* function;
 
@@ -106,7 +106,7 @@ struct CUDADeviceFunction : public CUDAFunctorDef
 };
 
 /// function generated from a lambda
-struct CUDALambdaFunction : public CUDAFunctorDef
+struct LambdaFunction : public FunctorDef
 {
 	PyObject* lambda;
 

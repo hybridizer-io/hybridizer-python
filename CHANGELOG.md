@@ -16,6 +16,18 @@
 - The C++ sources of the extension are under `native/`, one folder per part
   (`core`, `ast`, `transcoder`, `runtime`, `backends`, `module`), and every
   `#include` is written from there. nlohmann/json is under `third_party/`.
+- C++ files and types that misnamed themselves are renamed after what they
+  are: `CUDAPython.cpp` is `module/Module.cpp`, the `Hybridizer` class and
+  file are `Transcoder`, `CUDAKernelWriter` is `KernelWriter` and the
+  `CUDA*Function` types it assembles are `KernelFunction`, `DeviceFunction`
+  and so on (in `KernelFunctions.h`), `InferrenceKind` is `InferenceKind`,
+  `HybridPythonWriter.*` is `TranscoderApi.*`, `HybridPythonResult.h` is
+  `core/Errors.h`, `hybast.*` is `ast/HybAst.*`, `Runtime/Backends.cpp` is
+  `runtime/BackendRegistry.cpp`. On Windows, an error message that names the
+  C++ function it came from names it with the new class name. The exported
+  `HybridPython_*` C functions keep their names.
+- The error stack that collects a failure's breadcrumbs is in
+  `core/Errors.h` instead of being a static member of the kernel writer.
 - The tests are grouped by what they need: `tests/native` (a compiler),
   `tests/source` (the built extension), `tests/gpu` (a GPU), `tests/install`
   (the installed package); their helper modules are in `tests/fixtures`.

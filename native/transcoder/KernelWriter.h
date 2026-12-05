@@ -1,11 +1,11 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 #pragma once
 
-#include "core/ImportPython.h"
-#include "ast/hybast.h"
+#include "core/Python.h"
+#include "ast/HybAst.h"
 
-#include "transcoder/InferrenceKind.h"
-#include "transcoder/CUDAKernel.h"
+#include "transcoder/InferenceKind.h"
+#include "transcoder/KernelFunctions.h"
 #include "core/TargetDialect.h"
 
 #include <string>
@@ -13,20 +13,20 @@
 #include <stack>
 #include <vector>
 
-struct Hybridizer;
+struct Transcoder;
 struct Disassembler;
 struct stringbuffer;
 
-class CUDAKernelWriter
+class KernelWriter
 {
-	Hybridizer* _hybridizer;
+	Transcoder* _hybridizer;
 	std::vector<std::string> _statements;
 
 	/// The GPU language the module is written in, the backend's. Never null.
 	const TargetDialect* _dialect;
 
-	explicit CUDAKernelWriter(const TargetDialect* dialect);
-	~CUDAKernelWriter();
+	explicit KernelWriter(const TargetDialect* dialect);
+	~KernelWriter();
 
 	/// The value bound to a module-level name in the module of the function
 	/// being transcoded right now, or null.
@@ -48,13 +48,13 @@ class CUDAKernelWriter
 	/// the name, the first one transcoded answered for both, silently. By
 	/// identity, the same function called from two modules is also still one
 	/// C++ function rather than two copies of it.
-	CUDAGlobalFunction _globalFunction;
-	std::map<PyObject*, CUDADeviceFunction*> _kernelFunctions;
+	GlobalFunction _globalFunction;
+	std::map<PyObject*, DeviceFunction*> _kernelFunctions;
 
-	std::vector<CUDADeviceFunction*> _functionsToProcess;
-	CUDAFunction* _currentFunction;
+	std::vector<DeviceFunction*> _functionsToProcess;
+	KernelFunction* _currentFunction;
 
-	void EnterFunction(CUDAFunction* func);
+	void EnterFunction(KernelFunction* func);
 	void LeaveFunction();
 
 	std::vector<std::string> ProcessStatements(asdl_seq * stmts);
@@ -63,12 +63,10 @@ class CUDAKernelWriter
 
 	std::string Express(expr_ty expr);
 
-	CUDAFunctionArgs GetArgs(TypeHurd& hurd, arguments_ty args);
+	FunctionArgs GetArgs(TypeHurd& hurd, arguments_ty args);
 
 	// module for inspection
 	static PyObject* INSPECT_GET_SOURCE ;
-	// error stack 
-	static std::stack<std::string> ERROR_STACK ;
 
 	std::map<std::string, HybType*> _symbols; // need pointer to return char* on name
 
@@ -78,7 +76,7 @@ class CUDAKernelWriter
 
 	/// The device functions, ordered so that a struct comes after any struct
 	/// its return type names. See the definition for why that is not optional.
-	std::vector<CUDADeviceFunction*> InDeclarationOrder();
+	std::vector<DeviceFunction*> InDeclarationOrder();
 
 	// return a complete cuda module with transcription of an entry point and its dependencies.
 	PyObject* GetModule();
@@ -88,20 +86,11 @@ class CUDAKernelWriter
 	void WriteContextParameter(bool more, stringbuffer& buffer);
 	PyObject* FinishModule(PyObject* result, stringbuffer& buffer);
 
-	PyObject* GetLambdaCUDA(CUDALambdaFunction* lambda);
+	PyObject* GetLambdaCUDA(LambdaFunction* lambda);
 
 public:
 	/// utility function - input should be not null and be of Unicode python type
 	static std::string TO_STRING(PyObject* unicodetype);
-
-	/// Pops everything ERROR_STACK collected on the way out of a failed
-	/// transcode and returns it as one message, newest first. Used by the
-	/// module entry points so a failure reaches Python with its breadcrumbs
-	/// instead of being swallowed.
-	static std::string DrainErrorStack();
-
-	/// Adds one breadcrumb to the same stack, for code outside this class.
-	static void PushError(const std::string& message);
 
 	// return module as a PyDict object
 	static PyObject* BuildModule(PyObject* entrypoint, const TargetDialect* dialect);
@@ -124,7 +113,7 @@ public:
 	// static expr_ty GetLambdaStatementFromSource(HybArena* arena, const std::string& sourcecode);
 	static std::string GetSourceCode(PyObject* function);
 
-	#pragma region Callbacks from Hybridizer
+	#pragma region Callbacks from Transcoder
 
 	// Line printer call-back
 	void AppendStatement(const char* line);
@@ -139,9 +128,9 @@ public:
 	const char* GetParameterName(const char* symbol, int index);
 
 	// infer type from two input types
-	const char* InferType(InferrenceKind infer, const char* left, const char* right);
+	const char* InferType(InferenceKind infer, const char* left, const char* right);
 
-	// Hybridizer informs that there is a return with the given type
+	// Transcoder informs that there is a return with the given type
 	void DefineFunctionReturn(const char* returntype);
 
 	#pragma endregion

@@ -38,7 +38,7 @@ echo "building against $("$PY" -V 2>&1)"
 
 ${CXX:-c++} -std=c++14 -g -O0 \
     -I"$SRC/native" -I"$SRC/third_party" -I"$INCLUDE" \
-    "$HERE/ast_roundtrip.cpp" "$SRC/native/ast/hybast.cpp" \
+    "$HERE/ast_roundtrip.cpp" "$SRC/native/ast/HybAst.cpp" \
     -L"$LIBDIR" -lpython"$VERSION" \
     -Wl,-rpath,"$LIBDIR" \
     -o "$OUT/ast_roundtrip" || exit 1

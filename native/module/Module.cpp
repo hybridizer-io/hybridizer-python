@@ -3,12 +3,12 @@
 // >>> import hybridizer
 // Fatal Python error : PyThreadState_Get: no current thread
 
-#include "core/ImportPython.h"
+#include "core/Python.h"
 
-#include "transcoder/CUDAKernelWriter.h"
-#include "transcoder/Hybridizer.h"
+#include "transcoder/KernelWriter.h"
+#include "transcoder/Transcoder.h"
 
-#include "core/HybridPythonResult.h"
+#include "core/Errors.h"
 
 #include "runtime/Backend.h"
 
@@ -24,7 +24,7 @@ PyObject* HybridCUDAError;
 // throws `new PythonException(...)` -- a pointer nothing caught, so any
 // unsupported construct ended the interpreter with std::terminate instead of
 // raising. These helpers turn whatever escapes into a Python exception and
-// attach the breadcrumbs CUDAKernelWriter::ERROR_STACK collected on the way up.
+// attach the breadcrumbs the error stack (core/Errors.h) collected on the way up.
 //
 // Directive: a CPython extension must not let an exception cross the module
 // boundary. If you add an entry point, give it the same three catch clauses.
@@ -33,7 +33,7 @@ static PyObject* SetHybridErrorRaw(const std::string& message_in)
 {
 	std::string message(message_in);
 
-	const std::string trace = CUDAKernelWriter::DrainErrorStack();
+	const std::string trace = DrainErrorStack();
 	if (!trace.empty())
 	{
 		message += "\n  at: ";
@@ -50,7 +50,7 @@ static PyObject* SetHybridError(const char* where, const std::string& detail)
 	message += ": ";
 	message += detail.empty() ? "no detail" : detail;
 
-	const std::string trace = CUDAKernelWriter::DrainErrorStack();
+	const std::string trace = DrainErrorStack();
 	if (!trace.empty())
 	{
 		message += "\n  at: ";
@@ -118,7 +118,7 @@ static PyObject* SetBackendError(const char* what, const hybpy::Status& status,
 		 * the answer: calling the exception unknown while printing the real   \
 		 * reason on the next line told the reader the opposite of the truth.  \
 		 * Drained here, so the Raw form adds no second copy under "at:".      */ \
-		const std::string pushed = CUDAKernelWriter::DrainErrorStack();        \
+		const std::string pushed = DrainErrorStack();        \
 		return SetHybridErrorRaw(std::string(where) + ": " + (pushed.empty()  \
 			? std::string("a C++ exception carrying no message") : pushed));   \
 	}
@@ -156,7 +156,7 @@ static bool DeviceFromEnvironment(int* device)
 // Chooses and initialises a backend and a device, which the entry points then
 // use: `requested`, else the one HYBRIDIZER_BACKEND names, else the first
 // usable; `device`, else HYBRIDIZER_DEVICE, else the one with the most memory
-// (runtime/Backends.cpp). Null, with a Python error saying why each candidate
+// (runtime/BackendRegistry.cpp). Null, with a Python error saying why each candidate
 // could not be used, when none could.
 static hybpy::Backend* InitBackend(const char* requested, int device, const char* where)
 {
@@ -239,7 +239,7 @@ static PyObject* Transcode(PyObject* method, const TargetDialect* dialect, const
 	{
 		// The kernel's names resolve against its own module, not the caller's.
 		KernelGlobalsScope scope(method);
-		PyObject* kernel = CUDAKernelWriter::BuildModule(method, dialect);
+		PyObject* kernel = KernelWriter::BuildModule(method, dialect);
 		if ((kernel != nullptr) && PyDict_Check(kernel) &&
 			(PyDict_SetItemString(kernel, "function", method) != 0))
 		{
@@ -325,7 +325,7 @@ static PyObject* hybridizer_processlambda(PyObject* self, PyObject* args, PyObje
 	try
 	{
 		KernelGlobalsScope scope(method);
-		PyObject* result = CUDAKernelWriter::BuildLambda(method, dialect);
+		PyObject* result = KernelWriter::BuildLambda(method, dialect);
 
 		return result;
 	}
@@ -347,7 +347,7 @@ static PyObject* hybridizer_disassemble(PyObject* self, PyObject* args)
 
 	try
 	{
-		PyObject* result = CUDAKernelWriter::Disassemble(method);
+		PyObject* result = KernelWriter::Disassemble(method);
 
 		return result;
 	}
@@ -471,7 +471,7 @@ static std::string RuntimeHeaderDirectory()
 	if (tried.empty())
 		tried = " (no candidate path could be formed)";
 
-	CUDAKernelWriter::PushError(
+	PushError(
 	    "could not read hybpython.cuh; set HYBRIDIZER_HYBPYTHON_CUH. Tried:" + tried);
 	throw HybridPythonResult::NOT_IMPLEMENTED;
 }
@@ -486,7 +486,7 @@ std::map<std::string, std::string> GetHybPythonHeaders()
 		std::string contents;
 		if (!ReadWholeFile(dir + "/" + name, contents))
 		{
-			CUDAKernelWriter::PushError(
+			PushError(
 			    std::string("could not read ") + name + " beside hybpython.cuh, in " + dir);
 			throw HybridPythonResult::NOT_IMPLEMENTED;
 		}
@@ -552,7 +552,7 @@ static bool JitKernel(PyObject* kernel, bool boundscheck, const char* where, boo
 	}
 	hybpy::Backend& backend = hybpy::ActiveBackend();
 
-	const std::string source = CUDAKernelWriter::TO_STRING(sourceString);
+	const std::string source = KernelWriter::TO_STRING(sourceString);
 	std::map<std::string, std::string> headers = GetHybPythonHeaders();
 
 	if (PyDict_SetItemString(kernel, "boundscheck", boundscheck ? Py_True : Py_False) != 0)
@@ -614,7 +614,7 @@ static bool LinkKernel(PyObject* kernel, const char* where)
 	hybpy::Backend& backend = hybpy::ActiveBackend();
 	const std::string intermediate = PyBytes_Check(intermediateObject)
 		? std::string(PyBytes_AS_STRING(intermediateObject), (size_t)PyBytes_GET_SIZE(intermediateObject))
-		: CUDAKernelWriter::TO_STRING(intermediateObject);
+		: KernelWriter::TO_STRING(intermediateObject);
 	std::string image, infolog, errorlog;
 	backend.link(intermediate, &image, &infolog, &errorlog);
 	if (image.empty())
@@ -1196,7 +1196,7 @@ static PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwa
 		try
 		{
 			PyObject* arg = PyTuple_GET_ITEM(args, firstParamArgID + k);
-			std::string expectedType = CUDAKernelWriter::TO_STRING(PyList_GET_ITEM(arglist, k));
+			std::string expectedType = KernelWriter::TO_STRING(PyList_GET_ITEM(arglist, k));
 			kpaddr[(size_t)k] = &kernelparams[(size_t)k];
 			marshaller.MarshalForType(expectedType, arg, (char*)&kernelparams[(size_t)k]);
 		}
@@ -1229,7 +1229,7 @@ static PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwa
 			PyErr_SetString(PyExc_RuntimeError, "launch: the kernel has no CUDA source to compile its lambdas with");
 			return nullptr;
 		}
-		std::string kernelsourcestring = CUDAKernelWriter::TO_STRING(kernelcuda);
+		std::string kernelsourcestring = KernelWriter::TO_STRING(kernelcuda);
 
 		std::map<std::string, std::string> headers = GetHybPythonHeaders();
 
@@ -1307,7 +1307,7 @@ static PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwa
 	}
 
 	{
-		std::string kernelname = CUDAKernelWriter::TO_STRING(kernelnameobject);
+		std::string kernelname = KernelWriter::TO_STRING(kernelnameobject);
 
 		status = backend.kernel(hmodule, kernelname.c_str(), &hKernel);
 		if (!status.ok())
@@ -1415,7 +1415,7 @@ static PyObject* hybridizer_inspect(PyObject* self, PyObject* args)
 	return PyLong_FromLong(42);
 }
 
-static PyMethodDef HybridCUDAMethods[] = {
+static PyMethodDef HybridizerMethods[] = {
 	// ...
 	{"version",  hybridizer_version, METH_VARARGS, "Return version."},
 	{"processfunction", (PyCFunction)(void(*)(void))hybridizer_processfunction, METH_VARARGS | METH_KEYWORDS,
@@ -1470,7 +1470,7 @@ static struct PyModuleDef hybridizermodule = {
 	NULL, // spam_doc, /* module documentation, may be NULL */
 	-1,       /* size of per-interpreter state of the module,
 				 or -1 if the module keeps state in global variables. */
-	HybridCUDAMethods
+	HybridizerMethods
 };
 
 PyMODINIT_FUNC

@@ -1,20 +1,19 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
-#include "transcoder/CUDAKernelWriter.h"
+#include "transcoder/KernelWriter.h"
 
 // <pyarena.h> was removed from the public CPython headers in 3.10. Our own
-// HybArena is declared in ast/hybast.h (pulled in via CUDAKernelWriter.h) with the
+// HybArena is declared in ast/HybAst.h (pulled in via KernelWriter.h) with the
 // same contract, so this include is gone rather than redirected to an
 // internal one.
 
-#include "core/HybridPythonResult.h"
+#include "core/Errors.h"
 
-// The Hybridizer entry points are declared once, in HybridPythonWriter.h, and
+// The Transcoder entry points are declared once, in TranscoderApi.h, and
 // included rather than copied. The copy that used to live here is what let the
 // callback list drift out of step with the definition.
-#include "transcoder/HybridPythonWriter.h"
+#include "transcoder/TranscoderApi.h"
 
-PyObject* CUDAKernelWriter::INSPECT_GET_SOURCE = nullptr;
-std::stack<std::string> CUDAKernelWriter::ERROR_STACK ;
+PyObject* KernelWriter::INSPECT_GET_SOURCE = nullptr;
 
 // Every raise and assert in the module being generated, in the order the
 // transcoder met them. The device reports one by its position here plus one,
@@ -22,7 +21,7 @@ std::stack<std::string> CUDAKernelWriter::ERROR_STACK ;
 // turn the number back into the exception: its type, its message, and where
 // it was written.
 //
-// Static for the reason ERROR_STACK is: the transcoder reaches the writer
+// Static for the reason the error stack is (core/Errors.h): the transcoder reaches the writer
 // through C callbacks, and one module is generated at a time, under the GIL.
 struct RaiseRecord
 {
@@ -51,7 +50,7 @@ static void SetRaiseContext(PyObject* function)
 
 	PyObject* name = PyObject_GetAttrString(function, "__name__");
 	if ((name != nullptr) && PyUnicode_Check(name))
-		sg_raiseFunction = CUDAKernelWriter::TO_STRING(name);
+		sg_raiseFunction = KernelWriter::TO_STRING(name);
 	Py_XDECREF(name);
 
 	PyObject* code = PyObject_GetAttrString(function, "__code__");
@@ -59,7 +58,7 @@ static void SetRaiseContext(PyObject* function)
 	{
 		PyObject* file = PyObject_GetAttrString(code, "co_filename");
 		if ((file != nullptr) && PyUnicode_Check(file))
-			sg_raiseFile = CUDAKernelWriter::TO_STRING(file);
+			sg_raiseFile = KernelWriter::TO_STRING(file);
 		Py_XDECREF(file);
 		PyObject* first = PyObject_GetAttrString(code, "co_firstlineno");
 		if ((first != nullptr) && PyLong_Check(first))
@@ -82,34 +81,16 @@ int HybridPython_RegisterRaise(const char* type, const char* message, int lineno
 	return (int)sg_raises.size();
 }
 
-void CUDAKernelWriter::PushError(const std::string& message)
-{
-	ERROR_STACK.push(message);
-}
-
-std::string CUDAKernelWriter::DrainErrorStack()
-{
-	std::string trace;
-	while (!ERROR_STACK.empty())
-	{
-		if (!trace.empty())
-			trace += "\n  from: ";
-		trace += ERROR_STACK.top();
-		ERROR_STACK.pop();
-	}
-	return trace;
-}
-
-std::string CUDAKernelWriter::TO_STRING(PyObject* str)
+std::string KernelWriter::TO_STRING(PyObject* str)
 {
 	if (nullptr == str)
 	{
-		ERROR_STACK.push("Null in " __FUNCTION__);
+		PushError("Null in " __FUNCTION__);
 		throw HybridPythonResult::NULL_POINTER_EXCEPTION;
 	}
 	if (PyUnicode_Check(str) == 0)
 	{
-		ERROR_STACK.push("Not a string type in " __FUNCTION__);
+		PushError("Not a string type in " __FUNCTION__);
 		throw 1;
 	}
 	std::string sourcestr = "";
@@ -125,23 +106,23 @@ std::string CUDAKernelWriter::TO_STRING(PyObject* str)
 	if (utf8 == nullptr)
 	{
 		PyErr_Clear();
-		ERROR_STACK.push("Could not encode string as UTF-8 in " __FUNCTION__);
+		PushError("Could not encode string as UTF-8 in " __FUNCTION__);
 		throw 1;
 	}
 	sourcestr.assign(utf8, (size_t)utf8size);
 	return sourcestr;
 }
 
-std::string CUDAKernelWriter::GetSourceCode(PyObject* function)
+std::string KernelWriter::GetSourceCode(PyObject* function)
 {
 	if (nullptr == function)
 	{
-		ERROR_STACK.push("nullpointer in " __FUNCTION__);
+		PushError("nullpointer in " __FUNCTION__);
 		throw 1;
 	}
 	if (0 == PyFunction_Check(function))
 	{
-		ERROR_STACK.push("Expected a function object in " __FUNCTION__);
+		PushError("Expected a function object in " __FUNCTION__);
 		throw 1;
 	}
 
@@ -157,7 +138,7 @@ std::string CUDAKernelWriter::GetSourceCode(PyObject* function)
 		if (inspect == nullptr)
 		{
 			PyErr_Clear();
-			ERROR_STACK.push("could not import the inspect module in " __FUNCTION__);
+			PushError("could not import the inspect module in " __FUNCTION__);
 			throw HybridPythonResult::CANNOT_GET_SOURCECODE;
 		}
 
@@ -166,7 +147,7 @@ std::string CUDAKernelWriter::GetSourceCode(PyObject* function)
 		if (getsource == nullptr)
 		{
 			PyErr_Clear();
-			ERROR_STACK.push("inspect has no getsource in " __FUNCTION__);
+			PushError("inspect has no getsource in " __FUNCTION__);
 			throw HybridPythonResult::CANNOT_GET_SOURCECODE;
 		}
 
@@ -181,7 +162,7 @@ std::string CUDAKernelWriter::GetSourceCode(PyObject* function)
 	
 	if (source == nullptr)
 	{
-		ERROR_STACK.push("inspect.getsource returned null !");
+		PushError("inspect.getsource returned null !");
 		throw HybridPythonResult::CANNOT_GET_SOURCECODE;
 	}
 
@@ -189,10 +170,10 @@ std::string CUDAKernelWriter::GetSourceCode(PyObject* function)
 }
 
 // get statements from source code
-stmt_ty CUDAKernelWriter::GetFunctionStatementFromSource(HybArena* arena, const std::string& sourcecode)
+stmt_ty KernelWriter::GetFunctionStatementFromSource(HybArena* arena, const std::string& sourcecode)
 {
 	// Was PyParser_ASTFromString, removed from CPython in 3.10. The parse now
-	// happens in Python (ast.parse) and comes back as JSON; see hybast.h.
+	// happens in Python (ast.parse) and comes back as JSON; see HybAst.h.
 	mod_ty m = HybAst_ParseSource(arena, sourcecode.c_str());
 	if (m == nullptr)
 		ThrowNotImplemented();
@@ -207,36 +188,36 @@ stmt_ty CUDAKernelWriter::GetFunctionStatementFromSource(HybArena* arena, const 
 	case _mod_kind::Suite_kind:
 		statements = m->v.Suite.body; break;
 	default:
-		ERROR_STACK.push("Invalid code snippet kind in " __FUNCTION__);
+		PushError("Invalid code snippet kind in " __FUNCTION__);
 		throw 1;
 	}
 
 	// verify that it is only one statement which is a function def
 	if (statements->size != 1)
 	{
-		ERROR_STACK.push("Build kernel called with source code which is not a single function def in " __FUNCTION__);
+		PushError("Build kernel called with source code which is not a single function def in " __FUNCTION__);
 		throw 1;
 	}
 	stmt_ty stmt = (stmt_ty)statements->elements[0];
 	if (stmt->kind != _stmt_kind::FunctionDef_kind)
 	{
-		ERROR_STACK.push("Build kernel called with source code which is not a function definition in " __FUNCTION__);
+		PushError("Build kernel called with source code which is not a function definition in " __FUNCTION__);
 		throw 1;
 	}
 
 	return stmt;
 }
 
-#include "core/HybridPythonResult.h"
+#include "core/Errors.h"
 
 #if 0
 // get statements from source code
-expr_ty CUDAKernelWriter::GetLambdaStatementFromSource(HybArena* arena, const std::string& sourcecode)
+expr_ty KernelWriter::GetLambdaStatementFromSource(HybArena* arena, const std::string& sourcecode)
 {
 	mod_ty m = PyParser_ASTFromString(sourcecode.c_str(), "@source@.py", Py_file_input, nullptr, arena);
 	if (m == nullptr)
 	{
-		ERROR_STACK.push("Could not parse code snippet kind in " __FUNCTION__);
+		PushError("Could not parse code snippet kind in " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 
@@ -251,14 +232,14 @@ expr_ty CUDAKernelWriter::GetLambdaStatementFromSource(HybArena* arena, const st
 	case _mod_kind::Suite_kind:
 		statements = m->v.Suite.body; break;
 	default:
-		ERROR_STACK.push("Invalid code snippet kind in " __FUNCTION__);
+		PushError("Invalid code snippet kind in " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 
 	// verify that it is only one statement which is a function def
 	if (statements->size != 1)
 	{
-		ERROR_STACK.push("Build kernel called with source code which is not a single function def in " __FUNCTION__);
+		PushError("Build kernel called with source code which is not a single function def in " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 	stmt_ty stmt = (stmt_ty)statements->elements[0];
@@ -266,14 +247,14 @@ expr_ty CUDAKernelWriter::GetLambdaStatementFromSource(HybArena* arena, const st
 	{
 		if (stmt->v.Assign.targets->size != 1)
 		{
-			ERROR_STACK.push("Several targets on lambda construction not supported in " __FUNCTION__);
+			PushError("Several targets on lambda construction not supported in " __FUNCTION__);
 			throw HybridPythonResult::NOT_IMPLEMENTED;
 		}
 		return (expr_ty)(stmt->v.Assign.value);
 	}
 	else
 	{
-		ERROR_STACK.push("lambda declaration use-case not supported in " __FUNCTION__);
+		PushError("lambda declaration use-case not supported in " __FUNCTION__);
 		throw HybridPythonResult::NOT_IMPLEMENTED;
 	}
 
@@ -282,15 +263,15 @@ expr_ty CUDAKernelWriter::GetLambdaStatementFromSource(HybArena* arena, const st
 #endif
 
 // TODO : HANDLE borrowed reference and new reference properly !
-#include "core/HybridPythonResult.h"
+#include "core/Errors.h"
 
-void CUDAKernelWriter::EnterFunction(CUDAFunction* func)
+void KernelWriter::EnterFunction(KernelFunction* func)
 {
 	_currentFunction = func;
 	HybridPython_EnterFunctionScope(_hybridizer);
 }
 
-void CUDAKernelWriter::LeaveFunction()
+void KernelWriter::LeaveFunction()
 {
 	_currentFunction = nullptr;
 	HybridPython_LeaveFunctionScope(_hybridizer);
@@ -298,7 +279,7 @@ void CUDAKernelWriter::LeaveFunction()
 
 std::string JSONSerialize(stmt_ty statement);
 
-PyObject* CUDAKernelWriter::Disassemble(PyObject* function)
+PyObject* KernelWriter::Disassemble(PyObject* function)
 {
 	PyObject* result = PyDict_New();
 
@@ -357,7 +338,7 @@ PyObject* CUDAKernelWriter::Disassemble(PyObject* function)
 //
 // Borrowed, like everything PyDict_GetItemString answers. The dict belongs to
 // the module and outlives the transcode.
-PyObject* CUDAKernelWriter::GlobalNamed(const char* symbol)
+PyObject* KernelWriter::GlobalNamed(const char* symbol)
 {
 	if (symbol == nullptr)
 		return nullptr;
@@ -374,16 +355,16 @@ PyObject* CUDAKernelWriter::GlobalNamed(const char* symbol)
 // two modules may each define a `scale` and they are two different functions
 // -- the name alone used to be the key, so the first one transcoded answered
 // for both, silently.
-std::string CUDAKernelWriter::DeviceFunctionName(const char* symbol)
+std::string KernelWriter::DeviceFunctionName(const char* symbol)
 {
 	return "__devicefunction_" + std::to_string(_kernelFunctions.size()) +
 		"_" + std::string(symbol);
 }
 
-PyObject* CUDAKernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* dialect)
+PyObject* KernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* dialect)
 {
 	PyObject* result = nullptr;
-	CUDAKernelWriter* kw = nullptr;
+	KernelWriter* kw = nullptr;
 	Disassembler* disasm = nullptr;
 
 	try
@@ -418,12 +399,12 @@ PyObject* CUDAKernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* d
 		char name[64];
 		::snprintf(name, 64, "lambda_%p", lambda);
 
-		CUDALambdaFunction* func = new CUDALambdaFunction();
+		LambdaFunction* func = new LambdaFunction();
 		func->setname(name);
 		func->lambda = lambda; // this is not a function, it is a lambda...
 		func->returntype = HybType::getthing();
 
-		kw = new CUDAKernelWriter(dialect);
+		kw = new KernelWriter(dialect);
 		kw->EnterFunction(func);
 
 		func->args = kw->GetArgs(func->hurd, stmt->v.FunctionDef.args);
@@ -447,7 +428,7 @@ PyObject* CUDAKernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* d
 		// process all the device functions -- NOTE: size of _functionsToProcess may change within the loop
 		for (int k = 0; k < kw->_functionsToProcess.size(); ++k)
 		{
-			CUDADeviceFunction* func = kw->_functionsToProcess[k];
+			DeviceFunction* func = kw->_functionsToProcess[k];
 			// Its own module, not the kernel's. KernelGlobalsScope pins the
 			// kernel's globals for the whole of processfunction, and a device
 			// function imported from elsewhere -- `from helpers import hypot2`
@@ -467,7 +448,7 @@ PyObject* CUDAKernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* d
 			
 			if (stmt->kind != _stmt_kind::FunctionDef_kind)
 			{
-				ERROR_STACK.push("Invalid argument : not a function definition in " __FUNCTION__);
+				PushError("Invalid argument : not a function definition in " __FUNCTION__);
 				throw HybridPythonResult::INVALID_ARGUMENT;
 			}
 			func->args = kw->GetArgs(func->hurd, stmt->v.FunctionDef.args);
@@ -511,18 +492,18 @@ PyObject* CUDAKernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* d
 // 3.14, so a stale table misreads control flow silently rather than failing.
 //
 // true routes through inspect.getsource + ast.parse, which is version-stable
-// and now the supported path (see hybast.h).
+// and now the supported path (see HybAst.h).
 //
 // Directive: do not flip this back without first rebuilding the opcode table
 // AND teaching Disassembler about inline CACHE entries, the exception table
 // and co_linetable. Reading co_code is a per-release maintenance treadmill.
 #define USE_INSPECT  true
 
-PyObject* CUDAKernelWriter::BuildModule(PyObject* function, const TargetDialect* dialect)
+PyObject* KernelWriter::BuildModule(PyObject* function, const TargetDialect* dialect)
 {
 	HybArena* arena = nullptr ;
 	PyObject* result = nullptr;
-	CUDAKernelWriter* kw = nullptr;
+	KernelWriter* kw = nullptr;
 	stmt_ty stmt = nullptr;
 	Disassembler* disasm = nullptr;
 
@@ -544,7 +525,7 @@ PyObject* CUDAKernelWriter::BuildModule(PyObject* function, const TargetDialect*
 
 			stmt = GetFunctionStatementFromSource(arena, sourcecode);
 		}
-		kw = new CUDAKernelWriter(dialect);
+		kw = new KernelWriter(dialect);
 
 		// A module's raises are numbered from one, across the kernel and
 		// every device function it calls.
@@ -558,7 +539,7 @@ PyObject* CUDAKernelWriter::BuildModule(PyObject* function, const TargetDialect*
 		// process all the device functions -- NOTE: size of _functionsToProcess may change within the loop
 		for (int k = 0; k < kw->_functionsToProcess.size(); ++k)
 		{
-			CUDADeviceFunction* func = kw->_functionsToProcess[k];
+			DeviceFunction* func = kw->_functionsToProcess[k];
 			// Its own module, not the kernel's. KernelGlobalsScope pins the
 			// kernel's globals for the whole of processfunction, and a device
 			// function imported from elsewhere -- `from helpers import hypot2`
@@ -586,7 +567,7 @@ PyObject* CUDAKernelWriter::BuildModule(PyObject* function, const TargetDialect*
 			}
 			if (stmt->kind != _stmt_kind::FunctionDef_kind)
 			{
-				ERROR_STACK.push("Invalid argument : not a function definition in " __FUNCTION__);
+				PushError("Invalid argument : not a function definition in " __FUNCTION__);
 				throw HybridPythonResult::INVALID_ARGUMENT;
 			}
 			func->args = kw->GetArgs(func->hurd, stmt->v.FunctionDef.args);
@@ -694,7 +675,7 @@ __device_f::return_t square(int num) {
 
 	*/
 
-static void DeclareFunctionPrototype(const TargetDialect* dialect, CUDAFunctorDef* func, stringbuffer& buffer)
+static void DeclareFunctionPrototype(const TargetDialect* dialect, FunctorDef* func, stringbuffer& buffer)
 {
 	if (func->returntype == nullptr)
 		throw HybridPythonResult::UNKNOWN_RETURN_TYPE;
@@ -731,7 +712,7 @@ static void SetOwned(PyObject* dict, const char* key, PyObject* value)
 	if (value == nullptr)
 	{
 		PyErr_Clear();
-		CUDAKernelWriter::PushError(std::string("Could not build the value for '") + key +
+		PushError(std::string("Could not build the value for '") + key +
 			"'; the text is probably not valid UTF-8");
 		throw HybridPythonResult::NULL_POINTER_EXCEPTION;
 	}
@@ -740,7 +721,7 @@ static void SetOwned(PyObject* dict, const char* key, PyObject* value)
 	if (rc != 0)
 	{
 		PyErr_Clear();
-		CUDAKernelWriter::PushError(std::string("Could not store '") + key + "' in the result");
+		PushError(std::string("Could not store '") + key + "' in the result");
 		throw HybridPythonResult::NULL_POINTER_EXCEPTION;
 	}
 }
@@ -766,7 +747,7 @@ static void SetOwned(PyObject* dict, const char* key, PyObject* value)
 // written today, since that needs mutual recursion, which this transcoder does
 // not support -- the stragglers go out in map order, which is what used to
 // happen to all of them.
-std::vector<CUDADeviceFunction*> CUDAKernelWriter::InDeclarationOrder()
+std::vector<DeviceFunction*> KernelWriter::InDeclarationOrder()
 {
 	// In the order they were found, which is the order of the source -- not
 	// the map's, which is the order of their PyObject* addresses and so of
@@ -774,9 +755,9 @@ std::vector<CUDADeviceFunction*> CUDAKernelWriter::InDeclarationOrder()
 	// its device functions the other way round on another machine.
 	// _functionsToProcess holds the same functions, appended as each one is
 	// registered.
-	std::vector<CUDADeviceFunction*> waiting(_functionsToProcess.begin(), _functionsToProcess.end());
+	std::vector<DeviceFunction*> waiting(_functionsToProcess.begin(), _functionsToProcess.end());
 
-	std::vector<CUDADeviceFunction*> ordered;
+	std::vector<DeviceFunction*> ordered;
 	bool progress = true;
 	while (!waiting.empty() && progress)
 	{
@@ -807,7 +788,7 @@ std::vector<CUDADeviceFunction*> CUDAKernelWriter::InDeclarationOrder()
 	return ordered;
 }
 
-PyObject* CUDAKernelWriter::GetLambdaCUDA(CUDALambdaFunction* lambda)
+PyObject* KernelWriter::GetLambdaCUDA(LambdaFunction* lambda)
 {
 	PyObject* result = PyDict_New();
 	PyDict_SetItemString(result, "version", PyLong_FromLong(42));
@@ -817,7 +798,7 @@ PyObject* CUDAKernelWriter::GetLambdaCUDA(CUDALambdaFunction* lambda)
 	// get all other functions used by lambda
 	buffer.write("// declare all functions -- prototypes \n");
 
-	const std::vector<CUDADeviceFunction*> declaration_order = InDeclarationOrder();
+	const std::vector<DeviceFunction*> declaration_order = InDeclarationOrder();
 	for (size_t f = 0; f < declaration_order.size(); ++f)
 	{
 		DeclareFunctionPrototype(_dialect, declaration_order[f], buffer);
@@ -829,7 +810,7 @@ PyObject* CUDAKernelWriter::GetLambdaCUDA(CUDALambdaFunction* lambda)
 	// by now. Reading the generated CUDA is easier when the two halves match.
 	for (size_t f = 0; f < declaration_order.size(); ++f)
 	{
-		CUDADeviceFunction* func = declaration_order[f];
+		DeviceFunction* func = declaration_order[f];
 		buffer.printf("%s  %s  %s (", _dialect->deviceQualifier, func->returntype->_name.c_str(), func->getname().c_str());
 		WriteContextParameter(func->args.size() != 0, buffer);
 		for (int k = 0; k < func->args.size(); ++k)
@@ -947,7 +928,7 @@ PyObject* CUDAKernelWriter::GetLambdaCUDA(CUDALambdaFunction* lambda)
 	return result;
 }
 
-PyObject* CUDAKernelWriter::GetModule()
+PyObject* KernelWriter::GetModule()
 {
 	PyObject* result = PyDict_New();
 	PyDict_SetItemString(result, "version", PyLong_FromLong(42));
@@ -961,7 +942,7 @@ PyObject* CUDAKernelWriter::GetModule()
 
 	buffer.write("// declare all functions -- prototypes \n");
 
-	const std::vector<CUDADeviceFunction*> declaration_order = InDeclarationOrder();
+	const std::vector<DeviceFunction*> declaration_order = InDeclarationOrder();
 	for (size_t f = 0; f < declaration_order.size(); ++f)
 	{
 		DeclareFunctionPrototype(_dialect, declaration_order[f], buffer);
@@ -973,7 +954,7 @@ PyObject* CUDAKernelWriter::GetModule()
 	// by now. Reading the generated CUDA is easier when the two halves match.
 	for (size_t f = 0; f < declaration_order.size(); ++f)
 	{
-		CUDADeviceFunction* func = declaration_order[f];
+		DeviceFunction* func = declaration_order[f];
 		buffer.printf("%s  %s  %s (", _dialect->deviceQualifier, func->returntype->_name.c_str(), func->getname().c_str());
 		WriteContextParameter(func->args.size() != 0, buffer);
 		for (int k = 0; k < func->args.size(); ++k)
@@ -1033,7 +1014,7 @@ PyObject* CUDAKernelWriter::GetModule()
 // marshals them -- into a local of its declared type, so that the body reads
 // the same as CUDA's. The comment line is what the backend reads the
 // argument count and the arena sizes from.
-void CUDAKernelWriter::WriteBlockEntry(stringbuffer& buffer)
+void KernelWriter::WriteBlockEntry(stringbuffer& buffer)
 {
 	const unsigned threadArena = _hybridizer->_threadArena;
 	const unsigned groupArena = _hybridizer->_groupArena;
@@ -1062,7 +1043,7 @@ void CUDAKernelWriter::WriteBlockEntry(stringbuffer& buffer)
 
 // The thread context as a function's first parameter, where the target has
 // one, and the separator when parameters follow.
-void CUDAKernelWriter::WriteContextParameter(bool more, stringbuffer& buffer)
+void KernelWriter::WriteContextParameter(bool more, stringbuffer& buffer)
 {
 	if (_dialect->contextParameter == nullptr)
 		return;
@@ -1071,7 +1052,7 @@ void CUDAKernelWriter::WriteContextParameter(bool more, stringbuffer& buffer)
 		buffer.write(" , ");
 }
 
-PyObject* CUDAKernelWriter::FinishModule(PyObject* result, stringbuffer& buffer)
+PyObject* KernelWriter::FinishModule(PyObject* result, stringbuffer& buffer)
 {
 	// SetOwned, not PyDict_SetItemString: a PyUnicode_FromString that fails
 	// returns nullptr, and text that is not valid UTF-8 used to take the
@@ -1141,31 +1122,31 @@ PyObject* CUDAKernelWriter::FinishModule(PyObject* result, stringbuffer& buffer)
 	return result;
 }
 
-#pragma region Hybridizer Callbacks
+#pragma region Transcoder Callbacks
 
-#include "core/HybridPythonResult.h"
+#include "core/Errors.h"
 
 static void sg_NestedFunctionDeclPrinterCallback(void* handle, const char* line)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	ThrowNotImplemented();
 }
 
 static void sg_NestedFunctionBodyPrinterCallback(void* handle, const char* line)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	ThrowNotImplemented();
 }
 
 static void sg_KernelPrinterCallback(void* handle, const char* line)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	ckw->AppendStatement(line);
 }
 
 static const char* sg_TypeNameCallback(void* handle, const char* symbol)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	HybType* symbolType = ckw->GetSymbolType(symbol);
 	if (symbolType == nullptr)
 		return nullptr;
@@ -1184,30 +1165,30 @@ static const char* sg_TypeNameCallback(void* handle, const char* symbol)
 // transcoding. Nor is `range`, which GetSymbolType answers for separately.
 static PyObject* sg_GlobalValueCallback(void* handle, const char* symbol)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	return ckw->GetGlobalValue(symbol);
 }
 
 static const char* sg_SymbolMapCallback(void* handle, const char* symbol)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	return ckw->GetSymbolMap(symbol);
 }
 
 static const char* sg_FunctionReturnTypeCallback(void* handle, const char* symbol, int argcount, const char** argtypes)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	return ckw->GetFunctionReturnType(symbol, argcount, argtypes);
 }
 
 static const char* sg_ParameterNameCallback(void* handle, const char* symbol, int index)
 {
-	return ((CUDAKernelWriter*)handle)->GetParameterName(symbol, index);
+	return ((KernelWriter*)handle)->GetParameterName(symbol, index);
 }
 
 static const char* sg_AttributeTypeCallback(void* handle, const char* valuetype, const char* attribute)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	return HybType::getthing()->_name.c_str();
 	//ThrowNotImplemented();
 }
@@ -1221,7 +1202,7 @@ static const char* sg_AttributeTypeCallback(void* handle, const char* valuetype,
 // type in C++ template-land, which is where this design puts dynamic typing.
 static const char* sg_IndexerTypeCallback(void* handle, const char* parentType, const char* indexerType)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	(void)ckw;
 	(void)parentType;
 	(void)indexerType;
@@ -1230,25 +1211,25 @@ static const char* sg_IndexerTypeCallback(void* handle, const char* parentType, 
 
 static const char* sg_AttributeSetterTypeCallback(void* handle, const char* valuetype, const char* attribute, const char* rht_type)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	ThrowNotImplemented();
 }
 
-static const char* sg_InferTypeCallback(void* handle, InferrenceKind infer, const char* left, const char* right)
+static const char* sg_InferTypeCallback(void* handle, InferenceKind infer, const char* left, const char* right)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	return ckw->InferType(infer, left, right);
 }
 
 static void sg_DefineFunctionReturnCallback(void* handle, const char* symbol, int argcount, const char** argtypes, const char* returntype)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	ThrowNotImplemented();
 }
 
 static void sg_ReturnStatementCallback(void* handle, const char* returntype)
 {
-	CUDAKernelWriter* ckw = (CUDAKernelWriter*)handle;
+	KernelWriter* ckw = (KernelWriter*)handle;
 	ckw->DefineFunctionReturn(returntype);
 }
 
@@ -1256,11 +1237,11 @@ static void sg_ReturnStatementCallback(void* handle, const char* returntype)
 
 #pragma region Constructor and Destructor
 
-// extern "C" __declspec(dllexport) Hybridizer* _cdecl HybridPython_CreateHybridizer(
+// extern "C" __declspec(dllexport) Transcoder* _cdecl HybridPython_CreateHybridizer(
 // 	void* handle, LinePrinterCallback cb, TypeNameCallback tn, SymbolMapCallback sm, FunctionReturnTypeCallback frt, AttributeTypeCallback at,
 // 	InferTypeCallback it, AttributeSetterTypeCallback ast);
 
-CUDAKernelWriter::CUDAKernelWriter(const TargetDialect* dialect)
+KernelWriter::KernelWriter(const TargetDialect* dialect)
 	: _dialect(dialect)
 {
 	// Every caller passes the backend's dialect; there is no default target
@@ -1288,7 +1269,7 @@ CUDAKernelWriter::CUDAKernelWriter(const TargetDialect* dialect)
 	_hybridizer->_dialect = _dialect;
 }
 
-CUDAKernelWriter::~CUDAKernelWriter()
+KernelWriter::~KernelWriter()
 {
 	HybridPython_DestroyHybridizer(_hybridizer);
 	_hybridizer = nullptr;
@@ -1307,9 +1288,9 @@ static std::string LastIdentifier(expr_ty expr)
 	if (expr == nullptr)
 		return std::string();
 	if (expr->kind == _expr_kind::Name_kind)
-		return CUDAKernelWriter::TO_STRING(expr->v.Name.id);
+		return KernelWriter::TO_STRING(expr->v.Name.id);
 	if (expr->kind == _expr_kind::Attribute_kind)
-		return CUDAKernelWriter::TO_STRING(expr->v.Attribute.attr);
+		return KernelWriter::TO_STRING(expr->v.Attribute.attr);
 	return std::string();
 }
 
@@ -1363,16 +1344,16 @@ static HybType* TypedArrayAnnotation(expr_ty annotation, const std::string& para
 		"int8, uint64, uint32, uint16, uint8 or bool_");
 }
 
-CUDAFunctionArgs CUDAKernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
+FunctionArgs KernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 {
 	if (args->vararg != nullptr)
 	{
-		ERROR_STACK.push("Not Implemented Exception : variable arguments not supported for device-code in " __FUNCTION__);
+		PushError("Not Implemented Exception : variable arguments not supported for device-code in " __FUNCTION__);
 		throw 1;
 	}
 	if (args->kwarg != nullptr)
 	{
-		ERROR_STACK.push("Not Implemented Exception : KW arguments not supported for device-code in " __FUNCTION__);
+		PushError("Not Implemented Exception : KW arguments not supported for device-code in " __FUNCTION__);
 		throw 1;
 	}
 
@@ -1380,7 +1361,7 @@ CUDAFunctionArgs CUDAKernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 	// parameters would emit a kernel whose signature does not match the call.
 	if (args->kwonlyargs != nullptr && args->kwonlyargs->size != 0)
 	{
-		ERROR_STACK.push("Not Implemented Exception : keyword-only arguments not supported for device-code in " __FUNCTION__);
+		PushError("Not Implemented Exception : keyword-only arguments not supported for device-code in " __FUNCTION__);
 		throw 1;
 	}
 
@@ -1393,12 +1374,12 @@ CUDAFunctionArgs CUDAKernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 	const int nbdefaults = (args->defaults == nullptr) ? 0 : (int)(args->defaults->size);
 	if (nbdefaults > nbargs)
 	{
-		ERROR_STACK.push("Invalid argument : more defaults than parameters in " __FUNCTION__);
+		PushError("Invalid argument : more defaults than parameters in " __FUNCTION__);
 		throw HybridPythonResult::INVALID_ARGUMENT;
 	}
 	const int firstdefault = nbargs - nbdefaults;
 
-	CUDAFunctionArgs res;
+	FunctionArgs res;
 	if (args->args != nullptr)
 	{
 		for (int k = 0; k < args->args->size; ++k)
@@ -1413,21 +1394,21 @@ CUDAFunctionArgs CUDAKernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 				declared = TypedArrayAnnotation(arg->annotation, name);
 			if (declared != nullptr)
 			{
-				// The parameter itself stays a thing; see CUDAFunctionArg.
+				// The parameter itself stays a thing; see FunctionArg.
 				argtype = HybType::getthing();
 			}
 			else if (arg->annotation != nullptr)
 			{
 				if (arg->annotation->kind != _expr_kind::Name_kind)
 				{
-					ERROR_STACK.push("Application Exception : argument annotation is not a name in " __FUNCTION__);
+					PushError("Application Exception : argument annotation is not a name in " __FUNCTION__);
 					throw 1;
 				}
 				std::string argtypename = TO_STRING(arg->annotation->v.Name.id);
 				argtype = hurd.GetType(argtypename);
 				if (argtype == nullptr)
 				{
-					ERROR_STACK.push("Application Exception : argument annotation is not a known builtin in " __FUNCTION__);
+					PushError("Application Exception : argument annotation is not a known builtin in " __FUNCTION__);
 					throw 1;
 				}
 			}
@@ -1436,7 +1417,7 @@ CUDAFunctionArgs CUDAKernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 				argtype = HybType::getthing();
 			}
 
-			// The default value is expressed by the Hybridizer, not formatted
+			// The default value is expressed by the Transcoder, not formatted
 			// here. A second place in this code base that turns Python literals
 			// into CUDA is precisely how the two sides kept drifting apart; and
 			// a default is an arbitrary expression, so there is nothing to be
@@ -1454,29 +1435,29 @@ CUDAFunctionArgs CUDAKernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 						defaulttype->_name + ">::from (" + defaultvalue + ")";
 			}
 
-			res.args.push_back(CUDAFunctionArg(name, argtype, defaultvalue, declared));
+			res.args.push_back(FunctionArg(name, argtype, defaultvalue, declared));
 		}
 	}
 
 	return res;
 }
 
-void CUDAKernelWriter::ProcessGlobalDefinition(stmt_ty functiondef)
+void KernelWriter::ProcessGlobalDefinition(stmt_ty functiondef)
 {
 	if (functiondef->kind != _stmt_kind::FunctionDef_kind)
 	{
-		ERROR_STACK.push("Invalid argument : not a function definition in " __FUNCTION__);
+		PushError("Invalid argument : not a function definition in " __FUNCTION__);
 		throw 1;
 	}
 
 	if (0 != _globalFunction.args.size())
 	{
-		ERROR_STACK.push("Invalid State : _globalFunction not new in " __FUNCTION__);
+		PushError("Invalid State : _globalFunction not new in " __FUNCTION__);
 		throw 1;
 	}
 	if (0 != _globalFunction.statements.size())
 	{
-		ERROR_STACK.push("Invalid State : _globalFunction not new in " __FUNCTION__);
+		PushError("Invalid State : _globalFunction not new in " __FUNCTION__);
 		throw 1;
 	}
 
@@ -1499,7 +1480,7 @@ void CUDAKernelWriter::ProcessGlobalDefinition(stmt_ty functiondef)
 }
 
 // TODO : avoid multiple copies of strings with std::move
-std::vector<std::string> CUDAKernelWriter::ProcessStatements(asdl_seq * stmts)
+std::vector<std::string> KernelWriter::ProcessStatements(asdl_seq * stmts)
 {
 	std::vector<std::string> result; // may be empty !!
 	if (stmts != nullptr)
@@ -1518,7 +1499,7 @@ std::vector<std::string> CUDAKernelWriter::ProcessStatements(asdl_seq * stmts)
 }
 
 extern "C" __declspec(dllexport) HybridPythonResult _cdecl HybridPython_ExpressStatement(
-	Hybridizer* hyb, stmt_ty statement);
+	Transcoder* hyb, stmt_ty statement);
 
 // Names for diagnostics only -- a bare NOT_IMPLEMENTED says nothing about
 // which line of the user's kernel the transcoder choked on.
@@ -1557,13 +1538,13 @@ static const char* StatementKindName(stmt_ty stmt)
 	}
 }
 
-std::vector<std::string> CUDAKernelWriter::ProcessStatement(stmt_ty stmt)
+std::vector<std::string> KernelWriter::ProcessStatement(stmt_ty stmt)
 {
 	_statements.clear();
 	HybridPythonResult hpr = HybridPython_ExpressStatement(_hybridizer, stmt);
 	if (hpr != HybridPythonResult::SUCCESS)
 	{
-		// The Hybridizer reports by return code and pushes nothing, so without
+		// The Transcoder reports by return code and pushes nothing, so without
 		// this the failure reaches Python as a bare number.
 		char buffer[256];
 		::snprintf(buffer, sizeof(buffer),
@@ -1572,7 +1553,7 @@ std::vector<std::string> CUDAKernelWriter::ProcessStatement(stmt_ty stmt)
 		           stmt == nullptr ? -1 : stmt->lineno,
 		           (int)hpr,
 		           PythonException(hpr).what());
-		ERROR_STACK.push(buffer);
+		PushError(buffer);
 		throw hpr;
 	}
 
@@ -1582,7 +1563,7 @@ std::vector<std::string> CUDAKernelWriter::ProcessStatement(stmt_ty stmt)
 #pragma region Symbol management
 
 // https://docs.python.org/3.6/library/functions.html
-PyObject* CUDAKernelWriter::GetGlobalValue(const char* symbol)
+PyObject* KernelWriter::GetGlobalValue(const char* symbol)
 {
 	if (symbol == nullptr)
 		return nullptr;
@@ -1600,7 +1581,7 @@ PyObject* CUDAKernelWriter::GetGlobalValue(const char* symbol)
 	return value;
 }
 
-HybType* CUDAKernelWriter::GetSymbolType(std::string symbol)
+HybType* KernelWriter::GetSymbolType(std::string symbol)
 {
 	auto found = _symbols.find(symbol);
 	if (found != _symbols.end()) return (*found).second;
@@ -1625,13 +1606,13 @@ HybType* CUDAKernelWriter::GetSymbolType(std::string symbol)
 
 #pragma endregion
 
-void CUDAKernelWriter::AppendStatement(const char* line)
+void KernelWriter::AppendStatement(const char* line)
 {
 	// TODO: fancy indenting ??
 	_statements.push_back(line);
 }
 
-const char* CUDAKernelWriter::GetSymbolMap(const char* symbol)
+const char* KernelWriter::GetSymbolMap(const char* symbol)
 {
 	// Is it a function, defined in the module the function being transcoded is
 	// written in? This used to be a linear scan over a std::map keyed by the
@@ -1645,7 +1626,7 @@ const char* CUDAKernelWriter::GetSymbolMap(const char* symbol)
 		if (found != _kernelFunctions.end())
 			return found->second->getname().c_str();
 
-		CUDADeviceFunction* cdf = new CUDADeviceFunction();
+		DeviceFunction* cdf = new DeviceFunction();
 		cdf->function = global;
 		cdf->setname(DeviceFunctionName(symbol));
 		_kernelFunctions[global] = cdf;
@@ -1720,7 +1701,7 @@ static const char* TWO_ARG_COMMON_TYPE(const char* symbol, int argcount, const c
 	return common;
 }
 
-const char* CUDAKernelWriter::GetFunctionReturnType(const char* symbol, int argcount, const char** argtypes)
+const char* KernelWriter::GetFunctionReturnType(const char* symbol, int argcount, const char** argtypes)
 {
 	#pragma region Python language builtins
 	// https://docs.python.org/3.6/library/functions.html
@@ -2037,7 +2018,7 @@ const char* CUDAKernelWriter::GetFunctionReturnType(const char* symbol, int argc
 		: _kernelFunctions.find(func);
 	if (found != _kernelFunctions.end())
 	{
-		CUDADeviceFunction* foundfunc = found->second;
+		DeviceFunction* foundfunc = found->second;
 		// The entry is created the first time a call to the function is seen,
 		// and its parameters are only filled in later, when its body is
 		// transcoded. So an empty parameter list here means "not known yet",
@@ -2083,7 +2064,7 @@ const char* CUDAKernelWriter::GetFunctionReturnType(const char* symbol, int argc
 		if (func == nullptr)
 			// Named, because this is where a call to something the module does
 			// not have arrives, and it used to arrive as the bare code 3. The
-			// expression and attribute paths through Hybridizer::GetType say
+			// expression and attribute paths through Transcoder::GetType say
 			// which name they could not see; a *call* -- the commonest way to
 			// hit this, by forgetting an import -- did not.
 			throw new PythonException(HybridPythonResult::UNKNOWN_SYMBOL_TYPE,
@@ -2161,7 +2142,7 @@ const char* CUDAKernelWriter::GetFunctionReturnType(const char* symbol, int argc
 		}
 
 		// if not found, insert it !
-		CUDADeviceFunction* cdf = new CUDADeviceFunction();
+		DeviceFunction* cdf = new DeviceFunction();
 		cdf->function = func;
 		cdf->setname(functionname = DeviceFunctionName(symbol));
 		functionholdername = cdf->holdertypename;
@@ -2190,7 +2171,7 @@ const char* CUDAKernelWriter::GetFunctionReturnType(const char* symbol, int argc
 // already been seen. co_varnames begins with the positional parameters, and
 // co_argcount says how many there are; both have been stable across every
 // version this front-end supports.
-const char* CUDAKernelWriter::GetParameterName(const char* symbol, int index)
+const char* KernelWriter::GetParameterName(const char* symbol, int index)
 {
 	if ((symbol == nullptr) || (index < 0))
 		return nullptr;
@@ -2247,18 +2228,18 @@ const char* CUDAKernelWriter::GetParameterName(const char* symbol, int index)
 	return cached->second[index].c_str();
 }
 
-const char* CUDAKernelWriter::InferType(InferrenceKind infer, const char* left, const char* right)
+const char* KernelWriter::InferType(InferenceKind infer, const char* left, const char* right)
 {
 	// TODO: unless specified otherwise in annotation
 	return HybType::getthing()->_name.c_str();
 }
 
-void CUDAKernelWriter::DefineFunctionReturn(const char* returntype)
+void KernelWriter::DefineFunctionReturn(const char* returntype)
 {
 	if (_currentFunction == &_globalFunction)
 		throw HybridPythonResult::GLOBAL_FUNCTION_SHOULD_RETURN_VOID;
 
-	((CUDADeviceFunction*)_currentFunction)->returntype = HybType::forge(returntype);
+	((DeviceFunction*)_currentFunction)->returntype = HybType::forge(returntype);
 }
 
 #pragma region JSON serialization
@@ -2314,7 +2295,7 @@ nlohmann::json TO_JSON(PyObject* obj)
 	else if (PyFloat_Check(obj))
 		j["float"] = PyLong_AsLongLong(obj);
 	else if (PyUnicode_Check(obj))
-		j["str"] = CUDAKernelWriter::TO_STRING(obj);
+		j["str"] = KernelWriter::TO_STRING(obj);
 	else if (obj == Py_None)
 		j["none"] = "<none>";
 	else
@@ -2328,7 +2309,7 @@ nlohmann::json TO_JSON(arg_ty op)
 	nlohmann::json j;
 
 	j["annotation"] = TO_JSON(op->annotation);
-	j["arg"] = CUDAKernelWriter::TO_STRING(op->arg);
+	j["arg"] = KernelWriter::TO_STRING(op->arg);
 	j["lineno"] = op->lineno;
 	j["col_offset"] = op->col_offset;
 
@@ -2480,7 +2461,7 @@ nlohmann::json TO_JSON(stmt_ty statement)
 		j["FunctionDef"]["args"] = TO_JSON(statement->v.FunctionDef.args);
 		j["FunctionDef"]["body"] = TO_JSON<stmt_ty>(statement->v.FunctionDef.body);
 		// TODO : statement->v.FunctionDef.decorator_list
-		j["FunctionDef"]["name"] = CUDAKernelWriter::TO_STRING(statement->v.FunctionDef.name);
+		j["FunctionDef"]["name"] = KernelWriter::TO_STRING(statement->v.FunctionDef.name);
 		j["FunctionDef"]["returns"] = TO_JSON(statement->v.FunctionDef.returns);
 		break;
 	case _stmt_kind::If_kind:
@@ -2629,7 +2610,7 @@ std::string JSONSerialize(stmt_ty statement)
 
 #pragma endregion
 
-// TypeHurd (CUDAKernel.h): was CUDAKernel.cpp, alone in a file of its own.
+// TypeHurd (KernelFunctions.h): was CUDAKernel.cpp, alone in a file of its own.
 #pragma region thing implementation
 
 HybType* TypeHurd::GetType(PyObject* po)

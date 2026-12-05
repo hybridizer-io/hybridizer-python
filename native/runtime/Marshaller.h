@@ -5,11 +5,13 @@
 // the device, and releases it all afterwards, through the backend: nothing
 // here knows which GPU runtime it is talking to.
 
-#include "core/ImportPython.h"
+#include "core/Python.h"
 #include "runtime/Backend.h"
 #include "runtime/Thing.h"
-#include "transcoder/CUDAKernelWriter.h"
-#include "core/HybridPythonResult.h"
+// Not for the error stack, which is core/Errors.h: a lambda handed to a
+// kernel is transcoded when it is marshalled (KernelWriter::BuildLambda).
+#include "transcoder/KernelWriter.h"
+#include "core/Errors.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -339,7 +341,7 @@ struct Marshaller
 				region.device = backend.mapHost(region.low, region.span);
 				if (region.device == 0)
 				{
-					CUDAKernelWriter::PushError("Could not page-lock a numpy argument's memory");
+					PushError("Could not page-lock a numpy argument's memory");
 					throw 1;
 				}
 				region.mapped = true;
@@ -348,13 +350,13 @@ struct Marshaller
 			if (!backend.alloc(region.span, &(region.device)).ok())
 			{
 				region.device = 0;
-				CUDAKernelWriter::PushError("Could not allocate " + std::to_string(region.span) +
+				PushError("Could not allocate " + std::to_string(region.span) +
 					" bytes of device memory for a numpy argument; arrays=\"map\" needs none");
 				throw 1;
 			}
 			if (!backend.toDevice(region.device, region.low, region.span).ok())
 			{
-				CUDAKernelWriter::PushError("Could not copy a numpy argument to the device");
+				PushError("Could not copy a numpy argument to the device");
 				throw 1;
 			}
 		}
@@ -370,7 +372,7 @@ struct Marshaller
 				(hybpy::devptr)p.minoff;
 			if (!backend.toDevice(p.descriptor, &cells, sizeof(void*)).ok())
 			{
-				CUDAKernelWriter::PushError("Could not copy a numpy argument's shape to the device");
+				PushError("Could not copy a numpy argument's shape to the device");
 				throw 1;
 			}
 		}
@@ -403,7 +405,7 @@ struct Marshaller
 		arrayregions.clear();
 		if (failed)
 		{
-			CUDAKernelWriter::PushError("Could not copy a numpy argument back from the device");
+			PushError("Could not copy a numpy argument back from the device");
 			throw 1;
 		}
 	}
@@ -443,7 +445,7 @@ struct Marshaller
 			{
 				Py_XDECREF(nd);
 				PyErr_Clear();
-				CUDAKernelWriter::PushError("A numpy argument has no usable ndim");
+				PushError("A numpy argument has no usable ndim");
 				throw 1;
 			}
 			ndim = (int)PyLong_AsLong(nd);
@@ -451,7 +453,7 @@ struct Marshaller
 		}
 		if ((ndim < 1) || (ndim > MAX_NUMPY_DIM))
 		{
-			CUDAKernelWriter::PushError("A numpy argument has an unsupported number of axes");
+			PushError("A numpy argument has an unsupported number of axes");
 			throw 1;
 		}
 		*ndim_out = ndim;
@@ -464,7 +466,7 @@ struct Marshaller
 			if (descr == nullptr)
 			{
 				PyErr_Clear();
-				CUDAKernelWriter::PushError("A numpy argument has no usable dtype");
+				PushError("A numpy argument has no usable dtype");
 				throw 1;
 			}
 			// dtype.char is 'd' for '>f8' as well as for '<f8', so a
@@ -477,7 +479,7 @@ struct Marshaller
 			if (swapped)
 			{
 				Py_DECREF(descr);
-				CUDAKernelWriter::PushError("A numpy argument is not in native byte order; "
+				PushError("A numpy argument is not in native byte order; "
 					"convert it with a.astype(a.dtype.newbyteorder('='))");
 				throw 1;
 			}
@@ -489,7 +491,7 @@ struct Marshaller
 				Py_XDECREF(ch);
 				Py_XDECREF(isz);
 				PyErr_Clear();
-				CUDAKernelWriter::PushError("A numpy argument's dtype does not describe itself");
+				PushError("A numpy argument's dtype does not describe itself");
 				throw 1;
 			}
 			const char* name = PyUnicode_AsUTF8(ch);
@@ -516,7 +518,7 @@ struct Marshaller
 			Py_DECREF(isz);
 			if (dtype < 0)
 			{
-				CUDAKernelWriter::PushError("A numpy argument has a dtype no kernel can hold: '" +
+				PushError("A numpy argument has a dtype no kernel can hold: '" +
 					shown + "'");
 				throw 1;
 			}
@@ -540,7 +542,7 @@ struct Marshaller
 		if (PyObject_GetBuffer(item, &view, PyBUF_STRIDES) != 0)
 		{
 			PyErr_Clear();
-			CUDAKernelWriter::PushError("Could not get a strided buffer for a numpy argument");
+			PushError("Could not get a strided buffer for a numpy argument");
 			throw 1;
 		}
 		Py_buffer* data = &view;
@@ -559,12 +561,12 @@ struct Marshaller
 		// describes elements at all.
 		if (data->itemsize <= 0)
 		{
-			CUDAKernelWriter::PushError("A numpy argument's buffer reports no item size");
+			PushError("A numpy argument's buffer reports no item size");
 			throw 1;
 		}
 		if ((data->ndim != ndim) || (data->shape == nullptr) || (data->strides == nullptr))
 		{
-			CUDAKernelWriter::PushError("A numpy argument's buffer does not describe its shape");
+			PushError("A numpy argument's buffer does not describe its shape");
 			throw 1;
 		}
 
@@ -586,7 +588,7 @@ struct Marshaller
 		{
 			if (data->shape[k] <= 0)
 			{
-				CUDAKernelWriter::PushError("A numpy argument has an empty axis; "
+				PushError("A numpy argument has an empty axis; "
 					"there is no memory to map");
 				throw 1;
 			}
@@ -623,14 +625,14 @@ struct Marshaller
 		hybpy::devptr d_ar;
 		if (!backend.alloc(arsize, &d_ar).ok())
 		{
-			CUDAKernelWriter::PushError("Could not allocate device memory for a numpy argument's shape");
+			PushError("Could not allocate device memory for a numpy argument's shape");
 			throw 1;
 		}
 		// no host garbage as we do ZeroCopy.
 		devicegarbage[item].push_back(d_ar);
 		if (!backend.toDevice(d_ar, &(ar[0]), arsize).ok())
 		{
-			CUDAKernelWriter::PushError("Could not copy a numpy argument's shape to the device");
+			PushError("Could not copy a numpy argument's shape to the device");
 			throw 1;
 		}
 
@@ -723,7 +725,7 @@ struct Marshaller
 		res.data = (thing*)(uintptr_t)backend.mapHost(data, (size_t)(len > 0 ? len : 1) * sizeof(thing));
 		if (res.data == nullptr)
 		{
-			CUDAKernelWriter::PushError("Could not page-lock a list or tuple argument's memory");
+			PushError("Could not page-lock a list or tuple argument's memory");
 			throw 1;
 		}
 		mappeddata[item].push_back(data);
@@ -775,7 +777,7 @@ struct Marshaller
 		res.data = (thing*)(uintptr_t)backend.mapHost(data, (size_t)(len > 0 ? len : 1) * sizeof(thing));
 		if (res.data == nullptr)
 		{
-			CUDAKernelWriter::PushError("Could not page-lock a list or tuple argument's memory");
+			PushError("Could not page-lock a list or tuple argument's memory");
 			throw 1;
 		}
 		mappeddata[item].push_back(data);
@@ -810,7 +812,7 @@ struct Marshaller
 	{
 		if (!LambdaTranscodedFor(item, backend.dialect()))
 		{
-			CUDAKernelWriter::BuildLambda(item, backend.dialect());
+			KernelWriter::BuildLambda(item, backend.dialect());
 		}
 		PyObject* hybridizerdict = PyObject_GetAttrString(item, "__hybrid_cuda__");
 		if (hybridizerdict == nullptr)
@@ -822,14 +824,14 @@ struct Marshaller
 			source = PyDict_GetItemString(hybridizerdict, "cuda");
 		if ((source == nullptr) || !PyUnicode_Check(source))
 			throw HybridPythonResult::INTERNAL_ERROR_PROCESSING_LAMBDA;
-		functioncudacode[item] = CUDAKernelWriter::TO_STRING(source);
+		functioncudacode[item] = KernelWriter::TO_STRING(source);
 		
 		PyObject* lambdapointername = PyDict_GetItemString(hybridizerdict, "lambdapointername");
 		if (lambdapointername == nullptr)
 		{
 			throw HybridPythonResult::CANNOT_FIND_LAMBDA_POINTER_NAME;
 		}
-		return CUDAKernelWriter::TO_STRING(lambdapointername);
+		return KernelWriter::TO_STRING(lambdapointername);
 	}
 
 	char* MarshalForType(const std::string& expectedType, PyObject* item, char* current)
@@ -871,7 +873,7 @@ struct Marshaller
 			if ((overflow != 0) || (val < INT_MIN) || (val > INT_MAX))
 			{
 				PyErr_Clear();
-				CUDAKernelWriter::PushError("An argument for an `int` parameter does not fit in 32 bits");
+				PushError("An argument for an `int` parameter does not fit in 32 bits");
 				throw 1;
 			}
 			*((int*)current) = (int)val;
@@ -898,7 +900,7 @@ struct Marshaller
 				throw HybridPythonResult::NOT_IMPLEMENTED;
 			if (!IsInstanceNamed(item, "numpy.ndarray"))
 			{
-				CUDAKernelWriter::PushError(std::string("A parameter annotated NDArray[") +
+				PushError(std::string("A parameter annotated NDArray[") +
 					wanted->numpyname + "] was given a " + Py_TYPE(item)->tp_name +
 					", not a numpy array");
 				throw 1;
@@ -909,7 +911,7 @@ struct Marshaller
 			if (given != (int)(wanted->dtype))
 			{
 				const nptyped* got = TypedArrayOf(given, nullptr);
-				CUDAKernelWriter::PushError(std::string("A parameter annotated NDArray[") +
+				PushError(std::string("A parameter annotated NDArray[") +
 					wanted->numpyname + "] was given an array of " +
 					((got != nullptr) ? got->numpyname : "another dtype") +
 					"; convert it with a.astype(numpy." + wanted->numpyname +
@@ -1019,7 +1021,7 @@ struct Marshaller
 				{
 					// An empty cell: the captured name was never assigned.
 					PyErr_Clear();
-					CUDAKernelWriter::PushError("A lambda captures a name that has no value yet");
+					PushError("A lambda captures a name that has no value yet");
 					throw 1;
 				}
 				struct Held { PyObject* o; ~Held() { Py_DECREF(o); } } held = { contents };
