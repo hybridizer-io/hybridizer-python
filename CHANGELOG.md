@@ -28,6 +28,10 @@
   `HybridPython_*` C functions keep their names.
 - The error stack that collects a failure's breadcrumbs is in
   `core/Errors.h` instead of being a static member of the kernel writer.
+- The largest files are split, the code moved unchanged: the bytecode
+  disassembler out of `Transcoder.*` into `Disassembler.*`, `Scope` into
+  `Scope.h`, `Marshaller.h` into `.h` and `.cpp`, and the module into
+  `Module.cpp`, `Compile.cpp`, `Launch.cpp` and `runtime/ModuleCache.*`.
 - The tests are grouped by what they need: `tests/native` (a compiler),
   `tests/source` (the built extension), `tests/gpu` (a GPU), `tests/install`
   (the installed package); their helper modules are in `tests/fixtures`.

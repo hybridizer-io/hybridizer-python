@@ -6,6 +6,7 @@
 #include "ast/HybAst.h"
 #include "transcoder/HybType.h"
 #include "transcoder/Transcoder.h"
+#include "transcoder/Disassembler.h"
 
 // The entry points KernelWriter uses to drive the Transcoder. They used to
 // be hand-copied into KernelWriter.cpp as opaque declarations, and the copy

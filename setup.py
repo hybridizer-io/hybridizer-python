@@ -137,8 +137,11 @@ hybridizer = Extension(
     extra_link_args=extra_link_args,
     sources=[
         "native/module/Module.cpp",
+        "native/module/Compile.cpp",
+        "native/module/Launch.cpp",
         "native/ast/HybAst.cpp",  # arena + JSON -> AST reader
         "native/transcoder/Transcoder.cpp",
+        "native/transcoder/Disassembler.cpp",
         "native/transcoder/HybType.cpp",
         "native/transcoder/KernelWriter.cpp",
         "native/transcoder/TranscoderApi.cpp",
@@ -149,6 +152,8 @@ hybridizer = Extension(
         "native/backends/metal/MetalDialect.cpp",
         "native/backends/DynamicLibrary.cpp",
         "native/runtime/BackendRegistry.cpp",
+        "native/runtime/Marshaller.cpp",
+        "native/runtime/ModuleCache.cpp",
     ] + metal_sources,
 )
 
@@ -187,7 +192,7 @@ setup(
     # before it is loaded.
     packages=["hybridizer"],
     # The runtime headers the extension compiles every kernel against at run
-    # time; native/module/Module.cpp looks for them in hybridizer/include.
+    # time; native/module/Compile.cpp looks for them in hybridizer/include.
     package_data={"hybridizer": ["include/*.cuh", "include/*.h"]},
     # hybridizer_ast: imported by the extension at transcode time to parse
     # source into the JSON the C++ reader consumes. Top level and not inside
