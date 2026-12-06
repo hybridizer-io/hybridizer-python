@@ -32,6 +32,34 @@
   under another backend or context than the one it was allocated in (on
   CUDA, after the next `init()`). `_transfer_info()` counts its copies with
   `launch`'s.
+- A fourth backend, `python`, which runs a kernel with no GPU: the kernel's
+  Python function is called once per GPU thread, in the interpreter, with
+  `threadIdx` and its siblings, `syncthreads()`, `shared()` and
+  `atomic_add()` behaving as on a device. Chosen by `init("python")` or
+  `HYBRIDIZER_BACKEND=python`, never automatically; `init()`'s refusal when
+  no GPU is usable says it exists, `backends()` lists it last and usable,
+  `devices()` lists the interpreter. Hundreds of times slower than a GPU; it
+  checks the algorithm and its threading, not the generated code
+  (docs/architecture.md, "The python backend", lists what it does not check).
+  Ctrl-C stops a launch, and the threads running it before `launch` raises,
+  but for one busy in a long call into C.
+- `hybridizer.python`: `strict` (and `HYBRIDIZER_PYTHON_STRICT`) -- by
+  default `processfunction` still refuses what the transcoder refuses, and
+  off, a refusal is a `TranscodeWarning` and the kernel runs on the python
+  backend only; `order` (`"ascending"`, `"descending"`, `"random"`) and
+  `seed`; `free_running`, for real concurrent threads; `only`, to run a
+  subset of the threads; `options()`, to set them for a `with` block.
+- Under the python backend, `In` and `Out` and `device_array` mean what they
+  mean on a device: copied, an input the device would not bring back is a
+  copy of its own for the kernel, an `In` list is not read back, `Out` is
+  refused where nothing comes back; `device_array` makes a
+  `hybridizer.python.DeviceArray`, host memory with the attributes, methods
+  and refusals of `hybridizer.DeviceArray`. A GPU backend's device array is
+  refused by the python backend's `launch`, and the reverse, by name. What
+  differs from a device (an `Out` array's initial contents are seen, no
+  transfer is counted) is listed with the rest.
+- `tests/python/python_backend.py`, and a CI job that runs it, the GPU tests
+  and the samples under the python backend on Linux, macOS and Windows.
 
 ### Removed
 
@@ -44,6 +72,17 @@
 
 ### Changed
 
+- `init`, `backends`, `devices`, `processfunction`, `compile`, `launch` and
+  `device_array` are Python functions wrapping the extension's (`hybridizer._dispatch`),
+  which they call with their arguments untouched while the python backend is
+  not in use. `init`'s list of known backends and its refusal when no GPU
+  can be used name the python backend.
+- On the host, `threadIdx.x` and its siblings are descriptors that read as
+  before (0, or 1 for `blockDim` and `gridDim`); the generated source is
+  unchanged.
+- Under the python backend the samples' matrix product runs at 200x200
+  (`samples/common.py`, `size`), and `doctor.py` does not count the python
+  backend as a GPU.
 - The C++ sources of the extension are under `native/`, one folder per part
   (`core`, `ast`, `transcoder`, `runtime`, `backends`, `module`), and every
   `#include` is written from there. nlohmann/json is under `third_party/`.

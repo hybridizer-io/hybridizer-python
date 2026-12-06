@@ -14,9 +14,15 @@ process does before anything has picked a backend:
 - devices() lists every GPU the usable backends see, in the order init()
   tries them, and marks the one in use; init(device=...) and
   HYBRIDIZER_DEVICE choose one, and a device that is not there is refused
-  with how many there are.
+  with how many there are;
+- the python backend is listed as usable, and chosen only when it is named.
 
 Needs a GPU. Exit code: the number of scenarios that failed.
+
+With HYBRIDIZER_BACKEND=python every scenario runs under the python backend,
+where two things differ by design: a kernel is transcoded for CUDA (the
+backend runs the function, and transcodes only to refuse what a GPU would),
+and it is never transcoded again for the backend in use.
 """
 
 import os
@@ -43,13 +49,20 @@ PRELUDE = textwrap.dedent("""
         out = numpy.zeros(8)
         hybridizer.launch(hc, 1, 1, 1, 8, 1, 1, 0, 0, 8, out)
         assert list(out) == [2.0 * i for i in range(8)], out
+
+    # The target a backend's kernels are written for: its own, except the
+    # python backend's, which are written for CUDA.
+    def written_for(backend):
+        return "cuda" if backend == "python" else backend
 """ % ROOT)
 
 SCENARIOS = [
     ("no init: processfunction, compile and launch pick a backend", """
         hc = hybridizer.processfunction(fill)
         usable = [b[0] for b in hybridizer.backends() if b[1]]
-        assert hc["target"] == usable[0], (hc["target"], usable)
+        if os.environ.get("HYBRIDIZER_BACKEND") == "python":
+            usable = ["python"]
+        assert hc["target"] == written_for(usable[0]), (hc["target"], usable)
         ran(hybridizer.compile(hc))
         print(hc["target"])
     """),
@@ -65,26 +78,27 @@ SCENARIOS = [
     """),
     ("a kernel transcoded for another target is transcoded again", """
         active = hybridizer.init()
-        other = [n for n in ("cuda", "hip", "metal") if n != active][0]
+        other = [n for n in ("cuda", "hip", "metal") if n != written_for(active)][0]
         hc = hybridizer.processfunction(fill, target=other)
         assert hc["target"] == other
         hybridizer.compile(hc)
-        assert hc["target"] == active, hc["target"]
+        # The python backend runs the function, and leaves the source alone.
+        assert hc["target"] == (other if active == "python" else active), hc["target"]
         ran(hc)
-        print("%s -> %s" % (other, active))
+        print("%s -> %s" % (other, hc["target"]))
     """),
     ("a compiled kernel launched under another target is rebuilt", """
         active = hybridizer.init()
-        other = [n for n in ("cuda", "hip", "metal") if n != active][0]
+        other = [n for n in ("cuda", "hip", "metal") if n != written_for(active)][0]
         hc = hybridizer.processfunction(fill, target=other)
         hc["binary"] = b"not an image for this backend"
         ran(hc)
-        assert hc["target"] == active
-        print("rebuilt")
+        assert hc["target"] == (other if active == "python" else active), hc["target"]
+        print("rebuilt" if active != "python" else "ran as it is")
     """),
     ("a kernel with no function to transcode from is still refused", """
         active = hybridizer.init()
-        other = [n for n in ("cuda", "hip", "metal") if n != active][0]
+        other = [n for n in ("cuda", "hip", "metal") if n != written_for(active)][0]
         hc = hybridizer.processfunction(fill, target=other)
         hc.pop("function", None)
         try:
@@ -134,6 +148,18 @@ SCENARIOS = [
         else:
             raise AssertionError("HYBRIDIZER_DEVICE=99 was not refused")
         print("refused")
+    """),
+    ("python: listed as usable, chosen only when named", """
+        listed = hybridizer.backends()
+        assert listed[-1][0] == "python" and listed[-1][1] and listed[-1][2], listed
+        named = os.environ.get("HYBRIDIZER_BACKEND") == "python"
+        chosen = hybridizer.init()
+        assert (chosen == "python") == named, chosen
+        assert hybridizer.init("python") == "python"
+        assert [d[0] for d in hybridizer.devices() if d[5]] == ["python"]
+        ran(hybridizer.compile(hybridizer.processfunction(fill)))
+        assert hybridizer.init(chosen) == chosen
+        print("init() chose %s" % chosen)
     """),
 ]
 

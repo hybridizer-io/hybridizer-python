@@ -7,7 +7,7 @@ an AMD or an Apple GPU, unchanged.
 [Hybridizer](https://docs.hybridizer.io/), transcodes the function to the
 GPU's language -- CUDA, HIP or Metal --, compiles it at run time for the GPU
 in your machine, and launches it on numpy arrays. These samples show how, from a vector add to a tiled matrix multiply.
-Each one checks its own result against numpy on the CPU, so a sample that says
+Each one checks its own result against a CPU reference, so a sample that says
 `ok` has been verified on your machine, not just run.
 
 ```python
@@ -54,7 +54,7 @@ python run_all.py
 `doctor.py` checks the machine step by step -- the backends it finds, the
 GPUs they see, a kernel run on the one chosen -- and says what to fix if
 something is missing. `run_all.py` runs every sample and ends with
-`7 of 7 samples passed` (on Metal, `6 of 6 samples passed, 1 skipped on
+`9 of 9 samples passed` (on Metal, `8 of 8 samples passed, 1 skipped on
 this backend`: Apple GPUs have no 64-bit atomics, which the histogram needs).
 
 ## Requirements
@@ -139,7 +139,9 @@ compiler and no GPU toolkit.
 | [`2.Imaging/mandelbrot.py`](2.Imaging/mandelbrot.py) | 2D grid, a device function, `complex` on the device; writes `mandelbrot.pgm` |
 | [`2.Imaging/box_blur.py`](2.Imaging/box_blur.py) | A stencil over a 2D array, `range()` with negative bounds, `min`/`max` clamping |
 | [`3.Maths/matrix_multiply.py`](3.Maths/matrix_multiply.py) | Tiled matrix product in shared memory, an `n: int` parameter, arrays annotated `NDArray[numpy.float64]` |
+| [`3.Maths/monte_carlo_heat.py`](3.Maths/monte_carlo_heat.py) | Random walks for the heat equation, timed in serial CPython, across CPU processes, and on the GPU |
 | [`4.Finance/black_scholes.py`](4.Finance/black_scholes.py) | `math.log/sqrt/exp/erf` on the device, `r: float` parameters, typed arrays, put-call parity check |
+| [`4.Finance/asian_monte_carlo.py`](4.Finance/asian_monte_carlo.py) | Arithmetic-average Asian call, priced with vectorized NumPy and on the GPU using the same paths |
 
 Run one, from any directory:
 
@@ -165,21 +167,71 @@ number of failures:
 python run_all.py
 ```
 
-```
-1.Simple/histogram.py            histogram                ok      10000000 values, 256 bins, 10000000 of 10000000 increments kept, ...
-1.Simple/reduction.py            reduction                ok      sum of 10000000 = 4999739.641473 (numpy 4999739.641473) in 20.5 ms
-1.Simple/vector_add.py           vector_add               ok      1048576 elements in 8.1 ms (incl. transfers)
-2.Imaging/box_blur.py            box_blur                 ok      1920x1080, radius 3, max |err| 0, 11.3 ms
-2.Imaging/mandelbrot.py          mandelbrot               ok      1024x768, 0 pixels differ from numpy, 7.6 ms -> mandelbrot.pgm
-3.Maths/matrix_multiply.py       matrix_multiply          ok      1000x1000, max |err| 1.1e-12, 58.4 ms (34 GFLOP/s fp64 incl. transfers)
-4.Finance/black_scholes.py       black_scholes            ok      262144 options, max |err| 7.1e-14, put-call parity 5.7e-14, 6.6 ms
+### Benchmarking Monte Carlo on the CPU and GPU
 
-7 of 7 samples passed
+```bash
+python 3.Maths/monte_carlo_heat.py
 ```
 
-Those timings are from an RTX 4070 Laptop GPU and include copying the arrays
-to the GPU and back. On a Mac the last line reads `6 of 6 samples passed, 1
-skipped on this backend`.
+Inspired by the C# `MonteCarloHeatEquation` sample in
+`hybridizer-basic-samples`, this estimates the steady-state temperature of a
+square. Walks start at each interior point and stop at the boundary. The
+average temperature at their exit points estimates the starting temperature.
+Setting the boundary to `x / side` gives the same exact solution inside the
+square, so the sample can also check the Monte Carlo error.
+
+Serial CPython, a CPU process pool, and the GPU all use the same batch
+function and seeds. Each simulates 230,400 walks by default, and the sample
+checks that every batch produces the same integer sum. The process pool
+groups batches to reduce the cost of sending work to the workers.
+
+The comparison uses the median of three timed runs. The pool reuses its
+workers and the CPU time includes sending tasks and collecting results.
+The first parallel run, including worker startup, is reported separately.
+The GPU time includes the synchronous launch and making its results
+available on the host. GPU warm-up and compilation are outside that median.
+
+| Backend and GPU | CPython (1 thread) | CPython (8 processes) | GPU | GPU vs. 8 processes |
+|---|---:|---:|---:|---:|
+| CUDA · GeForce RTX 3060 Ti | 2,253.70 ms | 318.52 ms | 1.23 ms | 260× |
+| HIP · Radeon RX 9060 XT | 2,292.64 ms | 316.71 ms | 1.54 ms | 205× |
+| Metal · Apple M5 Pro | 1,302.84 ms | 186.63 ms | 3.72 ms | 50× |
+
+CUDA and HIP were measured on the same Ryzen 7 5800X host. Use
+`--cpu-workers` to choose the number of processes (up to eight by default).
+With `--cpu-workers 1`, the sample runs the serial CPU baseline and the
+selected backend. Use `--walks-per-batch` and `--repeats` to change the
+workload and the number of timed runs. `HYBRIDIZER_BACKEND=python` uses a
+smaller workload to verify the same kernel on a machine without a GPU.
+
+### Pricing an Asian call with Monte Carlo
+
+```bash
+python 4.Finance/asian_monte_carlo.py --paths 262144 --cpu-workers 8
+```
+
+Based on the C# `AsianMonteCarlo` sample in `hybridizer-basic-samples`, this
+prices a call whose payoff depends on the average spot over 512 steps of a
+risk-neutral binomial model. It uses the model and deterministic draws from
+the C# sample's FP64 reference. Both NumPy and the GPU use FP64 for the full
+recurrence. The script checks the payoff of every path and reports the
+discounted price and its Monte Carlo standard error. With 262,144 paths the
+price is `5.785222` and the standard error is `0.015657`.
+
+The timings are medians of three runs and include the host calculation of
+the price and standard error. The GPU timing includes the synchronized
+launch and host access to the payoffs. The multiprocessing timing includes
+task dispatch and collection. Seed generation, GPU compilation, and warm-up
+are outside the timings. Use `--cpu-workers 1` for the single-process NumPy
+comparison, or `HYBRIDIZER_BACKEND=python` to check the kernel without a GPU.
+
+| Backend and GPU | NumPy (1 process) | NumPy (8 processes) | GPU | GPU vs. 8 processes |
+|---|---:|---:|---:|---:|
+| CUDA · GeForce RTX 3060 Ti | 462.65 ms | 76.70 ms | 3.84 ms | 20.0× |
+| HIP · Radeon RX 9060 XT | 464.07 ms | 71.69 ms | 5.04 ms | 14.2× |
+| Metal · Apple M5 Pro | 205.76 ms | 32.77 ms | 7.77 ms | 4.2× |
+
+CUDA and HIP were measured on the same Ryzen 7 5800X host.
 
 ## Choosing the GPU
 
@@ -200,6 +252,13 @@ the program, or the environment variables `HYBRIDIZER_BACKEND=hip` and
 ```bash
 HYBRIDIZER_BACKEND=hip python run_all.py
 ```
+
+Without a GPU, `HYBRIDIZER_BACKEND=python` runs the samples on the CPU, in
+the interpreter, one GPU thread at a time: every sample passes, in 42
+seconds on an M5 Pro (the matrix product at 200x200 instead of 1000x1000,
+which would take a quarter of an hour). It is never chosen for you. It checks
+a kernel's algorithm and threading, and lets you step through it with pdb;
+see "The python backend" in `docs/architecture.md`.
 
 ## Writing your own kernel
 
@@ -367,7 +426,7 @@ fix. The usual cases:
 
 | Symptom | Cause and fix |
 |---|---|
-| `no backend could be initialised` | No GPU runtime this machine can use; the message says why for each backend, and so do `hybridizer.backends()` and `doctor.py`. Install the runtime for your GPU (see "Getting the GPU runtime") |
+| `no backend could be initialised` | No GPU runtime this machine can use; the message says why for each backend, and so do `hybridizer.backends()` and `doctor.py`. Install the runtime for your GPU (see "Getting the GPU runtime"), or run on the CPU, slowly, with `HYBRIDIZER_BACKEND=python` |
 | A different GPU than the one you meant | `hybridizer.devices()` lists them in the order they are tried; set `HYBRIDIZER_BACKEND` and `HYBRIDIZER_DEVICE`, or call `hybridizer.init(backend, device=)` first |
 | **NVIDIA:** `nvidia-smi` not found, or no GPU reported | No NVIDIA driver, or no GPU visible. Install the driver; in Docker add `--gpus all`; in WSL install the driver on Windows |
 | **NVIDIA:** `init` raises with `CUresult 100` | No CUDA device is visible to this process; check `CUDA_VISIBLE_DEVICES` |

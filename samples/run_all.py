@@ -20,12 +20,15 @@ SKIPPED = 77   # common.SKIPPED, not imported: run_all needs no GPU to start
 
 def main():
     samples = sorted(glob.glob(os.path.join(HERE, "[0-9]*", "*.py")))
+    # Redirected Python output uses the locale encoding on some systems.
+    sample_env = dict(os.environ, PYTHONIOENCODING="utf-8")
     failed, skipped = [], []
     for path in samples:
         name = os.path.relpath(path, HERE)
-        proc = subprocess.run([sys.executable, path], cwd=HERE,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        out = proc.stdout.decode("utf-8", "replace").strip()
+        proc = subprocess.run([sys.executable, path], cwd=HERE, env=sample_env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              encoding="utf-8", errors="replace")
+        out = proc.stdout.strip()
         last = out.splitlines()[-1] if out else ""
         if proc.returncode in (0, SKIPPED):
             print("%-32s %s" % (name, last))
@@ -44,4 +47,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main())

@@ -37,6 +37,18 @@ GPU in that order, and `init("hip", device=1)`, or `HYBRIDIZER_BACKEND` and
 transcoded again when it is compiled or launched under another. What only CUDA has -- the PTX itself, `initcuda`'s status code --
 is in `hybridizer.cuda`.
 
+A fourth backend, `python`, runs a kernel with no GPU at all:
+`hybridizer.init("python")`, or `HYBRIDIZER_BACKEND=python`, calls the
+kernel's own Python function once per GPU thread, in the interpreter, with
+thread indices, barriers, shared memory and atomics behaving as they do on a
+device. It is hundreds of times slower, and never chosen for you. It is for a
+machine without a GPU and for stepping through a kernel with pdb, one GPU
+thread at a time; it still transcodes each kernel, so what runs there is what
+a GPU would take, and it checks the algorithm and its threading, not the
+generated code. Its settings (strictness, the order the threads run in) are
+in `hybridizer.python`, and [docs/architecture.md](docs/architecture.md#the-python-backend)
+shows how to debug a kernel with it.
+
 Apple GPUs have no double, so on Metal a float is `hyb_double`, IEEE-754
 binary64 done in integer arithmetic: the results are Python's, bit for bit,
 and arithmetic-bound kernels pay for it (memory-bound ones barely notice).
@@ -73,8 +85,8 @@ other GPU tests want `PYTHONPATH=src`.
 No CUDA toolkit is needed, on any system: the extension loads the NVIDIA
 driver and NVRTC the first time it needs them. On macOS it links the Metal
 framework, and needs Xcode's macOS 15 SDK or later. Without them, `import
-hybridizer` and `processfunction` still work, and `init` says what is
-missing. To run kernels you need the driver and NVRTC (`pip install
+hybridizer` and `processfunction` still work, `init` says what is
+missing, and the python backend runs kernels. To run kernels you need the driver and NVRTC (`pip install
 "nvidia-cuda-nvrtc==13.0.*"`, or a CUDA toolkit).
 
 ## Testing
@@ -84,7 +96,9 @@ missing. To run kernels you need the driver and NVRTC (`pip install
 | `./tests/native/ast_roundtrip.sh [python]` | A Python with its headers. No CUDA, no GPU. |
 | `python tests/verify.py --skip-gpu` | A CUDA toolkit |
 | `python tests/verify.py` | A CUDA toolkit and an NVIDIA GPU |
-| `python samples/run_all.py` | A GPU |
+| `python samples/run_all.py` | A GPU, or `HYBRIDIZER_BACKEND=python` |
+| `python tests/python/python_backend.py` | The built extension; no GPU |
+| `HYBRIDIZER_BACKEND=python python tests/gpu/coverage.py` (and `gpu_endtoend.py`, `auto_backend.py`) | The built extension; no GPU |
 | `python tests/source/golden_dump.py --check` | The built extension, on any system; nothing is compiled or launched |
 | `python tests/source/metal_compile.py` | Xcode's Metal toolchain; compiles the recorded Metal kernels as MSL 3.2 (macOS 15), runs nothing |
 | `python tests/source/ptx_equiv.py --out a.json` | A CUDA toolkit and an NVIDIA GPU |

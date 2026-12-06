@@ -5,6 +5,9 @@ whichever GPU the machine has: NVIDIA (CUDA; driver R580+), AMD on Linux
 (HIP; ROCm 7) or Apple Silicon on macOS 15+ (Metal). Nothing else has to be
 installed by hand. The GPU is chosen automatically; `HYBRIDIZER_BACKEND`
 (`cuda`, `hip`, `metal`) and `HYBRIDIZER_DEVICE` (an index) choose another.
+`HYBRIDIZER_BACKEND=python` runs the kernels on the CPU, in the interpreter,
+hundreds of times slower: for a machine with no GPU, or to debug a kernel
+with pdb. It is never chosen automatically.
 
 ## Set up and check
 

@@ -24,9 +24,15 @@ module exists rather than living in everyone's own file.
         out[i] = i
         syncthreads()
 
-Nothing here runs on the host. These names exist to be transcoded; calling
-syncthreads() in ordinary Python does nothing, and threadIdx.x reads 0.
+On the host these names do something harmless, so that a kernel also runs as
+ordinary Python: syncthreads() does nothing and threadIdx.x reads 0. Under a
+launch of the python backend (hybridizer.python) they are the real thing for
+the GPU thread being run -- its indices, its block's barrier and shared
+memory, an indivisible add -- and outside one they go back to that.
 """
+
+import sys
+import threading
 
 __all__ = [
     "atomic_add",
@@ -125,6 +131,46 @@ def intrinsic_type(cppname, **spellings):
     return decorate
 
 
+# --- the GPU thread the python backend is running ---------------------------
+#
+# The python backend (hybridizer/_interpreter.py) runs a kernel by calling the
+# function once per GPU thread. While it does, _device.thread on the OS thread
+# doing it is that GPU thread: its indices, its block, its launch. Everywhere
+# else it is absent, and every name below behaves as it always has on the
+# host. A thread-local and not a module global, because the backend's
+# free-running mode runs a block's GPU threads on concurrent OS threads.
+_device = threading.local()
+
+
+def _running():
+    """The GPU thread being run on this OS thread, or None."""
+    return getattr(_device, "thread", None)
+
+
+class _Index(object):
+    """threadIdx.x and its siblings, as the class attribute they are read as.
+
+    A descriptor in the class's dict, so that the class itself stays a plain
+    class -- its type, its name and its annotations are what the transcoder
+    reads (Transcoder::GetAttributeType), and none of them changes. Read on the
+    host it answers what the attribute always held; read by a GPU thread the
+    python backend is running, that thread's index.
+    """
+
+    __slots__ = ("_name", "_axis", "_host")
+
+    def __init__(self, name, axis, host):
+        self._name = name      # "threadIdx": which of the four
+        self._axis = axis      # 0, 1, 2 for x, y, z
+        self._host = host      # what ordinary Python reads
+
+    def __get__(self, instance, owner=None):
+        thread = getattr(_device, "thread", None)
+        if thread is None:
+            return self._host
+        return getattr(thread, self._name)[self._axis]
+
+
 # --- the thread and block indices -----------------------------------------
 #
 # The annotations are what the transcoder types the attribute by, and the
@@ -134,30 +180,30 @@ def intrinsic_type(cppname, **spellings):
 
 @intrinsic_type("threadIdx")
 class threadIdx(object):
-    x: int = 0
-    y: int = 0
-    z: int = 0
+    x: int = _Index("threadIdx", 0, 0)
+    y: int = _Index("threadIdx", 1, 0)
+    z: int = _Index("threadIdx", 2, 0)
 
 
 @intrinsic_type("blockIdx")
 class blockIdx(object):
-    x: int = 0
-    y: int = 0
-    z: int = 0
+    x: int = _Index("blockIdx", 0, 0)
+    y: int = _Index("blockIdx", 1, 0)
+    z: int = _Index("blockIdx", 2, 0)
 
 
 @intrinsic_type("blockDim")
 class blockDim(object):
-    x: int = 1
-    y: int = 1
-    z: int = 1
+    x: int = _Index("blockDim", 0, 1)
+    y: int = _Index("blockDim", 1, 1)
+    z: int = _Index("blockDim", 2, 1)
 
 
 @intrinsic_type("gridDim")
 class gridDim(object):
-    x: int = 1
-    y: int = 1
-    z: int = 1
+    x: int = _Index("gridDim", 0, 1)
+    y: int = _Index("gridDim", 1, 1)
+    z: int = _Index("gridDim", 2, 1)
 
 
 # --- shared memory ---------------------------------------------------------
@@ -196,10 +242,16 @@ def shared(dtype, count):
     generics, so the dance would be importing a limitation rather than matching
     a design.
 
-    Only ever transcoded. Called on the host it returns a numpy array of zeros,
-    so a kernel run as ordinary Python computes the single-thread answer rather
-    than raising -- which is what threadIdx.x reading 0 is for as well.
+    Called on the host it returns a numpy array of zeros, so a kernel run as
+    ordinary Python computes the single-thread answer rather than raising --
+    which is what threadIdx.x reading 0 is for as well. Under the python
+    backend it is the block's array for this call site: the same one for
+    every thread of the block, zeros when the block starts.
     """
+    thread = getattr(_device, "thread", None)
+    if thread is not None:
+        return thread.shared(dtype, count, sys._getframe(1))
+
     import numpy
 
     return numpy.zeros(count, dtype=dtype)
@@ -242,8 +294,12 @@ def atomic_add(a, i, v):
 
     On the host this is an ordinary read-modify-write, which is the right
     answer for the one thread ordinary Python has -- the same reason
-    threadIdx.x reads 0 and shared() returns zeros.
+    threadIdx.x reads 0 and shared() returns zeros. Under the python backend
+    it is indivisible, whatever the schedule.
     """
+    thread = getattr(_device, "thread", None)
+    if thread is not None:
+        return thread.atomic_add(a, i, v)
     old = a[i]
     a[i] = old + v
     return float(old)
@@ -256,8 +312,12 @@ def atomic_add(a, i, v):
 def syncthreads():
     """Wait until every thread in the block has reached this point.
 
-    On the host this does nothing, which is correct for one thread.
+    On the host this does nothing, which is correct for one thread. Under the
+    python backend it is the block's barrier.
     """
+    thread = getattr(_device, "thread", None)
+    if thread is not None:
+        thread.syncthreads()
     return None
 
 

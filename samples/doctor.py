@@ -3,8 +3,11 @@
 
     python doctor.py
 
-hybridizer has three backends -- CUDA on an NVIDIA GPU, HIP on an AMD GPU
-under Linux, Metal on a Mac with Apple Silicon -- and one usable is enough.
+hybridizer has three GPU backends -- CUDA on an NVIDIA GPU, HIP on an AMD
+GPU under Linux, Metal on a Mac with Apple Silicon -- and one usable is
+enough. The fourth, python, runs a kernel in the interpreter on the CPU,
+hundreds of times slower; it is not a GPU, and is checked only when
+HYBRIDIZER_BACKEND=python asks for it.
 The checks run one after another and stop at the first that fails, because
 each one needs the one before it. The last transcodes, compiles and runs a
 real kernel on the GPU hybridizer picks, so when it passes every sample can
@@ -90,7 +93,20 @@ def check_import():
     return hybridizer
 
 
+# Said after what to install: what runs without a GPU at all.
+PYTHON_BACKEND = ("\n\nWithout a GPU, HYBRIDIZER_BACKEND=python runs the samples on the CPU, in "
+                  "the\ninterpreter -- correct, and hundreds of times slower.")
+
+
+def python_backend_asked():
+    return os.environ.get("HYBRIDIZER_BACKEND") == "python"
+
+
 def no_backend_fix():
+    return gpu_fix() + PYTHON_BACKEND
+
+
+def gpu_fix():
     system = platform.system()
     if system == "Darwin":
         return ("Metal should be there on an Apple Silicon Mac with macOS 15: "
@@ -110,6 +126,11 @@ def no_backend_fix():
 def check_backends(hybridizer):
     usable, unusable = [], []
     for name, can, detail in hybridizer.backends():
+        if name == "python":
+            # Not a GPU: the interpreter, which every machine has.
+            info("backend python", "on the CPU, hundreds of times slower; "
+                 "HYBRIDIZER_BACKEND=python to use it")
+            continue
         if can:
             ok("backend " + name, detail)
             usable.append((name, detail))
@@ -118,6 +139,9 @@ def check_backends(hybridizer):
             first = detail.splitlines()[0] if detail else ""
             info("backend " + name, re.sub(r"\s*Tried:\s*$", "", first))
             unusable.append((name, detail))
+    if not usable and python_backend_asked():
+        info("GPU", "none usable; HYBRIDIZER_BACKEND=python, so the samples run on the CPU")
+        return
     if not usable:
         print()
         for name, detail in unusable:
@@ -134,11 +158,11 @@ def check_backends(hybridizer):
 
 
 def check_devices(hybridizer):
-    listed = hybridizer.devices()
+    listed = [d for d in hybridizer.devices() if d[0] != "python"]
     for backend, index, name, memory, arch, _ in listed:
         ok("GPU %s:%d" % (backend, index), "%s, %.1f GB%s" % (
             name, memory / 2.0 ** 30, ", " + arch if arch else ""))
-    if not listed:
+    if not listed and not python_backend_asked():
         fail("GPU", "the usable backends see no GPU",
              "check that this machine (or VM, or container) has a GPU attached and "
              "visible to this process.")

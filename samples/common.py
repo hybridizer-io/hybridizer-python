@@ -45,11 +45,19 @@ SKIPPED = 77
 
 def init():
     """Initialise the GPU once and answer the backend's name ("cuda", "hip",
-    "metal"). Raises, saying why, if none can be used."""
+    "metal", or "python" when HYBRIDIZER_BACKEND says so). Raises, saying
+    why, if none can be used."""
     global _backend
     if _backend is None:
         _backend = hybridizer.init()
     return _backend
+
+
+def size(n, python):
+    """`n`, or `python` under the python backend, which runs a kernel in the
+    interpreter, hundreds of times slower than a GPU: a size a GPU makes
+    short work of can take it a quarter of an hour."""
+    return python if init() == "python" else n
 
 
 class Kernel(object):

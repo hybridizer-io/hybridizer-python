@@ -46,7 +46,10 @@ Metal, and its GPU with the most memory. `hybridizer.init("hip", device=1)`,
 or `HYBRIDIZER_BACKEND` and `HYBRIDIZER_DEVICE`, choose another;
 `hybridizer.devices()` lists them and `hybridizer.backends()` says why a
 backend cannot be used. Without a
-GPU the package still imports and transcodes. Wheels are published for Linux
+GPU the package still imports and transcodes, and `hybridizer.init("python")`
+runs kernels on the CPU: the kernel's Python, once per GPU thread, in the
+interpreter -- hundreds of times slower, never chosen for you, and a way to
+step through a kernel with pdb. Wheels are published for Linux
 x86_64, Windows x64 and macOS 15 arm64, CPython 3.9 to 3.14.
 
 ## Samples

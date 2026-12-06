@@ -95,7 +95,8 @@ jobs:
           if-no-files-found: error
 
   # The Linux wheel as a user without a GPU gets it: it imports, transcodes,
-  # and says why each backend cannot run here.
+  # says why each GPU backend cannot run here, and runs a kernel on the
+  # python backend when asked to.
   no-gpu:
     needs: [version, wheels]
     runs-on: ubuntu-latest
