@@ -88,6 +88,37 @@
  {
   "argtypes": [
    "int",
+   "int",
+   "hybpython::nparray<int64_t>"
+  ],
+  "kernelname": "monte_carlo_heat",
+  "label": "monte_carlo_heat/monte_carlo_heat",
+  "raises": [],
+  "slug": "monte-carlo-heat-monte-carlo-heat",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::nparray<uint32_t>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "asian_monte_carlo",
+  "label": "asian_monte_carlo/asian_monte_carlo",
+  "raises": [],
+  "slug": "asian-monte-carlo-asian-monte-carlo",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
    "double",
    "double",
    "hybpython::nparray<double>",
