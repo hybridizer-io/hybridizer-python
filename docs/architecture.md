@@ -732,7 +732,7 @@ not, is not waited for at a barrier.
 | `strict` | `None`: `HYBRIDIZER_PYTHON_STRICT`, on unless `0`, `false`, `no` or `off` | See above |
 | `order` | `"ascending"` | `"descending"`, or `"random"`: the blocks, and the threads of a block, and for `random` a new draw for each round between barriers |
 | `seed` | `0` | The seed of `"random"` |
-| `free_running` | `False` | `True`: the threads of a block are real OS threads running at once, with a real barrier, and the interpreter switches between them every 10 microseconds for the length of the launch, to shake out races. Blocks still run one after the other |
+| `free_running` | `False` | `True`: the threads of a block are real OS threads running at once, with a real barrier. The backend requests a short interpreter switch interval to shake out races (10 microseconds, or 1 millisecond on Windows). Blocks still run one after the other |
 | `only` | `None` | The GPU threads to run, the others never starting: a function `(block, thread) -> bool`, or `(block, thread)` pairs, each an `(x, y, z)` tuple or an int for `x`. A barrier then waits for the threads that run, and only those: what the others would have written before it is not there |
 
 Each launch reads them; `hybridizer.python.options(order="random", seed=3)`

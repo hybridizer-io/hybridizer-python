@@ -52,9 +52,9 @@ launches; options() changes some for the length of a `with` block.
                   thread ends -- so a breakpoint stops one thread while the
                   others are parked, and two runs do the same thing. True: the
                   threads of a block are real OS threads running at once, and
-                  the interpreter switches between them every 10 microseconds
-                  for the length of the launch, to shake out races. Blocks
-                  still run one after the other.
+                  the interpreter uses a short switch interval to shake out
+                  races (10 microseconds, or 1 millisecond on Windows).
+                  Blocks still run one after the other.
 
     only          None (the default), or the GPU threads to run, the others
                   never starting: a function (block, thread) -> bool, or a

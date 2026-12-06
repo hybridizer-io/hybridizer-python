@@ -55,8 +55,9 @@ _INT_MAX = 2 ** 31 - 1
 # The most threads a block can have on any of the GPU backends; more is
 # refused, as a GPU refuses it, rather than started as that many OS threads.
 _MAX_BLOCK = 1024
-# The interpreter's switch interval while free-running, in seconds.
-_FREE_SWITCH = 1e-5
+# CPython's Windows GIL wait truncates microseconds to whole milliseconds.
+# Request a nonzero wait there when free-running threads compete for the GIL.
+_FREE_SWITCH = 0.001 if sys.platform == "win32" else 1e-5
 # How long a launch given up waits for its OS threads, all told, in seconds,
 # and how often within that time one still in the kernel's code is
 # interrupted again (it may have swallowed the last one).

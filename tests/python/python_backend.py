@@ -914,11 +914,15 @@ def swallows_one(n, out):
     syncthreads()
 
 
-def exits_while_others_work(n, out):
+def exits_while_others_work(n, out, started):
     i = threadIdx.x
-    if i == 5:
+    if i == 0:
+        while atomic_add(started, 0, 0.0) < blockDim.x - 1:
+            pass
         raise SystemExit(3)
-    k = 0
+    out[i] = 1.0
+    atomic_add(started, 0, 1.0)
+    k = 1
     while k < n:
         out[i] = k + 1.0
         k += 1
@@ -950,16 +954,20 @@ def check_interrupt():
         signal.signal(signal.SIGINT, signal.default_int_handler)
     before = threading.active_count()
     took = []
+    # Keep several active workers in the timed check. check_concurrent tests
+    # 32 threads independently of the OS scheduler's wake-up latency.
+    block_size = 4
+    block = (block_size, 1)
     try:
         for hc, n, schedules in kernels:
             for settings in schedules:
-                out = numpy.zeros(32)
+                out = numpy.zeros(block_size)
                 timer = threading.Timer(0.5, _thread.interrupt_main)
                 start = time.perf_counter()
                 timer.start()
                 try:
                     with hp.options(**settings):
-                        launch(hc, (100, 1), (32, 1), n, out)
+                        launch(hc, (100, 1), block, n, out)
                 except KeyboardInterrupt:
                     took.append(time.perf_counter() - start)
                 else:
@@ -984,11 +992,12 @@ def check_interrupt():
         signal.signal(signal.SIGINT, handler)
     # A GPU thread that ends the launch -- exit, a debugger told to quit --
     # stops the others running at the same time, as Ctrl-C does.
-    out = numpy.zeros(32)
+    out = numpy.zeros(block_size)
+    started = numpy.zeros(1)
     start = time.perf_counter()
     try:
         with hp.options(free_running=True):
-            launch(exits, (1, 1), (32, 1), 10 ** 9, out)
+            launch(exits, (1, 1), block, 10 ** 9, out, started)
     except SystemExit as exc:
         if exc.code != 3 or time.perf_counter() - start > 2.5:
             raise AssertionError("exit %r after %.1f s" % (exc.code, time.perf_counter() - start))
