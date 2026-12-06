@@ -57,6 +57,11 @@ _INT_MAX = 2 ** 31 - 1
 _MAX_BLOCK = 1024
 # The interpreter's switch interval while free-running, in seconds.
 _FREE_SWITCH = 1e-5
+# How long a launch given up waits for its OS threads, all told, in seconds,
+# and how often within that time one still in the kernel's code is
+# interrupted again (it may have swallowed the last one).
+_STOP_WAIT = 1.0
+_STOP_AGAIN = 0.05
 
 
 # ---------------------------------------------------------------------------
@@ -641,12 +646,27 @@ class _Block(object):
 
 class _GpuThread(object):
     """The GPU thread an OS thread is running: what intrinsics._device.thread
-    holds while it does."""
+    holds while it does.
+
+    On a thread a schedule started (`stoppable`), it also says whether that
+    thread is running the kernel's own code -- where a launch given up may
+    interrupt it (_stop) -- or the backend's: the scheduler, a barrier, the
+    bookkeeping after the kernel, where nothing is interrupted, so that no
+    event is left unset and no lock held.
+
+    There is no lock between this thread and _stop, which an interruption
+    could leave held: from Python 3.13 one is delivered as soon as a `with`
+    statement's __enter__ returns, before the statement protects what it
+    took. _stop raises only while `running` is up, with `sending` up around
+    the test and the call; so once `running` is down and `sending` is not
+    up, nothing more can come, and what was sent and has not landed yet is
+    taken back. Each is one attribute, stored under the interpreter lock.
+    """
 
     __slots__ = ("threadIdx", "blockIdx", "blockDim", "gridDim", "block", "slot", "launch",
-                 "barrier")
+                 "barrier", "stoppable", "running", "sending", "sent", "ident", "ended")
 
-    def __init__(self, launch, slot, barrier):
+    def __init__(self, launch, slot, barrier, stoppable=False):
         self.launch = launch
         self.slot = slot
         self.barrier = barrier          # what syncthreads() does for this thread
@@ -655,6 +675,34 @@ class _GpuThread(object):
         self.threadIdx = (0, 0, 0)
         self.blockIdx = (0, 0, 0)
         self.block = None
+        self.stoppable = stoppable
+        self.running = False            # in the kernel's code
+        self.sending = False            # _stop deciding whether to interrupt it
+        self.sent = False               # interrupted, perhaps not delivered yet
+        self.ident = None               # the OS thread's, once it has run the kernel
+        self.ended = False              # the OS thread is past the backend's last line
+
+    def enter(self):
+        """This OS thread runs the kernel's code from here."""
+        self.ident = threading.get_ident()
+        self.running = True
+
+    def leave(self):
+        """This OS thread runs the backend's code from here: _stop leaves it
+        alone, and an interruption sent while it was in the kernel's code and
+        not delivered yet is taken back. One delivered here is caught, and
+        leaving starts again; no other can follow it, `running` being down."""
+        while True:
+            try:
+                self.running = False
+                while self.sending:
+                    time.sleep(0)
+                if self.sent:
+                    self.sent = False
+                    _take_back(self.ident)
+                return
+            except _Aborted:
+                continue
 
     def shared(self, dtype, count, frame):
         return self.block.shared(dtype, count, frame)
@@ -674,8 +722,109 @@ def _coordinates(index):
 
 
 class _Aborted(BaseException):
-    """Raised in a parked thread when the launch is given up: a KeyboardInterrupt
-    in the caller, a debugger told to quit."""
+    """Raised in a GPU thread's OS thread when the launch is given up: a
+    KeyboardInterrupt in the caller, a debugger told to quit. In a parked
+    thread by the barrier it is parked at; in one running the kernel's code,
+    from outside (_stop). Not an Exception, so that `except Exception` in a
+    kernel does not catch it."""
+
+
+# PyThreadState_SetAsyncExc, as (send, take back), or False where it cannot
+# be had; None until it is first asked for.
+_ASYNC = None
+
+
+def _async_exc():
+    """CPython's PyThreadState_SetAsyncExc through ctypes: the thread id is an
+    unsigned long from 3.7 on, and a C API call is made with the interpreter
+    lock held, which PYFUNCTYPE does. None on an implementation, or a build,
+    that does not have it: a launch given up then waits for its threads as it
+    always has."""
+    global _ASYNC
+    if _ASYNC is None:
+        _ASYNC = False
+        try:
+            import ctypes
+
+            name = ("PyThreadState_SetAsyncExc", ctypes.pythonapi)
+            send = ctypes.PYFUNCTYPE(ctypes.c_int, ctypes.c_ulong, ctypes.py_object)(name)
+            # The same function, given NULL to take back what is pending.
+            back = ctypes.PYFUNCTYPE(ctypes.c_int, ctypes.c_ulong, ctypes.c_void_p)(name)
+        except Exception:               # noqa: BLE001 -- no ctypes, no pythonapi, no such symbol
+            pass
+        else:
+            _ASYNC = (send, back)
+    return _ASYNC or None
+
+
+def _interrupt(ident):
+    """_Aborted raised in the OS thread `ident` at its next bytecode -- not
+    inside a call into C, which it finishes first. Whether it was sent."""
+    calls = _async_exc()
+    if calls is None:
+        return False
+    send, back = calls
+    changed = send(ident, _Aborted)
+    if changed > 1:
+        # More than one thread state with that id: undone, as the C API's
+        # documentation says to.
+        back(ident, None)
+        return False
+    return changed == 1                 # 0: the thread is gone already
+
+
+def _take_back(ident):
+    calls = _async_exc()
+    if calls is not None:
+        calls[1](ident, None)
+
+
+def _stop(launch, workers, gpus):
+    """Wait for a schedule's OS threads to end, _STOP_WAIT seconds at most.
+
+    When the launch is given up, each GPU thread still running the kernel's
+    code is interrupted with _Aborted, again every _STOP_AGAIN seconds while
+    it is still there, so that nothing touches the caller's arrays once launch
+    has raised. A thread parked by the scheduler or waiting at a barrier is not
+    interrupted: the stop has woken it, and it gives up by itself. One busy in
+    a call into C past the deadline is left as it is, a daemon: it gets the
+    interruption when the call returns, or stops at its next barrier.
+    """
+    deadline = time.monotonic() + _STOP_WAIT
+    last = {}
+    while True:
+        # Each worker says when it is done, rather than is_alive() or join():
+        # from Python 3.9 to 3.12 a KeyboardInterrupt that lands in join()
+        # releases the joined thread's lock and marks it ended while it runs.
+        # A worker whose start() was interrupted may not have an ident yet;
+        # it gives up as soon as it runs, before the kernel.
+        alive = [worker for worker, gpu in zip(workers, gpus)
+                 if worker.ident is not None and not gpu.ended]
+        now = time.monotonic()
+        if not alive or now >= deadline:
+            # And what threading does after a thread's last line, done.
+            for worker, gpu in zip(workers, gpus):
+                if gpu.ended:
+                    worker.join(max(0.0, deadline - time.monotonic()))
+            return
+        if launch.stop is not None:
+            for gpu in gpus:
+                if not gpu.running or now - last.get(id(gpu), -_STOP_AGAIN) < _STOP_AGAIN:
+                    continue
+                # Up before `running` is looked at, down after the call: see
+                # _GpuThread.
+                gpu.sending = True
+                try:
+                    if gpu.running:
+                        last[id(gpu)] = now
+                        if _interrupt(gpu.ident):
+                            gpu.sent = True
+                finally:
+                    gpu.sending = False
+        if launch.stop is None:
+            alive[0].join(deadline - now)       # closing: nothing to interrupt
+        else:
+            time.sleep(min(_STOP_AGAIN / 5, deadline - now))
 
 
 def _ends_the_launch(exc):
@@ -737,7 +886,18 @@ class _Launch(object):
         """Run one GPU thread to its end on this OS thread."""
         _intrinsics._device.thread = thread
         try:
-            self.function(*self.values)
+            if not thread.stoppable:
+                self.function(*self.values)
+            else:
+                try:
+                    thread.enter()
+                    self.function(*self.values)
+                finally:
+                    # Down at once, before leave() is called: an interruption
+                    # can land as a function is entered, and from here none
+                    # can be sent.
+                    thread.running = False
+                    thread.leave()
         except BaseException as exc:   # noqa: B902 -- every one is the kernel's to report
             self.record(exc, thread)
         finally:
@@ -890,7 +1050,7 @@ class _TakingTurns(object):
         self.turn = [threading.Event() for _ in range(count)]
         self.block_done = threading.Event()
         self.closing = False
-        self.gpu = [_GpuThread(launch, k, self.barrier) for k in range(count)]
+        self.gpu = [_GpuThread(launch, k, self.barrier, stoppable=True) for k in range(count)]
         self.state = [self.DONE] * count
         self.round = []
         self.position = 0
@@ -929,12 +1089,9 @@ class _TakingTurns(object):
             self.closing = True
             for event in self.turn:
                 event.set()
-            # A worker still in the kernel's code when the launch is given up
-            # finishes at its next barrier or at its end; one that never gets
-            # there is a daemon, and is not waited for past a second.
-            deadline = time.monotonic() + 1.0
-            for worker in self.workers:
-                worker.join(max(0.0, deadline - time.monotonic()))
+            # Parked, a worker wakes to close or to give up; the one running
+            # the kernel's code when the launch is given up is interrupted.
+            _stop(self.launch, self.workers, self.gpu)
 
     def _work(self, k, tracer):
         if tracer is not None:
@@ -942,26 +1099,32 @@ class _TakingTurns(object):
             # debugger traces the thread it was started on.
             sys.settrace(tracer)
         turn = self.turn[k]
-        while True:
-            turn.wait()
-            if self.closing:
-                return
-            turn.clear()
-            if self.launch.stop is not None:
-                continue                # given up: nothing more runs, wait to close
-            gpu = self.gpu[k]
-            threading.current_thread().name = gpu.name()
-            self.launch.call(gpu)
-            self._pass(k, self.DONE)
+        try:
+            while True:
+                turn.wait()
+                if self.closing:
+                    return
+                turn.clear()
+                if self.launch.stop is not None:
+                    continue            # given up: nothing more runs, wait to close
+                gpu = self.gpu[k]
+                threading.current_thread().name = gpu.name()
+                self.launch.call(gpu)
+                self._pass(k, self.DONE)
+        finally:
+            self.gpu[k].ended = True
 
     def barrier(self, gpu):
         k = gpu.slot
+        gpu.leave()
         self._pass(k, self.PARKED)
         self.turn[k].wait()
         if self.closing or self.launch.stop is not None:
             # Left set, so that _work sees it too.
+            gpu.enter()
             raise _Aborted()
         self.turn[k].clear()
+        gpu.enter()
 
     def _pass(self, k, state):
         """Thread k parks or ends; the next to run is given the turn."""
@@ -1006,50 +1169,63 @@ class _FreeRunning(object):
         before = sys.getswitchinterval()
         sys.setswitchinterval(_FREE_SWITCH)
         tracer = sys.gettrace() if getattr(threading, "_trace_hook", None) is None else None
-        workers = []
+        workers, gpus = [], []
         try:
             for index, threads in self.schedule.blocks():
                 block = _Block(index)
                 self.alive = len(threads)
                 self.arrived = 0
                 self.generation = 0
-                workers = []
+                self.finished = threading.Event()
+                workers, gpus = [], []
                 for k, t in enumerate(threads):
-                    gpu = _GpuThread(self.launch, k, self.barrier)
+                    gpu = _GpuThread(self.launch, k, self.barrier, stoppable=True)
                     gpu.blockIdx, gpu.threadIdx, gpu.block = index, t, block
+                    gpus.append(gpu)
                     workers.append(threading.Thread(target=self._work, args=(gpu, tracer),
                                                     name=gpu.name(), daemon=True))
                 for worker in self.schedule.arrange(workers):
                     worker.start()
-                for worker in workers:
-                    while worker.is_alive():
-                        worker.join(0.25)
+                # Waited for with an event, not join(): see _stop. A thread
+                # that ends the launch -- a debugger told to quit -- stops
+                # the others too.
+                while not self.finished.wait(0.25) and self.launch.stop is None:
+                    pass
                 if self.launch.stop is not None:
+                    self._give_up(workers, gpus)
                     return
+                for worker in workers:
+                    worker.join()
         except BaseException:
             self.launch.stop = self.launch.stop or _Aborted()
-            with self.cond:
-                self.cond.notify_all()
-            # Each stops at its next barrier or at its end; one that never
-            # gets there is a daemon, and is not waited for past a second.
-            deadline = time.monotonic() + 1.0
-            for worker in workers:
-                if worker.ident is not None:            # started
-                    worker.join(max(0.0, deadline - time.monotonic()))
+            self._give_up(workers, gpus)
             raise
         finally:
             sys.setswitchinterval(before)
 
+    def _give_up(self, workers, gpus):
+        """The threads waiting at the barrier woken to give up, those in the
+        kernel's code interrupted, and all of them waited for."""
+        with self.cond:
+            self.cond.notify_all()
+        _stop(self.launch, workers, gpus)
+
     def _work(self, gpu, tracer):
-        if tracer is not None:
-            sys.settrace(tracer)
         try:
-            self.launch.call(gpu)
+            if tracer is not None:
+                sys.settrace(tracer)
+            try:
+                if self.launch.stop is None:    # else started as the launch was given up
+                    self.launch.call(gpu)
+            finally:
+                with self.cond:
+                    self.alive -= 1
+                    if self.arrived and self.arrived >= self.alive:
+                        self._open()
+                    if self.alive == 0:
+                        self.finished.set()
         finally:
-            with self.cond:
-                self.alive -= 1
-                if self.arrived and self.arrived >= self.alive:
-                    self._open()
+            gpu.ended = True
 
     def _open(self):
         self.arrived = 0
@@ -1057,21 +1233,27 @@ class _FreeRunning(object):
         self.cond.notify_all()
 
     def barrier(self, gpu):
+        gpu.leave()
+        given_up = False
         with self.cond:
             # Checked on the way in as well as while waiting: once the others
             # have stopped, the last ones would open the barrier for each
             # other for ever.
             if self.launch.stop is not None:
-                raise _Aborted()
-            generation = self.generation
-            self.arrived += 1
-            if self.arrived >= self.alive:
-                self._open()
-                return
-            while generation == self.generation:
-                if self.launch.stop is not None:
-                    raise _Aborted()
-                self.cond.wait(0.25)
+                given_up = True
+            else:
+                generation = self.generation
+                self.arrived += 1
+                if self.arrived >= self.alive:
+                    self._open()
+                while generation == self.generation:
+                    if self.launch.stop is not None:
+                        given_up = True
+                        break
+                    self.cond.wait(0.25)
+        gpu.enter()
+        if given_up:
+            raise _Aborted()
 
 
 def launch(args, kwargs):

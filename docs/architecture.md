@@ -759,6 +759,32 @@ type and its traceback, which ends at the kernel's line; another class is a
 cause. An index outside a numpy array is worded as the device words it,
 `index out of bounds on axis 0 of an array`, then numpy's own message.
 
+**Ctrl-C** stops a launch, in every schedule. `KeyboardInterrupt` reaches
+only the thread that called `launch`. A launch given up -- by it, by
+`SystemExit`, or by a debugger told to quit in any GPU thread -- starts no
+more GPU threads, wakes those parked by the scheduler or waiting at a
+barrier, which give up there, and interrupts each one still running the
+kernel's own code on an OS thread, by raising an internal exception in it
+(CPython's `PyThreadState_SetAsyncExc`, through `ctypes`) -- again every 50
+milliseconds while it is still there, since a kernel kept with strict off may
+swallow one in a bare `except`. Not one in the backend's own code, which
+would leave an event unset or a lock held. `launch` waits for them, a second
+at most, and raises once they are gone -- `KeyboardInterrupt` for Ctrl-C --
+so that nothing writes into the arrays after it has. An ordinary exception a GPU thread
+raises changes none of this: the others run on, as on a device.
+
+The limit is CPython's: the exception arrives at a thread's next bytecode,
+not inside a call into C. A thread still busy in one -- `time.sleep`, a large
+numpy operation -- when the second is up is left running, a daemon that does
+not hold up the process's exit, and `launch` raises without it; the call may
+still write into an array until it returns, and then the thread gets the
+exception, or, if the kernel swallows that too, stops at its next barrier.
+Where `PyThreadState_SetAsyncExc` cannot be had -- another implementation of
+Python, a build without `ctypes` -- nothing is interrupted, and a thread in
+the kernel's code runs on, a daemon, to its next barrier or its end. On the
+calling thread, where a kernel with no barrier runs, Ctrl-C is the kernel's
+own `KeyboardInterrupt`, which it may catch as any Python code may.
+
 ### What it does not check
 
 The kernel runs with Python's semantics, the device with the transcoder's.

@@ -41,6 +41,8 @@
   `devices()` lists the interpreter. Hundreds of times slower than a GPU; it
   checks the algorithm and its threading, not the generated code
   (docs/architecture.md, "The python backend", lists what it does not check).
+  Ctrl-C stops a launch, and the threads running it before `launch` raises,
+  but for one busy in a long call into C.
 - `hybridizer.python`: `strict` (and `HYBRIDIZER_PYTHON_STRICT`) -- by
   default `processfunction` still refuses what the transcoder refuses, and
   off, a refusal is a `TranscodeWarning` and the kernel runs on the python

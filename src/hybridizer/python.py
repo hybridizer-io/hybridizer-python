@@ -89,6 +89,12 @@ device_array(a) under this backend makes a DeviceArray of this module: a's
 cells copied once into memory of the host's own, which is this backend's
 device memory, with the extension's DeviceArray's attributes and methods.
 Each backend's device arrays are refused by the other's launch.
+
+Ctrl-C during a launch stops it: every GPU thread still running the kernel's
+code on an OS thread is interrupted where it is, and launch waits for them,
+a second at most, before it raises KeyboardInterrupt, so that nothing writes
+into the arrays afterwards. One busy in a long call into C past that second
+is left to finish the call, and is interrupted when it returns.
 """
 
 import contextlib

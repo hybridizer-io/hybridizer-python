@@ -885,36 +885,122 @@ def spin_at_barriers(n, out):
     out[threadIdx.x] = 1.0
 
 
+def busy_before_barrier(n, out):
+    # Writes its cell all the time it is busy: a thread left running after
+    # launch has raised shows in the array.
+    i = threadIdx.x
+    k = 0
+    while k < n:
+        out[i] = k + 1.0
+        k += 1
+    syncthreads()
+    out[i] = -1.0
+
+
+def swallows_one(n, out):
+    # Takes the first interruption for an error of its own, and carries on:
+    # it has to be interrupted again.
+    i = threadIdx.x
+    k = 0
+    try:
+        while k < n:
+            out[i] = k + 1.0
+            k += 1
+    except BaseException:
+        pass
+    while k < 2 * n:
+        out[i] = k + 1.0
+        k += 1
+    syncthreads()
+
+
+def exits_while_others_work(n, out):
+    i = threadIdx.x
+    if i == 5:
+        raise SystemExit(3)
+    k = 0
+    while k < n:
+        out[i] = k + 1.0
+        k += 1
+    syncthreads()
+
+
 @check("interrupt: Ctrl-C stops a launch, in every schedule")
 def check_interrupt():
     import _thread
+    import signal
     import time
 
-    hc = kernel(spin_at_barriers)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", hp.TranscodeWarning)
+        with hp.options(strict=False):              # try/except: refused by the transcoder
+            stubborn = hybridizer.compile(hybridizer.processfunction(swallows_one))
+            exits = hybridizer.compile(hybridizer.processfunction(exits_while_others_work))
+    threads = ({}, {"free_running": True}, {"order": "random"})
+    loop = ({"only": [(0, 0)]},)
+    # On the calling thread, the loop's, an interruption is the kernel's own
+    # KeyboardInterrupt, which swallows_one swallows as any Python code may.
+    kernels = ((kernel(spin_at_barriers), 10 ** 8, threads + loop),
+               (kernel(busy_before_barrier), 10 ** 9, threads + loop),
+               (stubborn, 10 ** 9, threads))
+    # interrupt_main does nothing where SIGINT is ignored, as in a shell's
+    # background job; Ctrl-C is what this check is about, so it is restored.
+    handler = signal.getsignal(signal.SIGINT)
+    if handler is not signal.default_int_handler:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
     before = threading.active_count()
     took = []
-    for settings in ({}, {"free_running": True}, {"only": [(0, 0)]}):
-        timer = threading.Timer(0.5, _thread.interrupt_main)
-        start = time.perf_counter()
-        timer.start()
-        try:
-            with hp.options(**settings):
-                launch(hc, (100, 1), (32, 1), 10 ** 8, numpy.zeros(32))
-        except KeyboardInterrupt:
-            took.append(time.perf_counter() - start)
-        else:
-            raise AssertionError("%s: the launch ran to its end" % (settings,))
-        finally:
-            timer.cancel()
-        if took[-1] > 5.0:
-            raise AssertionError("%s: stopped %.1f s after the interrupt" % (settings, took[-1] - 0.5))
-    # They stop at their next barrier, some after the launch has raised.
-    deadline = time.monotonic() + 10.0
-    while threading.active_count() != before and time.monotonic() < deadline:
-        time.sleep(0.05)
-    if threading.active_count() != before:
-        raise AssertionError("%d threads left behind" % (threading.active_count() - before))
-    return "in %s s; no thread left behind" % ", ".join("%.1f" % t for t in took)
+    try:
+        for hc, n, schedules in kernels:
+            for settings in schedules:
+                out = numpy.zeros(32)
+                timer = threading.Timer(0.5, _thread.interrupt_main)
+                start = time.perf_counter()
+                timer.start()
+                try:
+                    with hp.options(**settings):
+                        launch(hc, (100, 1), (32, 1), n, out)
+                except KeyboardInterrupt:
+                    took.append(time.perf_counter() - start)
+                else:
+                    raise AssertionError("%s, %s: the launch ran to its end" % (hc["kernelname"], settings))
+                finally:
+                    timer.cancel()
+                    timer.join()
+                where = "%s, %s" % (hc["kernelname"], settings)
+                if took[-1] > 2.5:
+                    raise AssertionError("%s: stopped %.1f s after the interrupt" % (where, took[-1] - 0.5))
+                # Every thread the launch started has ended before it raised,
+                # and nothing writes into the array afterwards.
+                left = [t.name for t in threading.enumerate()][before:]
+                if threading.active_count() != before:
+                    raise AssertionError("%s: %d threads alive after launch raised: %s"
+                                         % (where, threading.active_count() - before, left[:3]))
+                then = out.copy()
+                time.sleep(0.1)
+                if not numpy.array_equal(out, then):
+                    raise AssertionError("%s: the array changed after launch raised" % where)
+    finally:
+        signal.signal(signal.SIGINT, handler)
+    # A GPU thread that ends the launch -- exit, a debugger told to quit --
+    # stops the others running at the same time, as Ctrl-C does.
+    out = numpy.zeros(32)
+    start = time.perf_counter()
+    try:
+        with hp.options(free_running=True):
+            launch(exits, (1, 1), (32, 1), 10 ** 9, out)
+    except SystemExit as exc:
+        if exc.code != 3 or time.perf_counter() - start > 2.5:
+            raise AssertionError("exit %r after %.1f s" % (exc.code, time.perf_counter() - start))
+    else:
+        raise AssertionError("a thread's SystemExit did not end the launch")
+    then = out.copy()
+    time.sleep(0.1)
+    if threading.active_count() != before or not numpy.array_equal(out, then):
+        raise AssertionError("a thread's SystemExit left %d threads running"
+                             % (threading.active_count() - before))
+    return ("%d launches, each stopped in %.1f to %.1f s, no thread left, the arrays still; "
+            "a thread's exit stops the others" % (len(took), min(took), max(took)))
 
 
 @check("pdb: a conditional breakpoint stops one GPU thread")
