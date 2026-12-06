@@ -49,13 +49,34 @@ generated code. Its settings (strictness, the order the threads run in) are
 in `hybridizer.python`, and [docs/architecture.md](docs/architecture.md#the-python-backend)
 shows how to debug a kernel with it.
 
-Apple GPUs have no double, so on Metal a float is `hyb_double`, IEEE-754
-binary64 done in integer arithmetic: the results are Python's, bit for bit,
-and arithmetic-bound kernels pay for it (memory-bound ones barely notice).
-Every function of `math` that the other backends map has a software
-version: fdlibm's, within 1 ulp (2 for the hyperbolic ones), and CPython's own
-for `remainder` (exact), `gamma` and `lgamma`. What Metal refuses, by name:
-`print`, recursion, and an atomic add on a 64-bit cell (float64, int64).
+Metal uses software FP64 (`hyb_double`) for Python floating-point arithmetic
+by default. The FP64 implementations of `math` use fdlibm (within 1 ulp,
+2 for the hyperbolic functions) and CPython's algorithms for `remainder`,
+`gamma` and `lgamma`. Metal refuses `print`, recursion and atomic addition on
+64-bit cells.
+
+For a kernel that can tolerate single-precision rounding, select
+native FP32 when transcoding it:
+
+```python
+hc = hybridizer.compile(hybridizer.processfunction(saxpy, target="metal", precision="single"))
+x, y = x.astype(numpy.float32), y.astype(numpy.float32)
+hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
+```
+
+The choice applies to Python float arguments, literals, intermediate results
+and device functions called by this kernel. For example, an accumulator
+starting at `0.0` rounds to FP32 after each addition. A single-precision
+kernel accepts float32 and integer or boolean arrays. Convert float64 arrays
+explicitly before launch or before creating a device array. The compiler's
+fast-math setting is independent of this option. On Metal, `math.erf`,
+`math.erfc`, `math.gamma` and `math.lgamma` use the existing software
+routines internally and return FP32 results. The remainder functions and
+`math.hypot` also use software for selected very small operands. Use `precision="double"` to
+request the default explicitly.
+
+To reproduce the 3×3 box blur comparison on an Apple GPU, run
+`PYTHONPATH=src python tests/gpu/metal_blur.py` after building the extension.
 
 ## Where to read next
 

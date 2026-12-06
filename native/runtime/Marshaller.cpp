@@ -387,6 +387,17 @@ void Marshaller::NumpyArrayKind(PyObject* item, int* ndim_out, int* dtype_out, s
 	}
 }
 
+void Marshaller::CheckArrayPrecision(int dtype) const
+{
+	if (singlePrecision && dtype == np_float64)
+	{
+		PushError(std::string("Parameter '") + parameterName +
+			"' contains a float64 array. Metal single precision requires float32 floating-point arrays; "
+			"convert the array with astype(numpy.float32) before launch or device_array.");
+		throw 1;
+	}
+}
+
 void* Marshaller::MapNumpyArray(PyObject* item, int* ndim_out, int* dtype_out)
 {
 	// The rank is read before the cache is consulted, so that a cache hit
@@ -398,6 +409,7 @@ void* Marshaller::MapNumpyArray(PyObject* item, int* ndim_out, int* dtype_out)
 	// fetched on a miss.
 	size_t itemsize = 0;
 	NumpyArrayKind(item, ndim_out, dtype_out, &itemsize);
+	CheckArrayPrecision(*dtype_out);
 	const int ndim = *ndim_out;
 
 	// The same array passed again -- the same object, which is one range --
@@ -555,11 +567,13 @@ void Marshaller::UnMapList(PyObject* item)
 				throw HybridPythonResult::MARSHALLING_ERROR;
 			break;
 		case pytype::py_double:
-			if (PyList_SetItem(item, k, PyFloat_FromDouble(data[k]._double)) != 0)
+			if (PyList_SetItem(item, k, PyFloat_FromDouble(singlePrecision ? data[k]._single : data[k]._double)) != 0)
 				throw HybridPythonResult::MARSHALLING_ERROR;
 			break;
 		case pytype::py_complex:
-			if (PyList_SetItem(item, k, PyComplex_FromDoubles(data[k]._reim[0], data[k]._reim[1])) != 0)
+			if (PyList_SetItem(item, k, PyComplex_FromDoubles(
+				singlePrecision ? data[k]._singleReIm[0] : data[k]._reim[0],
+				singlePrecision ? data[k]._singleReIm[1] : data[k]._reim[1])) != 0)
 				throw HybridPythonResult::MARSHALLING_ERROR;
 			break;
 		case pytype::py_bool:
@@ -844,10 +858,23 @@ char* Marshaller::MarshalForType(const std::string& expectedType, PyObject* item
 	{
 		if (!(PyFloat_Check(item) || PyLong_Check(item)))
 			throw HybridPythonResult::NOT_IMPLEMENTED;
-		*((double*)current) = PyFloat_AsDouble(item);
+		const double value = PyFloat_AsDouble(item);
+		if (singlePrecision)
+			*((float*)current) = static_cast<float>(value);
+		else
+			*((double*)current) = value;
 		if (PyErr_Occurred())
 			throw HybridPythonResult::NOT_IMPLEMENTED;
 		return current + sizeof(double);
+	}
+	else if (singlePrecision && expectedType == "hybpython::complex")
+	{
+		const Py_complex value = PyComplex_AsCComplex(item);
+		if (PyErr_Occurred())
+			throw HybridPythonResult::NOT_IMPLEMENTED;
+		const float parts[] = { static_cast<float>(value.real), static_cast<float>(value.imag) };
+		memcpy(current, parts, sizeof(parts));
+		return current + sizeof(parts);
 	}
 	// A parameter annotated NDArray[numpy.float32]. The kernel reads its
 	// cells as that type without looking at the tag, so an array of
@@ -884,7 +911,7 @@ char* Marshaller::MarshalForType(const std::string& expectedType, PyObject* item
 	}
 	else if (::strcmp(expectedType.c_str(), "hybpython::thing") == 0)
 	{
-		thing t;
+		thing t{};
 		if (::strcmp(item->ob_type->tp_name, "int") == 0)
 		{
 			t._type = pytype::py_int;
@@ -895,15 +922,26 @@ char* Marshaller::MarshalForType(const std::string& expectedType, PyObject* item
 		else if (::strcmp(item->ob_type->tp_name, "float") == 0)
 		{
 			t._type = pytype::py_double;
-			t._double = PyFloat_AsDouble(item);
+			if (singlePrecision)
+				t._single = static_cast<float>(PyFloat_AsDouble(item));
+			else
+				t._double = PyFloat_AsDouble(item);
 			*((thing*)current) = t;
 			return current + sizeof(thing);
 		}
 		else if (::strcmp(item->ob_type->tp_name, "complex") == 0)
 		{
 			t._type = pytype::py_complex;
-			t._reim[0] = PyComplex_RealAsDouble(item);
-			t._reim[1] = PyComplex_ImagAsDouble(item);
+			if (singlePrecision)
+			{
+				t._singleReIm[0] = static_cast<float>(PyComplex_RealAsDouble(item));
+				t._singleReIm[1] = static_cast<float>(PyComplex_ImagAsDouble(item));
+			}
+			else
+			{
+				t._reim[0] = PyComplex_RealAsDouble(item);
+				t._reim[1] = PyComplex_ImagAsDouble(item);
+			}
 			*((thing*)current) = t;
 			return current + sizeof(thing);
 		}
@@ -934,6 +972,7 @@ char* Marshaller::MarshalForType(const std::string& expectedType, PyObject* item
 				PushError("A device array argument " + why);
 				throw 1;
 			}
+			CheckArrayPrecision(array->dtype);
 			t._ptr = (void*)(uintptr_t)(array->descriptor);
 			t._type = NumpyTag(array->ndim, array->dtype);
 			*((thing*)current) = t;

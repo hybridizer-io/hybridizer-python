@@ -37,8 +37,15 @@ namespace hybpy
 		kMetalRefused,
 	};
 
-	const TargetDialect* MetalDialect()
+	const TargetDialect* MetalDialect(bool singlePrecision)
 	{
-		return &kMetalDialect;
+		static const TargetDialect single = [] {
+			TargetDialect dialect = kMetalDialect;
+			dialect.includeLine = "#define HYBPY_METAL_SINGLE 1\n#include <hybpython.cuh>\n";
+			dialect.realFromBits = "as_type<float>(0x%08llXU)";
+			dialect.singlePrecision = true;
+			return dialect;
+		}();
+		return singlePrecision ? &single : &kMetalDialect;
 	}
 }

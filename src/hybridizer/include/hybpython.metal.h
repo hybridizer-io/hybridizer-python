@@ -6,10 +6,10 @@
 // library built from source has no include path.
 //
 // Metal differs from CUDA in four ways that reach the core:
-// - No double. hyb_double emulates IEEE-754 binary64 on 64-bit integers,
-//   correctly rounded, and `double` is defined to it below, so the core and
-//   the generated code keep writing double. A literal has to be written from
-//   its bits (hybpy_f64), since an unsuffixed literal is a float here.
+// - No native double. The Python real type, spelled `double` in the core
+//   and the generated code, is emulated binary64 by default. In single
+//   precision it is native float instead. The transcoder writes literals
+//   from the bits for the selected precision.
 // - Address spaces. Everything a thing can point at lives in `device` memory
 //   (hyb_global), string literals in `constant` (hyb_literal), and a thing
 //   has to be trivially copyable to cross from one to the other.
@@ -24,7 +24,130 @@ using namespace metal;
 
 #include "hyb_double.metal.h"
 
+#if defined(HYBPY_METAL_SINGLE)
+// MSL lacks these math functions. Keep the arithmetic in float where Metal
+// supplies the required primitives, and reuse the software routines for the
+// special functions with more involved approximations.
+inline float expm1(float x)
+{
+	if (metal::fabs(x) > 0.25f || metal::isnan(x))
+		return metal::exp(x) - 1.0f;
+	if (x == 0.0f)
+		return x;
+
+	// Evaluate the Taylor polynomial through x^7 near zero, where subtracting
+	// one from exp(x) would lose significant digits.
+	float p = metal::fma(x, 1.0f / 5040.0f, 1.0f / 720.0f);
+	p = metal::fma(x, p, 1.0f / 120.0f);
+	p = metal::fma(x, p, 1.0f / 24.0f);
+	p = metal::fma(x, p, 1.0f / 6.0f);
+	p = metal::fma(x, p, 0.5f);
+	return metal::fma(x * x, p, x);
+}
+
+inline float log1p(float x)
+{
+	const float sum = 1.0f + x;
+	if (sum == 1.0f)
+		return x;
+	if (sum <= 0.0f || !metal::isfinite(sum))
+		return metal::log(sum);
+
+	// Recover the rounding error in 1 + x using FastTwoSum. The larger
+	// addend by magnitude is x only for x > 1 in the remaining domain.
+	const float error = x > 1.0f ? 1.0f - (sum - x) : x - (sum - 1.0f);
+	return metal::log(sum) + error / sum;
+}
+
+inline float erf(float x)
+{
+	return hybpy_software_math::erf(hybpy_software_math::hyb_double(x)).to_float();
+}
+inline float erfc(float x)
+{
+	return hybpy_software_math::erfc(hybpy_software_math::hyb_double(x)).to_float();
+}
+inline float lgamma(float x)
+{
+	return hybpy_software_math::lgamma(hybpy_software_math::hyb_double(x)).to_float();
+}
+inline float tgamma(float x)
+{
+	return hybpy_software_math::tgamma(hybpy_software_math::hyb_double(x)).to_float();
+}
+
+// The precise Metal fmod can flush subnormal inputs and outputs. A nonzero
+// remainder cannot be subnormal when both operands are multiples of FLT_MIN.
+// A binary32 number of magnitude >= 2^-103 has an ULP of at least FLT_MIN.
+inline bool hybpy_fmod_may_underflow(float ax, float ay)
+{
+	return ax < 0x1p-103f || ay < 0x1p-103f;
+}
+
+inline float fmod(float x, float y)
+{
+	if (hybpy_fmod_may_underflow(metal::fabs(x), metal::fabs(y)))
+		return hybpy_software_math::fmod(hybpy_software_math::hyb_double(x),
+			hybpy_software_math::hyb_double(y)).to_float();
+	return metal::fmod(x, y);
+}
+
+inline float remainder(float x, float y)
+{
+	if (metal::isnan(x))
+		return x;
+	if (metal::isnan(y))
+		return y;
+	if (metal::isinf(x))
+		return as_type<float>(0x7FC00000U);
+	if (metal::isinf(y))
+		return x;
+
+	const float ax = metal::fabs(x);
+	const float ay = metal::fabs(y);
+	if (hybpy_fmod_may_underflow(ax, ay))
+		return hybpy_software_math::remainder(hybpy_software_math::hyb_double(x),
+			hybpy_software_math::hyb_double(y)).to_float();
+	const float m = metal::fmod(ax, ay);
+	const float complement = ay - m;
+	float r = m;
+	if (m > complement)
+		r = -complement;
+	else if (m == complement)
+		// Halfway, choose the even quotient without overflowing 2 * ay.
+		r = m - 2.0f * metal::fmod(0.5f * (ax - m), ay);
+	return metal::copysign(1.0f, x) * r;
+}
+
+inline float hypot(float x, float y)
+{
+	if (metal::isinf(x) || metal::isinf(y))
+		return as_type<float>(0x7F800000U);
+	if (metal::isnan(x))
+		return x;
+	if (metal::isnan(y))
+		return y;
+
+	const uint ax = as_type<uint>(x) & 0x7FFFFFFFU;
+	const uint ay = as_type<uint>(y) & 0x7FFFFFFFU;
+	const uint low = metal::min(ax, ay);
+	const float high = as_type<float>(metal::max(ax, ay));
+	if (low == 0U)
+		return high;
+	// Use the software route when Metal's float division can flush an input.
+	if (low < 0x00800000U)
+		return hybpy_software_math::hypot(hybpy_software_math::hyb_double(x),
+			hybpy_software_math::hyb_double(y)).to_float();
+	const float ratio = as_type<float>(low) / high;
+	return high * metal::sqrt(metal::fma(ratio, ratio, 1.0f));
+}
+
+#define double float
+#define hybpy_f64(bits, literal) (literal)
+#else
 #define double hyb_double
+#define hybpy_f64(bits, literal) hyb_double::from_bits(bits##UL)
+#endif
 
 #define hyb_inline inline
 #define hyb_constant constant
@@ -46,7 +169,6 @@ using namespace metal;
 #define HYBPY_HAS_FUNCTION_POINTERS 0
 #define HYBPY_TRIVIAL_THING 1
 
-#define hybpy_f64(bits, literal) hyb_double::from_bits(bits##UL)
 #define hybpy_powf metal::pow
 
 // The device address of the cell a raise leaves its code in: the backend

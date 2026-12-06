@@ -1088,6 +1088,31 @@ PyObject* KernelWriter::FinishModule(PyObject* result, stringbuffer& buffer)
 
 	SetOwned(result, "argtypes", argtypelist);
 
+	if (_dialect->singlePrecision)
+	{
+		SetOwned(result, "precision", PyUnicode_FromString("single"));
+		PyObject* names = PyList_New(_globalFunction.args.size());
+		if (names == nullptr)
+		{
+			PyErr_Clear();
+			PushError("Could not allocate the argument name list");
+			throw HybridPythonResult::NULL_POINTER_EXCEPTION;
+		}
+		for (int k = 0; k < _globalFunction.args.size(); ++k)
+		{
+			PyObject* name = PyUnicode_FromString(_globalFunction.args.args[k].name.c_str());
+			if (name == nullptr)
+			{
+				PyErr_Clear();
+				Py_DECREF(names);
+				PushError("An argument name is not valid UTF-8");
+				throw HybridPythonResult::NULL_POINTER_EXCEPTION;
+			}
+			PyList_SetItem(names, k, name);  // steals the reference
+		}
+		SetOwned(result, "argnames", names);
+	}
+
 	// Which way each parameter goes, from In[...] or Out[...] around its
 	// annotation: "in", "out", or "inout" for neither. What launch reads to
 	// skip the copy of an array that does not need it.
@@ -1319,7 +1344,8 @@ static std::string LastIdentifier(expr_ty expr)
 // function compiled under `from __future__ import annotations` is not even
 // evaluated. So the element type has to be written as numpy's own name for it,
 // under whatever the module calls numpy.
-static HybType* TypedArrayAnnotation(expr_ty annotation, const std::string& parameter)
+static HybType* TypedArrayAnnotation(expr_ty annotation, const std::string& parameter,
+	const TargetDialect* dialect)
 {
 	if ((annotation == nullptr) || (annotation->kind != _expr_kind::Subscript_kind))
 		return nullptr;
@@ -1352,7 +1378,12 @@ static HybType* TypedArrayAnnotation(expr_ty annotation, const std::string& para
 	};
 	for (size_t k = 0; k < sizeof(elements) / sizeof(elements[0]); ++k)
 		if (element == elements[k].numpyname)
+		{
+			if (dialect->singlePrecision && ((element == "float64") || (element == "float")))
+				ThrowNotImplemented("the annotation of '" + parameter + "': NDArray[" +
+					element + "] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]");
 			return HybType::typedarray(elements[k].celltype);
+		}
 
 	ThrowNotImplemented("the annotation of '" + parameter + "': NDArray[" +
 		(element.empty() ? std::string("...") : element) + "] is not an array a kernel can "
@@ -1453,7 +1484,7 @@ FunctionArgs KernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 			HybType* argtype = nullptr;
 			HybType* declared = nullptr;
 			if (annotation != nullptr)
-				declared = TypedArrayAnnotation(annotation, name);
+				declared = TypedArrayAnnotation(annotation, name, _dialect);
 			if (declared != nullptr)
 			{
 				// The parameter itself stays a thing; see FunctionArg.

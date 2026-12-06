@@ -78,7 +78,7 @@ def is_strict():
     return value.strip().lower() not in ("0", "false", "no", "off")
 
 
-def processfunction(function, target=None):
+def processfunction(function, target=None, precision=None):
     """processfunction under the python backend: transcoded all the same, for
     `target` or else CUDA, so that what runs here is what a GPU would take.
 
@@ -87,9 +87,10 @@ def processfunction(function, target=None):
     function, under target "python", which the GPU backends refuse by name.
     """
     try:
-        return _native.processfunction(function, target="cuda" if target is None else target)
+        return _native.processfunction(function, target="cuda" if target is None else target,
+                                       precision=precision)
     except RuntimeError as exc:
-        if is_strict() or not callable(function):
+        if precision == "single" or is_strict() or not callable(function):
             raise
         refusal = str(exc)
     name = getattr(function, "__name__", "kernel")
@@ -105,6 +106,8 @@ def _kernel_function(kernel, where):
         if where == "compile":
             raise TypeError("compile: expected the dict processfunction returns")
         raise TypeError("launch: the first argument must be a kernel, the dict processfunction returns")
+    if kernel.get("precision") == "single":
+        raise ValueError("%s: Metal single precision requires the Metal backend" % where)
     function = kernel.get("function")
     if not callable(function):
         raise ValueError("%s: kernel '%s' was transcoded for %s and holds no function, which is "

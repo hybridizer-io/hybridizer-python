@@ -26,6 +26,7 @@ bool EnsureBackend(const char* where);
 // Compile.cpp
 PyObject* hybridizer_processfunction(PyObject* self, PyObject* args, PyObject* kwargs);
 const char* KernelTarget(PyObject* kernel);
+bool KernelSinglePrecision(PyObject* kernel);
 bool MatchActiveBackend(PyObject* kernel, const char* where);
 PyObject* hybridizer_processlambda(PyObject* self, PyObject* args, PyObject* kwargs);
 PyObject* hybridizer_disassemble(PyObject* self, PyObject* args);

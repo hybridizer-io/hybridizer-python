@@ -131,7 +131,9 @@ namespace hybridizer
 		template<> struct is_orderable<long long> { enum { value = true }; };
 		template<> struct is_orderable<unsigned long long> { enum { value = true }; };
 		#endif
+		#if !defined(HYBPY_METAL_SINGLE)
 		template<> struct is_orderable<float> { enum { value = true }; };
+		#endif
 		template<> struct is_orderable<double> { enum { value = true }; };
 		#pragma endregion
 		#pragma region enable_if
@@ -248,7 +250,9 @@ namespace hybridizer
 
 			hyb_hd complex(int a) { re = (double)a; im = 0.0; }
 			hyb_hd complex(int64_t a) { re = (double)a; im = 0.0; }
+			#if !defined(HYBPY_METAL_SINGLE)
 			hyb_hd complex(float a) { re = (double)a; im = 0.0; }
+			#endif
 			hyb_hd complex(double a) { re = a; im = 0.0; }
 
 			hyb_hd complex(double r, double i) { re = r; im = i; }
@@ -1349,9 +1353,15 @@ namespace hybridizer
 		// the ones whose cell holds an integer. Written once each so that
 		// np_peek and np_poke cannot drift apart, and so that adding a dtype is
 		// a line rather than four.
+		#if defined(HYBPY_METAL_SINGLE)
+		// Dtype codes keep their ABI, but an eight-byte floating-point cell
+		// cannot be read or written by the native binary32 runtime.
+		#define HYB_NP_REAL_DTYPES(F) F(np_float32, float)
+		#else
 		#define HYB_NP_REAL_DTYPES(F) \
 			F(np_float64, double)     \
 			F(np_float32, float)
+		#endif
 
 		#define HYB_NP_INT_DTYPES(F)  \
 			F(np_int64,  int64_t)     \
@@ -1810,6 +1820,7 @@ namespace hybridizer
 			}
 		};
 
+		#if !defined(HYBPY_METAL_SINGLE)
 		// double is the one cell type whose atomicAdd arrived late: it does not
 		// exist before sm_60. The fallback has to be here rather than absent,
 		// because hybpython.cuh is one translation unit -- a declaration that
@@ -1847,6 +1858,8 @@ namespace hybridizer
 			#endif
 			}
 		};
+
+		#endif
 
 		#if !HYBPY_HAS_ATOMIC64
 		// No 64-bit atomics on the target (Metal): the add is refused, with a
@@ -2145,7 +2158,9 @@ namespace hybridizer
 		// goes through a thing, which is the path np_poke takes and so
 		// converts the same way.
 		hyb_inline hyb_hd double np_real_of(double v) { return v; }
+		#if !defined(HYBPY_METAL_SINGLE)
 		hyb_inline hyb_hd double np_real_of(float v) { return (double)v; }
+		#endif
 		hyb_inline hyb_hd double np_real_of(pylong v) { return (double)v; }
 		hyb_inline hyb_hd double np_real_of(int v) { return (double)v; }
 		hyb_inline hyb_hd double np_real_of(bool v) { return v ? 1.0 : 0.0; }
@@ -2158,7 +2173,9 @@ namespace hybridizer
 		hyb_inline hyb_hd int64_t np_integer_of(int v) { return (int64_t)v; }
 		hyb_inline hyb_hd int64_t np_integer_of(bool v) { return v ? 1 : 0; }
 		hyb_inline hyb_hd int64_t np_integer_of(double v) { return (int64_t)v; }
+		#if !defined(HYBPY_METAL_SINGLE)
 		hyb_inline hyb_hd int64_t np_integer_of(float v) { return (int64_t)v; }
+		#endif
 		hyb_inline hyb_hd int64_t np_integer_of(thing v) { return np_as_integer(v); }
 		template <typename value_t>
 		hyb_inline hyb_hd int64_t np_integer_of(value_t v) { return np_as_integer(np_cell<value_t>::store(v)); }
@@ -2600,6 +2617,7 @@ namespace hybridizer
 				}
 			};
 
+			#if !defined(HYBPY_METAL_SINGLE)
 			template <>
 			struct pow<float, float, float> {
 				typedef float result_t;
@@ -2608,6 +2626,7 @@ namespace hybridizer
 					return hybpy_powf(a, b);
 				}
 			};
+			#endif
 
 			template <typename T, typename U, typename V>
 			struct lshift
@@ -3161,6 +3180,9 @@ namespace hybridizer
 				u.bits = 0x7ff8000000000000ULL;   // quiet NaN
 				return u.value;
 			}
+			#elif defined(HYBPY_METAL_SINGLE)
+			hyb_inline hyb_hd double inf() { return as_type<float>(0x7F800000U); }
+			hyb_inline hyb_hd double nan() { return as_type<float>(0x7FC00000U); }
 			#else
 			hyb_inline hyb_hd double inf() { return hybpy_f64(0x7FF0000000000000, 0); }
 			hyb_inline hyb_hd double nan() { return hybpy_f64(0x7FF8000000000000, 0); }

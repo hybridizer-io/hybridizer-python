@@ -79,6 +79,8 @@ struct thing
 	{
 		int _int;
 		long long _longlong;
+		float _single;          // Metal single precision, same payload offset
+		float _singleReIm[2];
 		double _double;
 		double _reim[2];
 		void* _ptr;

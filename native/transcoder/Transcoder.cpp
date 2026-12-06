@@ -374,11 +374,19 @@ TypedExpression Transcoder::ExpressNumericObject(PyObject* o)
 		// as Python spells it, 4.0 and 3.141592653589793 alike.
 		// A target that reads an unsuffixed literal as a float (Metal) is
 		// given the bits instead, which say the same number exactly.
-		if (_dialect->doubleFromBits != nullptr)
+		if (_dialect->realFromBits != nullptr)
 		{
 			unsigned long long bits;
-			::memcpy(&bits, &value, sizeof(bits));
-			::snprintf(buffer, 1024, _dialect->doubleFromBits, bits);
+			if (_dialect->singlePrecision)
+			{
+				const float rounded = static_cast<float>(value);
+				uint32_t singleBits;
+				::memcpy(&singleBits, &rounded, sizeof(singleBits));
+				bits = singleBits;
+			}
+			else
+				::memcpy(&bits, &value, sizeof(bits));
+			::snprintf(buffer, 1024, _dialect->realFromBits, bits);
 			res._value = std::string(buffer);
 			return res;
 		}
@@ -1015,6 +1023,8 @@ TypedExpression Transcoder::ExpressSharedBinding(const std::string& name,
 	if (cell == nullptr)
 		ThrowNotImplemented("shared memory of numpy." + dtypename +
 			", which is not a dtype a kernel can hold");
+	if (_dialect->singlePrecision && (dtypename == "float64"))
+		ThrowNotImplemented("shared memory of numpy.float64 with Metal precision='single'; use numpy.float32");
 
 	// -- the count, which has to be a literal
 	expr_ty count = (expr_ty)(args->elements[1]);

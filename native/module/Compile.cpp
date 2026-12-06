@@ -11,6 +11,7 @@
 #include "core/Errors.h"
 
 #include "runtime/Backend.h"
+#include "backends/metal/MetalDialect.h"
 
 // The marshaller assembles a variable-rank numpyndarray as bytes.
 #include <algorithm>
@@ -83,18 +84,40 @@ static PyObject* Transcode(PyObject* method, const TargetDialect* dialect, const
 	HYB_CATCH_ALL(where)
 }
 
-// processfunction(function, target=None): for the backend in use, or `target`'s
+// processfunction(function, target=None, precision=None): for the backend in
+// use, or `target`'s, with an optional Metal precision selection.
 PyObject* hybridizer_processfunction(PyObject* self, PyObject* args, PyObject* kwargs)
 {
-	static const char* keywords[] = { "function", "target", nullptr };
+	static const char* keywords[] = { "function", "target", "precision", nullptr };
 	PyObject* method;
 	PyObject* target = nullptr;
-	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|O:processfunction",
-			const_cast<char**>(keywords), &method, &target))
+	PyObject* precision = Py_None;
+	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|OO:processfunction",
+			const_cast<char**>(keywords), &method, &target, &precision))
 		return nullptr;
 	const TargetDialect* dialect = DialectArgument(target);
 	if (dialect == nullptr)
 		return nullptr;
+	if (precision != Py_None)
+	{
+		if (!PyUnicode_Check(precision))
+		{
+			PyErr_SetString(PyExc_TypeError, "precision must be 'single', 'double', or None");
+			return nullptr;
+		}
+		const bool single = (PyUnicode_CompareWithASCIIString(precision, "single") == 0);
+		if (!single && (PyUnicode_CompareWithASCIIString(precision, "double") != 0))
+		{
+			PyErr_SetString(PyExc_ValueError, "precision must be 'single', 'double', or None");
+			return nullptr;
+		}
+		if (::strcmp(dialect->name, "metal") != 0)
+		{
+			PyErr_SetString(PyExc_ValueError, "precision selection requires the Metal target");
+			return nullptr;
+		}
+		dialect = hybpy::MetalDialect(single);
+	}
 	return Transcode(method, dialect, "processfunction");
 }
 
@@ -103,6 +126,13 @@ const char* KernelTarget(PyObject* kernel)
 {
 	PyObject* target = PyDict_GetItemString(kernel, "target");
 	return ((target != nullptr) && PyUnicode_Check(target)) ? PyUnicode_AsUTF8(target) : nullptr;
+}
+
+bool KernelSinglePrecision(PyObject* kernel)
+{
+	PyObject* precision = PyDict_GetItemString(kernel, "precision");
+	return (precision != nullptr) && PyUnicode_Check(precision) &&
+		(PyUnicode_CompareWithASCIIString(precision, "single") == 0);
 }
 
 // A kernel transcoded for another backend than the one in use, transcoded
@@ -114,6 +144,12 @@ bool MatchActiveBackend(PyObject* kernel, const char* where)
 {
 	hybpy::Backend& backend = hybpy::ActiveBackend();
 	const char* target = KernelTarget(kernel);
+	if (KernelSinglePrecision(kernel) && (::strcmp(backend.name(), "metal") != 0))
+	{
+		PyErr_Format(PyExc_ValueError, "%s: precision='single' requires the Metal backend, but the backend is %s",
+			where, backend.name());
+		return false;
+	}
 	if ((target == nullptr) || (::strcmp(target, backend.name()) == 0))
 		return true;
 	PyObject* function = PyDict_GetItemString(kernel, "function");

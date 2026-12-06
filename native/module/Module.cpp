@@ -295,7 +295,8 @@ static PyMethodDef HybridizerMethods[] = {
 	// ...
 	{"version",  hybridizer_version, METH_VARARGS, "Return version."},
 	{"processfunction", (PyCFunction)(void(*)(void))hybridizer_processfunction, METH_VARARGS | METH_KEYWORDS,
-		"processfunction(function, target=\"cuda\"): transcode a Python function to a kernel."},
+		"processfunction(function, target=None, precision=None): transcode a Python function to a kernel. "
+		"For Metal, precision may be 'double' (the default) or 'single'."},
 	{"processlambda", (PyCFunction)(void(*)(void))hybridizer_processlambda, METH_VARARGS | METH_KEYWORDS,
 		"processlambda(function, target=\"cuda\"): transcode a lambda to a device function."},
 	{"init", (PyCFunction)(void(*)(void))hybridizer_init, METH_VARARGS | METH_KEYWORDS,

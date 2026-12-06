@@ -21,7 +21,12 @@ struct Marshaller
 {
 	hybpy::Backend& backend;
 
-	explicit Marshaller(hybpy::Backend& b) : backend(b) {}
+	explicit Marshaller(hybpy::Backend& b, bool single = false)
+		: backend(b), singlePrecision(single) {}
+
+	const bool singlePrecision;
+	std::string parameterName = "?";
+	void CheckArrayPrecision(int dtype) const;
 
 	// Which way a parameter goes, from In[...] or Out[...] around its
 	// annotation: the kernel dict's "argdirections". Both ways unless it

@@ -465,10 +465,15 @@ whenever the header changes.
 Metal differs from CUDA in four ways that reach the core, and its prelude
 deals with them.
 
-- **No double.** Apple GPUs have no fp64 unit, so `double` is defined to
+- **No double.** Apple GPUs have no fp64 unit. By default, `double` is defined to
   `hyb_double`, IEEE-754 binary64 done in 64-bit integer arithmetic (see
   [The software double](#the-software-double)). The core and the generated
-  code keep writing `double`.
+  code keep writing `double`. With `processfunction(f, target="metal",
+  precision="single")`, arithmetic uses Metal float throughout the kernel and
+  its device functions. Argument slots still occupy 24 bytes. Python floats
+  in a tagged value use a four-byte payload and the two components of a
+  complex number use four bytes each. The launcher checks floating-point
+  array dtypes before dispatch, including arrays nested inside lists or tuples.
 - **Address spaces.** MSL 3.2, the language of macOS 15, wants one on every
   pointer and reference. Everything a `thing` can point at lives in `device`
   memory: the lists a kernel builds and its `shared()` buffers are carved out
@@ -483,6 +488,30 @@ deals with them.
 - **No trap, no 64-bit atomics, no `long long`.** A trap writes a code into
   the error cell and returns (see [Errors](#errors-on-the-device)). An
   atomic add on a float64 or int64 cell is reported as a `TypeError`.
+
+#### Precision on the 3×3 box blur
+
+The Python box blur sample, run with radius 1 on an Apple M5 Pro (macOS
+27.2.1), produced the times below for 2048 × 2048 pixels. Each column gives
+the median of 12 synchronous Python launches after three warmups. The
+variants rotate through the same launch order. Resident runs include dispatch
+and synchronization. The copy column also includes the transfers requested by
+`arrays="copy"` on host arrays.
+
+| Arithmetic | Input and output dtype | Resident | With copies |
+|---|---|---:|---:|
+| Emulated FP64 | float64 | 5.637 ms | 13.931 ms |
+| Emulated FP64 | float32 | 5.951 ms | 10.406 ms |
+| Native FP32 | float32 | 4.031 ms | 8.508 ms |
+
+All variants start with identical pixel values drawn in float32. At fixed
+float32 storage, FP32 arithmetic speeds up the resident launch by 1.48×.
+Every FP32 pixel matched the NumPy FP32 blur, including the clamped edges.
+The maximum absolute difference from the NumPy FP64 blur was 1.52 × 10⁻⁷
+on inputs in [0, 1). The benchmark uses the sample's unannotated Python
+kernel with a runtime radius.
+
+Run `PYTHONPATH=src python tests/gpu/metal_blur.py` to reproduce the comparison.
 
 ### Intrinsics
 

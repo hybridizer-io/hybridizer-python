@@ -38,10 +38,11 @@ struct TargetDialect
 
 	// --- Metal's -----------------------------------------------------------
 
-	// How a double literal is written from its IEEE-754 bits: a printf format
-	// taking one unsigned long long. Null writes Python's own digits; MSL
-	// reads an unsuffixed literal as a float, which would round 0.1.
-	const char* doubleFromBits;
+	// How a Python float literal is written from its selected IEEE-754 bits:
+	// a printf format taking one unsigned long long. Null writes Python's own
+	// digits. MSL reads an unsuffixed literal as a float and would round 0.1
+	// even in the binary64 variant.
+	const char* realFromBits;
 
 	// The thread context: the parameter every generated device function takes
 	// first, and the argument a call to one passes for it. Null where the
@@ -75,6 +76,9 @@ struct TargetDialect
 		const char* why;
 	};
 	const Refusal* refused;
+
+	// Metal's opt-in native binary32 Python float semantics.
+	bool singlePrecision = false;
 };
 
 // Why `d` refuses `name`, or null when it does not.
