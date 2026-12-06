@@ -2,7 +2,7 @@
 """The entry points the python backend has to see before the extension does.
 
 The extension knows CUDA, HIP and Metal; the python backend lives on this
-side (hybridizer/_interpreter.py). These six names are the extension's own,
+side (hybridizer/_interpreter.py). These seven names are the extension's own,
 wrapped: while the python backend is not the one in use, each calls through
 to the extension with its arguments untouched, and answers or raises what it
 does. Every other name of the extension is re-exported as it is, by the walk
@@ -16,7 +16,13 @@ in __init__.py.
     processfunction  transcodes for CUDA by default under the python backend.
     compile, launch  the python backend's own while it is in use; under a GPU
                      backend, a kernel only the python backend can run is
-                     refused by name.
+                     refused by name, and so is a device array it made.
+    device_array     the python backend's own while it is in use: the host's
+                     memory, in a hybridizer.python.DeviceArray.
+
+hybridizer.DeviceArray, the extension's type, is not wrapped: its methods
+belong to the backend that made the array, and only launch hands one to
+another backend, which the python backend's launch refuses.
 
 Which backend is in use: the last init()'s choice; before any init(), the
 python backend if HYBRIDIZER_BACKEND says python, else whatever the extension
@@ -30,6 +36,7 @@ import sys
 
 from . import _hybridizer as _native
 from . import _interpreter
+from . import python as _settings
 
 # "python" or "gpu" once init() has chosen; None before.
 _chosen = None
@@ -212,4 +219,33 @@ def launch(*args, **kwargs):
         _initialise_python("launch")
         return _interpreter.launch(args, kwargs)
     _refuse_python_only(args[0] if args else None, "launch")
-    return _from_the_extension(_native.launch, *args, **kwargs)
+    try:
+        return _from_the_extension(_native.launch, *args, **kwargs)
+    except RuntimeError as exc:
+        # The extension refuses the python backend's device array as an
+        # object it cannot marshal; said here, after the fact, so that a
+        # launch that is not refused pays nothing for it.
+        if ("no backend could be initialised" in str(exc)
+                or not any(_holds_python_device_array(value) for value in args[1:])):
+            raise
+        in_use = [row[0] for row in _native.devices() if row[5]]
+        raise RuntimeError("launch (marshalling): A device array argument was allocated under python, "
+                           "and the backend in use is %s: a device array is only usable under the "
+                           "backend it was allocated in" % (in_use[0] if in_use else "a GPU's")) from None
+
+
+def _holds_python_device_array(value):
+    if isinstance(value, _settings.DeviceArray):
+        return True
+    if isinstance(value, (list, tuple)):
+        return any(_holds_python_device_array(item) for item in value)
+    return False
+
+
+@_wraps(_native.device_array, "Under the python backend the device is the host: the array is a "
+                              "hybridizer.python.DeviceArray, with the same attributes and methods.")
+def device_array(*args, **kwargs):
+    if python_in_use():
+        _initialise_python("device_array")
+        return _interpreter.device_array(*args, **kwargs)
+    return _from_the_extension(_native.device_array, *args, **kwargs)

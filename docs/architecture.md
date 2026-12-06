@@ -408,7 +408,9 @@ result = buf.to_host()                  # a new numpy array with what is there n
   to the old context rather than freed under one that does not own it, until
   the process ends. HIP keeps each device's primary context, so a device
   array stays usable across an `init` on the same device, and is refused on
-  another. Metal has one device for the life of the process.
+  another. Metal has one device for the life of the process. The python
+  backend's device arrays are host memory, and refused by the others (see
+  [The python backend](#the-python-backend)).
 - `_transfer_info()` (internal) counts a device array's own copies with
   `launch`'s: `device_array` and `copy_from` to the device, `to_host` back.
   That is how the tests see that a launch given only device arrays moves
@@ -650,9 +652,10 @@ then says that it exists. `backends()` lists it last, always usable;
 `devices()` lists its one device, the interpreter, with the machine's memory.
 What only it has is in `hybridizer.python`. Its code is in
 `src/hybridizer/_interpreter.py`, and `src/hybridizer/_dispatch.py` wraps the
-six entry points it has to see first (`init`, `backends`, `devices`,
-`processfunction`, `compile`, `launch`), each calling straight through to the
-extension when another backend is in use. There is no C++ for it.
+seven entry points it has to see first (`init`, `backends`, `devices`,
+`processfunction`, `compile`, `launch`, `device_array`), each calling straight
+through to the extension when another backend is in use. There is no C++ for
+it.
 
 **It refuses what the transcoder refuses.** `processfunction` still
 transcodes, for CUDA unless `target=` names another, and raises the
@@ -680,6 +683,36 @@ one is an input under `arrays="copy"` (the kernel writes into a copy of its
 own) and written through under `"map"`, as on a device. A list is handed
 over as itself, its numpy scalars turned into Python numbers, as a device's
 read-back leaves it; a tuple is a new tuple.
+
+**In and Out** mean what they mean on a device, read from the kernel dict's
+`argdirections`. Under `arrays="copy"` an array whose memory a device would
+not bring back -- an `In` or a read-only array, unless a view of the same
+memory passed for a parameter that is neither overlaps it -- is an input: the
+kernel writes into a copy of its own. The same array passed as an `In` and as
+an `Out`, or views of it, are one range, which comes back: the kernel works
+in the caller's memory. An `In` list is not read back, in either mode, nor
+anything it holds. `Out` given a number, a tuple or a read-only array is
+refused by `launch`, naming the parameter, in the extension's words. Mapped,
+a direction changes nothing. Under strict, the default, a store into an `In`
+parameter is refused by `processfunction`, which transcodes.
+
+**Device arrays** are the host's memory, which is this backend's device
+memory: `device_array(a)` copies `a`'s cells once, contiguous, into a numpy
+array of its own, held by a `hybridizer.python.DeviceArray`. It has the
+attributes and methods of the extension's `DeviceArray` and their meaning --
+a snapshot; `launch` hands the kernel its cells, in either mode and whatever
+`In` or `Out` say, so what a launch writes is there for the next;
+`to_host()` is a new array, `copy_from(a)` writes it again, `free()` lets it
+go -- and the same refusals in the same words: `arrays="map"`, what `launch`
+refuses in an array, another shape or dtype for `copy_from`, a typed
+parameter given another dtype, use after `free()`. A device array belongs to
+the backend that made it, as on the GPUs: a GPU backend's `launch` refuses
+this backend's, saying it was allocated under python, and this backend's
+`launch` refuses a GPU backend's, saying which backend allocated it, rather
+than read device memory with a GPU's copy. Their methods are their own
+backend's: a `hybridizer.python.DeviceArray` needs none, and works under any;
+a `hybridizer.DeviceArray` talks to the GPU backend that made it, which
+`init("python")` leaves as it was.
 
 ### Threads
 
@@ -756,11 +789,28 @@ Where they differ, the python backend does what Python does:
   one thread runs to its barrier, or its end, before the next starts. A
   kernel with a race may give another answer here, which is the point:
   `tests/gpu/gpu_endtoend.py` has one, recorded (`from_the_end`).
+- **An `Out` array is handed over as itself** under `arrays="copy"`: the
+  kernel sees what the caller's array held, and a cell it does not write
+  keeps the caller's value. A device does not send an `Out` array, and such
+  a cell comes back as whatever the device memory held. A kernel that reads
+  an `Out` cell before writing it, or does not write them all, is wrong on a
+  device and is not caught here.
+- **Nothing is copied to a device**, so `_transfer_info()` counts nothing,
+  and views of one array that are all inputs get a copy each where a device
+  copies their range once: a kernel that writes one, through a device
+  function, does not see it through the other.
+- **A kernel kept with strict off has no `argdirections`**: the transcoder
+  refused it before recording them. Its `In` and `Out` are not read, and it
+  goes both ways, as a kernel dict without the key does on a device; a store
+  into an `In` parameter, which is what strict refuses, runs.
+- **A device array made here is not a `hybridizer.DeviceArray`**, the
+  extension's type, which cannot be derived from: `isinstance` with
+  `hybridizer.python.DeviceArray` names it.
 
 `tests/gpu/coverage.py`, `gpu_endtoend.py` and `auto_backend.py` run under
 it with `HYBRIDIZER_BACKEND=python`, and each difference a stage meets is
 recorded at the bottom of `gpu_endtoend.py` with its reason; the coverage
-record holds as it is: the 189 of 223 cases it records as running on CUDA
+record holds as it is: the 194 of 235 cases it records as running on CUDA
 run, and the others fail or are refused as recorded.
 
 ### Debugging a kernel
@@ -876,9 +926,9 @@ headers.
 | `src/hybridizer/__init__.py` | The package; points the loader at NVRTC (pip's or a toolkit's) before loading the binary |
 | `src/hybridizer/intrinsics.py` | The intrinsics a kernel imports, re-exported as `hybridizer.threadIdx`... |
 | `src/hybridizer/cuda.py` | What only the CUDA backend has: `initcuda`, `cudajitcode`, `ptxlinkcode` |
-| `src/hybridizer/python.py` | What only the python backend has: `strict`, `order`, `seed`, `free_running`, `only`, `options()`, `TranscodeWarning` |
-| `src/hybridizer/_interpreter.py` | The python backend: a launch's arguments, the schedules, what a thread raised |
-| `src/hybridizer/_dispatch.py` | `init`, `backends`, `devices`, `processfunction`, `compile` and `launch`, wrapped so the python backend sees them first |
+| `src/hybridizer/python.py` | What only the python backend has: `strict`, `order`, `seed`, `free_running`, `only`, `options()`, `TranscodeWarning`, `DeviceArray` |
+| `src/hybridizer/_interpreter.py` | The python backend: a launch's arguments and their directions, device arrays, the schedules, what a thread raised |
+| `src/hybridizer/_dispatch.py` | `init`, `backends`, `devices`, `processfunction`, `compile`, `launch` and `device_array`, wrapped so the python backend sees them first |
 | `src/hybridizer/include/` | The runtime headers: `hybpython.core.h`, shared, behind a prelude per target (`hybpython.cuda.h`, `.hip.h`, `.metal.h`); `hyb_double.metal.h` is binary64 in software for Metal |
 | `samples` | Runnable, self-checking samples |
 | `docs` | This file; `docs/design/` keeps the working notes the backends were planned from |
@@ -916,7 +966,7 @@ chooses one, and `HYBRIDIZER_BACKEND=python` runs them with no GPU at all.
 | `tests/gpu/gpu_endtoend.py` | Whole kernels, end to end, against numpy | A GPU |
 | `tests/gpu/auto_backend.py` | The backend and device chosen without `init`, kernels transcoded again for another backend, `devices()` | A GPU |
 | `tests/gpu/coverage.py` | One small kernel per language construct, each recorded as working or refused, per backend | A GPU |
-| `tests/python/python_backend.py` | What only the python backend has: its schedules, barriers, shared memory and atomics on the host, its strictness, a kernel dict taken to a GPU and back, pdb | The extension; a GPU too for the round trip |
+| `tests/python/python_backend.py` | What only the python backend has: its schedules, barriers, shared memory and atomics on the host, its strictness, In and Out and device arrays on the host, a kernel dict and device arrays taken to a GPU and back, pdb | The extension; a GPU too for the round trips |
 | `tests/verify.py` | All of the above, plus the header compiled offline by `nvcc` for host and device | A CUDA toolkit and GPU |
 | `tests/source/ptx_equiv.py` | The PTX of every kernel, to compare two trees when the runtime header changes | A CUDA GPU |
 | `samples/run_all.py` | The seven samples; one a GPU cannot run says why and is skipped | A GPU, or `HYBRIDIZER_BACKEND=python` |

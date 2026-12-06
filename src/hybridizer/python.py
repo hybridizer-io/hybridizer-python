@@ -75,17 +75,99 @@ An exception in a kernel is what it is on a device: the first thread to raise
 is recorded, the others run on, and launch raises it once they are done, with
 which thread raised and where in the message. Its traceback is the thread's,
 so it points at the kernel's lines, and pdb.pm() goes there.
+
+In and Out mean here what they mean on a device. Under arrays="copy" an In
+array, or a read-only one, is an input: the kernel is handed a copy of its
+own, which is not brought back, unless a view of the same memory passed for
+a parameter that is neither comes back. An Out array is handed over as
+itself, so the kernel sees what it held, where a device would not have sent
+it. An In list is not read back, in either mode. Out given what cannot come
+back -- a number, a tuple, a read-only array -- is refused by launch in the
+extension's words.
+
+device_array(a) under this backend makes a DeviceArray of this module: a's
+cells copied once into memory of the host's own, which is this backend's
+device memory, with the extension's DeviceArray's attributes and methods.
+Each backend's device arrays are refused by the other's launch.
 """
 
 import contextlib
 
-__all__ = ["TranscodeWarning", "free_running", "only", "options", "order",
-           "seed", "strict"]
+__all__ = ["DeviceArray", "TranscodeWarning", "free_running", "only", "options",
+           "order", "seed", "strict"]
 
 
 class TranscodeWarning(UserWarning):
     """A kernel the transcoder refused, kept for the python backend because
     hybridizer.python.strict is off. The message is the transcoder's."""
+
+
+class DeviceArray(object):
+    """What hybridizer.device_array(a) makes under the python backend.
+
+    a's cells copied once, contiguous and in C order, into a numpy array of
+    the host's own -- this backend's device memory is the host's -- with the
+    attributes and methods of hybridizer.DeviceArray, and their meaning: a
+    snapshot, which launch hands to the kernel as it is, in either arrays=
+    mode and whatever In or Out say, so that what one launch writes is there
+    for the next; to_host() is a new numpy array, copy_from(a) writes it again
+    from an array of the same shape and dtype, free() lets the memory go.
+
+    It is not a hybridizer.DeviceArray, which is the extension's own type and
+    cannot be derived from. A GPU backend's launch refuses it, and this
+    backend's launch refuses theirs, each saying why: their memory is not the
+    same. Its methods need no backend, and work whichever one is in use.
+    """
+
+    __slots__ = ("_cells", "_shape", "_dtype", "_nbytes")
+
+    backend = "python"
+    device = 0
+
+    def __new__(cls, *args, **kwargs):
+        raise TypeError("cannot create 'hybridizer.python.DeviceArray' instances; "
+                        "hybridizer.device_array(a) makes them")
+
+    @classmethod
+    def _holding(cls, cells):
+        array = object.__new__(cls)
+        array._cells = cells
+        array._shape = cells.shape
+        array._dtype = cells.dtype
+        array._nbytes = cells.nbytes
+        return array
+
+    shape = property(lambda self: self._shape, doc="The shape of the array it was made from.")
+    dtype = property(lambda self: self._dtype, doc="The numpy dtype of its cells.")
+    ndim = property(lambda self: len(self._shape), doc="The number of axes.")
+    nbytes = property(lambda self: self._nbytes, doc="The bytes it holds.")
+
+    def _usable(self, where):
+        if self._cells is None:
+            raise RuntimeError("%s: this device array has been freed" % where)
+        return self._cells
+
+    def to_host(self):
+        """A new numpy array with what the device array holds now."""
+        return self._usable("to_host").copy()
+
+    def copy_from(self, a):
+        """Copy a numpy array of the same shape and dtype into the device array."""
+        from . import _interpreter
+
+        _interpreter.copy_into(self._usable("copy_from"), a)
+
+    def free(self):
+        """Let the memory go now; the array cannot be used afterwards. A second
+        free() does nothing."""
+        self._cells = None
+
+    def __repr__(self):
+        from . import _interpreter
+
+        return "DeviceArray(shape=%s, dtype=%s, backend='python'%s)" % (
+            _interpreter.shape_text(self._shape), _interpreter.dtype_name(self._dtype),
+            ", freed" if self._cells is None else "")
 
 
 strict = None

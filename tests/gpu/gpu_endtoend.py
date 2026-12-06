@@ -1513,7 +1513,7 @@ def transferred(k, *args, **options):
 
 
 def expect(what, got, want):
-    if got != want:
+    if got != here("transfers", want, (0, 0)):
         raise AssertionError("%s: %r bytes (to the device, back), expected %r" % (what, got, want))
 
 
@@ -1664,7 +1664,7 @@ def run_device_arrays():
     # Made once: a snapshot of x, which stays x's own afterwards.
     x = numpy.arange(float(n))
     dx = counted("device_array", (size, 0), lambda: hybridizer.device_array(x))
-    if not isinstance(dx, hybridizer.DeviceArray):
+    if not isinstance(dx, here("DeviceArray", hybridizer.DeviceArray, hybridizer.python.DeviceArray)):
         raise AssertionError("device_array made a %s" % type(dx).__name__)
     got = (dx.shape, str(dx.dtype), dx.ndim, dx.nbytes, dx.backend)
     if got != ((n,), "float64", 1, size, BACKEND):
@@ -1753,10 +1753,11 @@ def run_device_arrays():
                            "NDArray[float32] was given a device array of float64",
                            lambda: k.launch((1, 1), (16, 1), 16, hybridizer.device_array(numpy.zeros(16)),
                                             dst, counts))
-    refused += refused_with("a two-axis device array for a one-axis subscript", "annotation",
+    refused += refused_with("a two-axis device array for a one-axis subscript",
+                            here("rank", "annotation", "with a sequence"),
                             lambda: k.launch((1, 1), (16, 1), 16,
                                              hybridizer.device_array(numpy.zeros((16, 2), numpy.float32)),
-                                             dst, counts), TypeError)
+                                             dst, counts), here("rank", TypeError, ValueError))
 
     # What launch refuses, device_array refuses, in the same words; and what
     # is not available yet is refused by name.
@@ -1793,8 +1794,8 @@ def run_device_arrays():
     for _ in range(200):
         hybridizer.device_array(numpy.zeros(1 << 17))
         hybridizer.device_array(numpy.zeros(1 << 17)).free()
-    grown = device_memory_used() - before
-    if grown > 8:
+    grown = None if before is None else device_memory_used() - before
+    if grown is not None and grown > 8:
         raise AssertionError("device memory grew by %d MiB over 400 device arrays of 1 MiB" % grown)
 
     # A second init: under CUDA a new context, in which the array is refused,
@@ -1815,8 +1816,8 @@ def run_device_arrays():
             raise AssertionError("a device array after a second init: %s" % (total.to_host()[:4],))
     import gc
     gc.collect()
-    return "launches moved nothing; %d dtypes; %d refusals; %+d MiB over 400 arrays" % (
-        len(dtypes), refused, grown)
+    return "launches moved nothing; %d dtypes; %d refusals; %s over 400 arrays" % (
+        len(dtypes), refused, "leak check skipped" if grown is None else "%+d MiB" % grown)
 
 
 # --------------------------------------------------------------------------
@@ -1835,6 +1836,13 @@ COMPILED = {"python": ("source", "boundscheck")}
 PYTHON = {
     "leaks": "no device memory to leak",
     "module cache": "no module is loaded: the function runs as it is",
+    "transfers": "nothing is copied to a device or back: the kernel is handed the caller's "
+                 "arrays, or a copy of its own for an input that does not come back, and "
+                 "_transfer_info() counts none of it; what In and Out do is checked by the "
+                 "arrays' contents",
+    "DeviceArray": "a device array made here is a hybridizer.python.DeviceArray, which holds "
+                   "host memory; hybridizer.DeviceArray is the extension's type, which "
+                   "cannot be derived from",
     # The kernel's semantics, which are Python's here.
     "n * n": "Python's integers are unbounded: n * n is past 2**64, which an int64 cell "
              "cannot hold, so thread 0 raises OverflowError there, before it sets its "

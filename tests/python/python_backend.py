@@ -25,6 +25,7 @@ import traceback
 import warnings
 
 import numpy
+from numpy.typing import NDArray
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(os.path.dirname(os.path.dirname(HERE)), "src")
@@ -33,8 +34,8 @@ if SRC not in sys.path:
 
 import hybridizer  # noqa: E402
 import hybridizer.python as hp  # noqa: E402
-from hybridizer import (atomic_add, blockDim, blockIdx, gridDim, shared,  # noqa: E402
-                        syncthreads, threadIdx)
+from hybridizer import (In, Out, atomic_add, blockDim, blockIdx, gridDim,  # noqa: E402
+                        shared, syncthreads, threadIdx)
 from hybridizer import _interpreter  # noqa: E402
 
 FAILURES = []
@@ -178,11 +179,48 @@ def thirds(s, out, values):
     out[1] = values[1] * 2
 
 
+def add_typed(n: int, a: NDArray[numpy.float64], b):
+    k = threadIdx.x
+    if k < n:
+        b[k] = a[k]
+
+
 def add_into(n: int, a, b):
     k = threadIdx.x + blockIdx.x * blockDim.x
     if k < n:
         b[k] = a[k] + 1.0
         a[k] = -1.0
+
+
+def _store(a, k, v):
+    a[k] = v
+    return 0
+
+
+def doubled(n: int, x: In, y: Out):
+    # x written through a device function, which the transcoder does not follow.
+    k = threadIdx.x
+    if k < n:
+        y[k] = 2.0 * x[k]
+        _store(x, k, -1.0)
+
+
+def peek_out(n: int, y: Out):
+    k = threadIdx.x
+    if k < n:
+        y[k] = y[k] + 1.0
+
+
+def first_of_two(xs, out):
+    k = threadIdx.x
+    out[k] = xs[0][k] + xs[1][k]
+    _store(xs[0], k, -1.0)
+
+
+def first_of_two_in(xs: In, out):
+    k = threadIdx.x
+    out[k] = xs[0][k] + xs[1][k]
+    _store(xs[0], k, -1.0)
 
 
 def _barrier_helper(x):
@@ -650,6 +688,133 @@ def check_arguments():
     if not (a == -1.0).all() or a.flags.writeable:
         raise AssertionError("map: a %s, writeable %s" % (a, a.flags.writeable))
     return "%d refusals, numpy scalars, a list, read-only inputs" % (len(refusals) + 3)
+
+
+def refused(what, said, action, kind=Exception):
+    try:
+        action()
+    except kind as exc:
+        if said not in str(exc):
+            raise AssertionError("%s refused as: %s" % (what, exc))
+        return 1
+    raise AssertionError("%s was accepted" % what)
+
+
+@check("In and Out: what a device would bring back, and only that")
+def check_directions():
+    hc = kernel(doubled)
+    # Copied, x is an input: what the kernel writes into it is not brought
+    # back. Mapped, it is the caller's memory.
+    for mode, after in (("copy", [0.0, 1.0, 2.0, 3.0]), ("map", [-1.0] * 4)):
+        x, y = numpy.arange(4.0), numpy.zeros(4)
+        launch(hc, (1, 1), (4, 1), 4, x, y, arrays=mode)
+        if list(x) != after or list(y) != [0.0, 2.0, 4.0, 6.0]:
+            raise AssertionError("%s: x %s, y %s" % (mode, x, y))
+    # One array as In and as Out is one range, which comes back.
+    a = numpy.arange(4.0)
+    launch(hc, (1, 1), (4, 1), 4, a, a, arrays="copy")
+    if list(a) != [-1.0] * 4:
+        raise AssertionError("one array, In and Out: %s" % a)
+    # A read-only view of an Out array's memory comes back with it: written
+    # through for the launch, read-only again after.
+    base = numpy.arange(4.0)
+    view = base.view()
+    view.flags.writeable = False
+    launch(hc, (1, 1), (4, 1), 4, view, base, arrays="copy")
+    if list(base) != [-1.0] * 4 or view.flags.writeable:
+        raise AssertionError("a read-only In view of an Out array: %s, writeable %s"
+                             % (base, view.flags.writeable))
+    # An In list is not read back, nor what it holds; copied, its arrays are
+    # inputs too.
+    xs, out = [numpy.arange(4.0), numpy.ones(4)], numpy.zeros(4)
+    first = xs[0]
+    launch(kernel(first_of_two_in), (1, 1), (4, 1), xs, out, arrays="copy")
+    if xs[0] is not first or list(first) != [0.0, 1.0, 2.0, 3.0] or list(out) != [1.0, 2.0, 3.0, 4.0]:
+        raise AssertionError("an In list: %s, out %s" % (xs, out))
+    # Out is handed over as itself: the kernel sees what the array held,
+    # where a device would not have sent it (docs/architecture.md).
+    y = numpy.full(4, 5.0)
+    launch(kernel(peek_out), (1, 1), (4, 1), 4, y, arrays="copy")
+    if list(y) != [6.0] * 4:
+        raise AssertionError("an Out array read before it is written: %s" % y)
+    # Out refused where nothing comes back, in the extension's words.
+    ro = numpy.zeros(4)
+    ro.flags.writeable = False
+    count = 0
+    for given, said in ((2.5, "Parameter 3 is annotated Out and was given a float, which nothing is "
+                              "copied back into; Out is for an array or a list"),
+                        (numpy.float32(1.0), "was given a numpy.float32, which"),
+                        (numpy.zeros(()), "was given a numpy.ndarray, which"),
+                        ((1.0,), "was given a tuple, which"),
+                        (ro, "Parameter 3 is annotated Out and was given a read-only array, which is "
+                             "never copied back; make it writeable, or remove Out")):
+        count += refused(repr(given), said,
+                         lambda: launch(hc, (1, 1), (4, 1), 4, numpy.zeros(4), given), RuntimeError)
+    return "copied and mapped, one range, read-only views, lists; %d refusals" % count
+
+
+@check("device arrays: the host's memory, and kept to their backend")
+def check_device_arrays():
+    hc = kernel(doubled)
+    moved = hybridizer._hybridizer._transfer_info()
+    d = hybridizer.device_array(numpy.arange(8.0)[::2])
+    if type(d) is not hp.DeviceArray or (d.shape, str(d.dtype), d.ndim, d.nbytes, d.backend,
+                                         d.device) != ((4,), "float64", 1, 32, "python", 0):
+        raise AssertionError("made %r" % (d,))
+    if repr(d) != "DeviceArray(shape=(4,), dtype=float64, backend='python')":
+        raise AssertionError("repr %r" % (d,))
+    # In and Out change nothing for it: what the kernel writes stays, copied
+    # or mapped, and the same device array twice is the same memory.
+    y = hybridizer.device_array(numpy.zeros(4))
+    launch(hc, (1, 1), (4, 1), 4, d, y, arrays="copy")
+    if list(d.to_host()) != [-1.0] * 4 or list(y.to_host()) != [0.0, 4.0, 8.0, 12.0]:
+        raise AssertionError("In and Out device arrays: %s %s" % (d.to_host(), y.to_host()))
+    d.copy_from(numpy.arange(4.0))
+    launch(hc, (1, 1), (4, 1), 4, d, d, arrays="map")
+    if list(d.to_host()) != [-1.0] * 4:
+        raise AssertionError("one device array twice: %s" % d.to_host())
+    # In a list it is its cells for the launch, and itself again after.
+    d.copy_from(numpy.arange(4.0))
+    pair, out = [d, numpy.ones(4)], numpy.zeros(4)
+    launch(kernel(first_of_two), (1, 1), (4, 1), pair, out)
+    if pair[0] is not d or list(out) != [1.0, 2.0, 3.0, 4.0] or list(d.to_host()) != [-1.0] * 4:
+        raise AssertionError("in a list: %r, out %s" % (pair[0], out))
+    if hybridizer._hybridizer._transfer_info() != moved:
+        raise AssertionError("the extension copied something for the python backend")
+    count = refused("DeviceArray()", "cannot create", lambda: hp.DeviceArray(), TypeError)
+    d.free()
+    d.free()
+    for what, action in (("to_host", d.to_host), ("copy_from", lambda: d.copy_from(numpy.zeros(4))),
+                         ("launch", lambda: launch(hc, (1, 1), (4, 1), 4, d, numpy.zeros(4)))):
+        count += refused(what, "has been freed", action, RuntimeError)
+    if repr(d) != "DeviceArray(shape=(4,), dtype=float64, backend='python', freed)":
+        raise AssertionError("freed, repr %r" % (d,))
+
+    other = gpu()
+    if other is None:
+        return "%d refusals; no GPU here for the other backend's" % count
+    mine = hybridizer.device_array(numpy.arange(4.0))
+    hybridizer.init(other)
+    try:
+        theirs = hybridizer.device_array(numpy.zeros(4))
+        count += refused("python's under " + other, "A device array argument was allocated under "
+                         "python, and the backend in use is %s: a device array is only usable under "
+                         "the backend it was allocated in" % other,
+                         lambda: launch(hybridizer.compile(hybridizer.processfunction(doubled)),
+                                        (1, 1), (4, 1), 4, [mine], numpy.zeros(4)), RuntimeError)
+        if list(mine.to_host()) != [0.0, 1.0, 2.0, 3.0]:
+            raise AssertionError("to_host under %s: %s" % (other, mine.to_host()))
+        hybridizer.init("python")
+        count += refused(other + "'s under python", "A device array argument was allocated under %s, "
+                         "and the backend in use is python: a device array is only usable under the "
+                         "backend it was allocated in" % other,
+                         lambda: launch(hc, (1, 1), (4, 1), 4, theirs, numpy.zeros(4)), RuntimeError)
+        count += refused(other + "'s typed, under python", "allocated under %s" % other,
+                         lambda: launch(kernel(add_typed), (1, 1), (4, 1), 4, theirs, numpy.zeros(4)),
+                         RuntimeError)
+    finally:
+        hybridizer.init("python")
+    return "%d refusals, %s's among them" % (count, other)
 
 
 @check("loop or threads: the barrier is found where it is")

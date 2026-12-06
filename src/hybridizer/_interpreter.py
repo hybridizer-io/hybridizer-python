@@ -6,8 +6,9 @@ order -- the launch's arguments checked and refused as launch refuses them
 (native/module/Launch.cpp, native/runtime/Marshaller.cpp), the kernel run,
 the first exception a thread raised raised again once every thread is done
 -- with the function processfunction kept in the kernel dict standing in for
-the compiled image. The settings are in hybridizer/python.py, and what each
-one means is said there.
+the compiled image, and the host's memory for the device's: a device array
+(device_array) holds a numpy array of its own. The settings are in
+hybridizer/python.py, and what each one means is said there.
 
 The intrinsics (hybridizer/intrinsics.py) find the GPU thread they are
 called from in intrinsics._device.thread, which this module sets on whichever
@@ -140,30 +141,72 @@ def _arrays_keyword(kwargs):
 
 
 @contextlib.contextmanager
-def _read_only_arrays(values, copy):
-    """A read-only array as a device sees it (docs/architecture.md, "4.
-    launch"). Copied, it is an input: the kernel writes into a copy of its
-    own, which is not brought back. Mapped, the flag changes nothing: the
-    kernel writes into it, so it is made writable for the launch where numpy
-    allows it, and read-only again after."""
+def _arrays_as_a_device_sees_them(values, copy, directions, held):
+    """The kernel's numpy arguments as a device sees them (docs/architecture.md,
+    "4. launch"), `values` changed in place for the length of the launch.
+
+    Copied, an array whose memory does not come back is an input: the kernel
+    writes into a copy of its own. Its memory comes back when the array, or a
+    view passed for another parameter whose memory overlaps it, is writable
+    and not In -- the device's rule for views merged into one range. An Out
+    array is handed over as itself: there is nothing here that is not the
+    caller's memory, so the kernel sees what it held.
+
+    Mapped, a direction changes nothing, and neither does the read-only flag:
+    the kernel writes into the caller's memory. So does a read-only array
+    whose memory comes back when copied. Such an array is made writable for
+    the launch where numpy allows it, and read-only again after.
+
+    `held` is the ids of the device arrays' cells, which are what they are.
+    """
     numpy = sys.modules.get("numpy")
     flipped = []
     try:
-        for k, value in enumerate(values):
-            if numpy is None or not isinstance(value, numpy.ndarray) or value.flags.writeable:
-                continue
-            if copy:
-                values[k] = value.copy()
-                continue
-            try:
-                value.flags.writeable = True
-            except ValueError:          # memory numpy will not write, a bytes object's
-                continue
-            flipped.append(value)
+        if numpy is not None:
+            arrays = [k for k, value in enumerate(values)
+                      if isinstance(value, numpy.ndarray) and id(value) not in held]
+            back = _brought_back(values, arrays, directions, numpy) if copy else None
+            copies = {}
+            for k in arrays:
+                value = values[k]
+                if back is not None and k not in back:
+                    # One copy for one array passed twice, as one range.
+                    if id(value) not in copies:
+                        copies[id(value)] = value.copy()
+                    values[k] = copies[id(value)]
+                    continue
+                if value.flags.writeable:
+                    continue
+                try:
+                    value.flags.writeable = True
+                except ValueError:      # memory numpy will not write, a bytes object's
+                    continue
+                flipped.append(value)
         yield
     finally:
         for value in flipped:
             value.flags.writeable = False
+
+
+def _brought_back(values, arrays, directions, numpy):
+    """Of the arguments at `arrays`, those whose memory a copied launch brings
+    back: each that overlaps, through any chain of overlapping arguments, one
+    that is writable and not In."""
+    parent = list(range(len(arrays)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a in range(len(arrays)):
+        for b in range(a + 1, len(arrays)):
+            if numpy.may_share_memory(values[arrays[a]], values[arrays[b]]):
+                parent[root(a)] = root(b)
+    writes = set(root(i) for i, k in enumerate(arrays)
+                 if values[k].flags.writeable and directions[k] != "in")
+    return set(k for i, k in enumerate(arrays) if root(i) in writes)
 
 
 def _launch_integer(value, name, low, high):
@@ -225,9 +268,10 @@ def _unbox(value):
     return value
 
 
-def _array_dtype(array):
+def _array_dtype(array, empty="there is no memory to map"):
     """The numpy name of an array's dtype, after the checks the marshaller
-    makes of any array (MapNumpyArray), in its order."""
+    makes of any array (NumpyArrayKind, then MapNumpyArray's empty axis), in
+    its order; device_array words the last one its own way."""
     if not 1 <= array.ndim <= 4:
         raise _Refused("A numpy argument has an unsupported number of axes")
     if not array.dtype.isnative:
@@ -237,8 +281,92 @@ def _array_dtype(array):
     if name is None:
         raise _Refused("A numpy argument has a dtype no kernel can hold: '%s'" % array.dtype.char)
     if 0 in array.shape:
-        raise _Refused("A numpy argument has an empty axis; there is no memory to map")
+        raise _Refused("A numpy argument has an empty axis; %s" % empty)
     return name
+
+
+def _type_name(kind):
+    """A type's name as the extension prints it (tp_name): a builtin's or a
+    class's own name, a C type's with its module -- numpy.float64."""
+    module = getattr(kind, "__module__", "builtins")
+    if module == "builtins" or getattr(kind, "__flags__", 0) & (1 << 9):   # a heap type
+        return kind.__name__
+    return "%s.%s" % (module, getattr(kind, "__qualname__", kind.__name__))
+
+
+# ---------------------------------------------------------------------------
+# device arrays: the host's memory is this backend's device memory
+# ---------------------------------------------------------------------------
+
+
+def dtype_name(dtype):
+    """A dtype as the extension names one in a message: float64, bool_."""
+    return _FORMATS.get((dtype.char, dtype.itemsize), "?")
+
+
+def shape_text(shape):
+    """A shape as the extension writes one: (4,), (2, 3)."""
+    if len(shape) == 1:
+        return "(%d,)" % shape[0]
+    return "(%s)" % ", ".join("%d" % n for n in shape)
+
+
+def _cells_of(a, where):
+    """a's dtype name, after the checks device_array and copy_from make of an
+    array (DeviceArray.cpp), raised as they raise them."""
+    numpy = sys.modules.get("numpy")
+    if numpy is None or not isinstance(a, numpy.ndarray):
+        raise TypeError("%s: a must be a numpy array, not %.100s" % (where, _type_name(type(a))))
+    try:
+        return _array_dtype(a, empty="there is no memory to copy to the device")
+    except _Refused as refusal:
+        raise RuntimeError("%s: %s" % (where, refusal.message)) from None
+
+
+def device_array(a, arrays="copy"):
+    """device_array under the python backend: a's cells copied once,
+    contiguous and in C order, into an array of the host's own, held by a
+    hybridizer.python.DeviceArray. The refusals are the extension's."""
+    if not (isinstance(arrays, str) and arrays == "copy"):
+        if isinstance(arrays, str) and arrays == "map":
+            raise ValueError('device_array: arrays="map", a device array that is a view of the host '
+                             'array, is not available yet; arrays="copy", the default, copies its '
+                             'cells once')
+        raise ValueError('device_array: arrays must be "copy", not %r' % (arrays,))
+    _cells_of(a, "device_array")
+    import numpy
+
+    return _settings.DeviceArray._holding(numpy.array(a, order="C", copy=True))
+
+
+def copy_into(cells, a):
+    """DeviceArray.copy_from under the python backend: a's cells into the
+    device array's, which keep their memory; a has their shape and dtype,
+    and may be laid out any way."""
+    given = _cells_of(a, "copy_from")
+    if given != dtype_name(cells.dtype) or a.shape != cells.shape:
+        raise ValueError("copy_from: the array is %s of shape %s, and this device array holds %s "
+                         "of shape %s" % (given, shape_text(a.shape), dtype_name(cells.dtype),
+                                          shape_text(cells.shape)))
+    cells[...] = a
+
+
+def _device_cells(value):
+    """The cells a device array argument is handed to the kernel as -- its
+    own, which is what a device does -- or a refusal in the marshaller's
+    words: one that was freed, or one of a GPU backend's, which holds device
+    memory this backend cannot read without a GPU's copy."""
+    if isinstance(value, _settings.DeviceArray):
+        if value._cells is None:
+            raise _Refused("A device array argument has been freed")
+        return value._cells
+    raise _Refused("A device array argument was allocated under %s, and the backend in use is "
+                   "python: a device array is only usable under the backend it was allocated in"
+                   % value.backend)
+
+
+def _is_device_array(value):
+    return isinstance(value, (_settings.DeviceArray, _native.DeviceArray))
 
 
 def _as_thing(value, writes):
@@ -246,9 +374,10 @@ def _as_thing(value, writes):
 
     A list is handed over as itself, so that what the kernel writes into it
     is there afterwards, as the device's copy is read back into it; its numpy
-    scalars become the Python numbers that read-back would leave (in
-    `writes`, done once every argument has passed). A tuple cannot be
-    written, so a new one is made.
+    scalars become the Python numbers that read-back would leave, and a
+    device array its cells for the length of the launch (in `writes`, done
+    once every argument has passed). A tuple cannot be written, so a new one
+    is made.
     """
     value = _unbox(value)
     kind = type(value)
@@ -258,11 +387,13 @@ def _as_thing(value, writes):
     if numpy is not None and isinstance(value, numpy.ndarray):
         _array_dtype(value)
         return value
+    if _is_device_array(value):
+        return _device_cells(value)
     if kind is list:
         for k, item in enumerate(value):
             converted = _as_thing(item, writes)
             if converted is not item:
-                writes.append((value, k, converted))
+                writes.append((value, k, converted, item if _is_device_array(item) else None))
         return value
     if kind is tuple:
         return tuple(_as_thing(item, writes) for item in value)
@@ -274,20 +405,63 @@ def _as_thing(value, writes):
     raise _Refused()
 
 
-def _marshal(argtypes, values):
-    """The values the function is called with, one per parameter."""
+def _check_out(value, position):
+    """Out given what nothing comes back into, refused as MarshalParameter
+    refuses it: anything but an array, a device array or a list, and a
+    read-only array."""
+    numpy = sys.modules.get("numpy")
+    array = numpy is not None and isinstance(value, numpy.ndarray) and value.ndim > 0
+    if not (array or _is_device_array(value) or isinstance(value, list)):
+        raise _Refused("Parameter %d is annotated Out and was given a %s, which nothing is copied "
+                       "back into; Out is for an array or a list" % (position, _type_name(type(value))))
+    if array and not value.flags.writeable:
+        raise _Refused("Parameter %d is annotated Out and was given a read-only array, which is "
+                       "never copied back; make it writeable, or remove Out" % position)
+
+
+def _detached(value, copy, numpy):
+    """An In list as a device sees it: never read back, and neither is what
+    it holds -- its lists and tuples are new, and under arrays="copy" so are
+    its arrays. A device array is its own memory, and stays itself."""
+    if type(value) is list:
+        return [_detached(item, copy, numpy) for item in value]
+    if type(value) is tuple:
+        return tuple(_detached(item, copy, numpy) for item in value)
+    if copy and numpy is not None and isinstance(value, numpy.ndarray):
+        return value.copy()
+    return value
+
+
+def _marshal(argtypes, values, directions, copy):
+    """The values the function is called with, one per parameter, and the
+    device arrays put in lists' places for the launch: (list, index, device
+    array, cells), to put back."""
+    numpy = sys.modules.get("numpy")
     writes = []
     passed = []
+    detached = {}
     for k, (argtype, value) in enumerate(zip(argtypes, values)):
         try:
+            if directions[k] == "out":
+                _check_out(value, k + 1)
+            elif directions[k] == "in" and type(value) is list:
+                # Read back if any argument it is passed as is not In; one
+                # copy for a list passed as In twice, which is one list there.
+                if all(directions[j] == "in" for j in range(len(values)) if values[j] is value):
+                    if id(value) not in detached:
+                        detached[id(value)] = _detached(value, copy, numpy)
+                    value = detached[id(value)]
             passed.append(_marshal_one(argtype, value, writes))
         except _Refused as refusal:
             if refusal.message is None:
                 raise RuntimeError("Error marshalling parameter %d of the kernel : 1" % (k + 1)) from None
             raise RuntimeError("launch (marshalling): %s" % refusal.message) from None
-    for sequence, k, converted in writes:
+    swapped = []
+    for sequence, k, converted, device in writes:
         sequence[k] = converted
-    return passed
+        if device is not None:
+            swapped.append((sequence, k, device, converted))
+    return passed, swapped
 
 
 def _marshal_one(argtype, value, writes):
@@ -310,6 +484,14 @@ def _marshal_one(argtype, value, writes):
         wanted = _CELLS.get(argtype[len("hybpython::nparray<"):-1])
         if wanted is None:
             raise _Refused()
+        if _is_device_array(value):
+            cells = _device_cells(value)
+            given = dtype_name(cells.dtype)
+            if given != wanted:
+                raise _Refused("A parameter annotated NDArray[%s] was given a device array of %s; make "
+                               "it with device_array(a.astype(numpy.%s)), or change the annotation"
+                               % (wanted, given, wanted))
+            return cells
         numpy = sys.modules.get("numpy")
         if numpy is None or not isinstance(value, numpy.ndarray):
             raise _Refused("A parameter annotated NDArray[%s] was given a %s, not a numpy array"
@@ -932,13 +1114,20 @@ def launch(args, kwargs):
                            "takes at most %d; check the grid and block dimensions against the "
                            "device's limits" % (block[0] * block[1] * block[2], _MAX_BLOCK))
 
-    values = _marshal(argtypes, args[_FIXED:])
+    # Which way each parameter goes. A dict without them -- a kernel the
+    # transcoder refused, one made before the key existed -- goes both ways
+    # everywhere, as it does on a device.
+    directions = kernel.get("argdirections")
+    if not isinstance(directions, list) or len(directions) != len(argtypes):
+        directions = ["inout"] * len(argtypes)
+    values, swapped = _marshal(argtypes, args[_FIXED:], directions, copy)
+    held = set(id(value._cells) for value in args[_FIXED:] if isinstance(value, _settings.DeviceArray))
     schedule = _Schedule(grid, block)
     run = _Launch(kernel, function, values, grid, block)
 
     previous = getattr(_intrinsics._device, "thread", None)
     try:
-        with _read_only_arrays(values, copy):
+        with _arrays_as_a_device_sees_them(values, copy, directions, held):
             if _settings.free_running:
                 _FreeRunning(run, schedule).run()
             elif schedule.most_threads() <= 1 or not may_reach_barrier(function):
@@ -947,6 +1136,11 @@ def launch(args, kwargs):
                 _TakingTurns(run, schedule, schedule.most_threads()).run()
     finally:
         _intrinsics._device.thread = previous
+        # A device array in a list is itself again, as a device's read-back
+        # leaves it, unless the kernel stored something else there.
+        for sequence, k, device, cells in swapped:
+            if sequence[k] is cells:
+                sequence[k] = device
 
     if run.stop is not None:
         if isinstance(run.stop, _Aborted):

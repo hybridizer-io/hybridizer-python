@@ -47,6 +47,15 @@
   backend only; `order` (`"ascending"`, `"descending"`, `"random"`) and
   `seed`; `free_running`, for real concurrent threads; `only`, to run a
   subset of the threads; `options()`, to set them for a `with` block.
+- Under the python backend, `In` and `Out` and `device_array` mean what they
+  mean on a device: copied, an input the device would not bring back is a
+  copy of its own for the kernel, an `In` list is not read back, `Out` is
+  refused where nothing comes back; `device_array` makes a
+  `hybridizer.python.DeviceArray`, host memory with the attributes, methods
+  and refusals of `hybridizer.DeviceArray`. A GPU backend's device array is
+  refused by the python backend's `launch`, and the reverse, by name. What
+  differs from a device (an `Out` array's initial contents are seen, no
+  transfer is counted) is listed with the rest.
 - `tests/python/python_backend.py`, and a CI job that runs it, the GPU tests
   and the samples under the python backend on Linux, macOS and Windows.
 
@@ -61,8 +70,8 @@
 
 ### Changed
 
-- `init`, `backends`, `devices`, `processfunction`, `compile` and `launch`
-  are Python functions wrapping the extension's (`hybridizer._dispatch`),
+- `init`, `backends`, `devices`, `processfunction`, `compile`, `launch` and
+  `device_array` are Python functions wrapping the extension's (`hybridizer._dispatch`),
   which they call with their arguments untouched while the python backend is
   not in use. `init`'s list of known backends and its refusal when no GPU
   can be used name the python backend.

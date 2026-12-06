@@ -153,12 +153,12 @@ for _name in intrinsics.__all__:
         __all__.append(_name)
 __all__ += ["cuda", "intrinsics", "python"]
 
-# The six entry points the python backend (hybridizer.python) has to see
+# The seven entry points the python backend (hybridizer.python) has to see
 # before the extension does, in place of the extension's own: each calls
 # through to it, arguments untouched, unless that backend is in use. Wrapped,
 # not listed: the names they replace came from the walk above.
-from ._dispatch import (backends, compile, devices, init, launch,   # noqa: E402
-                        processfunction)
+from ._dispatch import (backends, compile, device_array, devices, init,   # noqa: E402
+                        launch, processfunction)
 __all__.sort()
 
 del _name
