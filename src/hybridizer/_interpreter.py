@@ -1164,6 +1164,7 @@ class _FreeRunning(object):
         self.launch = launch
         self.schedule = schedule
         self.cond = threading.Condition()
+        self.started = threading.Event()
 
     def run(self):
         before = sys.getswitchinterval()
@@ -1177,6 +1178,7 @@ class _FreeRunning(object):
                 self.arrived = 0
                 self.generation = 0
                 self.finished = threading.Event()
+                self.started.clear()
                 workers, gpus = [], []
                 for k, t in enumerate(threads):
                     gpu = _GpuThread(self.launch, k, self.barrier, stoppable=True)
@@ -1186,6 +1188,9 @@ class _FreeRunning(object):
                                                     name=gpu.name(), daemon=True))
                 for worker in self.schedule.arrange(workers):
                     worker.start()
+                # Start the whole block before CPU-bound kernels can compete
+                # with the caller for the interpreter lock.
+                self.started.set()
                 # Waited for with an event, not join(): see _stop. A thread
                 # that ends the launch -- a debugger told to quit -- stops
                 # the others too.
@@ -1206,6 +1211,7 @@ class _FreeRunning(object):
     def _give_up(self, workers, gpus):
         """The threads waiting at the barrier woken to give up, those in the
         kernel's code interrupted, and all of them waited for."""
+        self.started.set()
         with self.cond:
             self.cond.notify_all()
         _stop(self.launch, workers, gpus)
@@ -1215,6 +1221,7 @@ class _FreeRunning(object):
             if tracer is not None:
                 sys.settrace(tracer)
             try:
+                self.started.wait()
                 if self.launch.stop is None:    # else started as the launch was given up
                     self.launch.call(gpu)
             finally:
@@ -1222,7 +1229,7 @@ class _FreeRunning(object):
                     self.alive -= 1
                     if self.arrived and self.arrived >= self.alive:
                         self._open()
-                    if self.alive == 0:
+                    if self.alive == 0 or self.launch.stop is not None:
                         self.finished.set()
         finally:
             gpu.ended = True
