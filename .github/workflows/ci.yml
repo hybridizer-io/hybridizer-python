@@ -62,7 +62,8 @@ jobs:
 
   # Metal on macOS 15, the oldest system the package supports: MSL 3.2 wants
   # an address space everywhere MSL 4 infers one, so the generated source of
-  # every recorded kernel is compiled in that language by Xcode's compiler.
+  # every recorded kernel, in double and in single precision (golden/metal
+  # and golden/metal-single), is compiled in that language by Xcode's compiler.
   # Nothing runs: the hosted runner's GPU is Apple's paravirtual device, which
   # cannot create the residency set the backend needs.
   metal-macos15:

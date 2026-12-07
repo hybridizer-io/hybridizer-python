@@ -155,11 +155,14 @@ missing, and the python backend runs kernels. To run kernels you need the driver
 | `python tests/python/python_backend.py` | The built extension; no GPU |
 | `HYBRIDIZER_BACKEND=python python tests/gpu/coverage.py` (and `gpu_endtoend.py`, `auto_backend.py`) | The built extension; no GPU |
 | `python tests/source/golden_dump.py --check` | The built extension, on any system; nothing is compiled or launched |
-| `python tests/source/metal_compile.py` | Xcode's Metal toolchain; compiles the recorded Metal kernels as MSL 3.2 (macOS 15), runs nothing |
+| `python tests/source/metal_compile.py` | Xcode's Metal toolchain; compiles the recorded Metal kernels, both precisions, as MSL 3.2 (macOS 15), runs nothing |
+| `python tests/gpu/metal_precision.py` | Metal; `precision="single"`, run by hand (no CI runner has Metal). Elsewhere it says so and exits 0 |
+| `python tests/gpu/metal_blur.py` | Metal; a benchmark, FP64 against FP32 on the 3×3 box blur |
 | `python tests/source/ptx_equiv.py --out a.json` | A CUDA toolkit and an NVIDIA GPU |
 
 `golden_dump.py` compares the source generated for every kernel of the tests
-and samples, for each target (CUDA, HIP, Metal), with `tests/source/golden`. A change that is meant to alter the
+and samples, for each target (CUDA, HIP, Metal, and Metal with
+`precision="single"` in `golden/metal-single`), with `tests/source/golden`. A change that is meant to alter the
 generated code rewrites those files in the same commit (`python
 tests/source/golden_dump.py`), and their diff is the review of what changed.
 `ptx_equiv.py` fingerprints the PTX of the same kernels, to compare two trees

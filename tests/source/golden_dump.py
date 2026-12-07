@@ -13,10 +13,12 @@ Every kernel the tests and samples transcode goes through processfunction:
              hybridkernel() or processfunction()
   samples    each module-level function a sample hands to Kernel()
 
-Each is transcoded for every target (TARGETS). For a kernel that transcodes,
-hc["source"] goes to golden/<target>/<group>/<slug>.cu (.metal for Metal) and kernelname,
-argtypes and raises to golden/<target>/<group>.json, with argdirections for a
-kernel that has an In or an Out parameter -- except that a target
+Each is transcoded for every target, and for Metal a second time with
+precision="single", recorded as a set of its own, metal-single (SETS). For a
+kernel that transcodes, hc["source"] goes to golden/<set>/<group>/<slug>.cu
+(.metal for Metal) and kernelname, argtypes and raises to
+golden/<set>/<group>.json, with argdirections for a kernel that has an In or
+an Out parameter, and precision for a single-precision one -- except that a set
 other than the first whose source is the same as the first's is only marked
 "same as cuda" in its index. For one the
 transcoder refuses, the message goes to the index instead: a refusal is
@@ -66,13 +68,20 @@ PACKAGES = os.path.join(SRC, "src")
 GPU_TESTS = os.path.join(TESTS, "gpu")
 FIXTURES = os.path.join(TESTS, "fixtures")
 
-# Every target is recorded. The first is recorded in full; for the others a
-# kernel whose source is the same as the first target's is marked so in the
+# Every target is recorded, and Metal's single precision as a set of its own:
+# (directory, target, precision). The first is recorded in full; for the
+# others a kernel whose source is the same as the first's is marked so in the
 # index rather than written again, and only a source that differs gets a file.
-TARGETS = ("cuda", "hip", "metal")
+SETS = (
+    ("cuda", "cuda", None),
+    ("hip", "hip", None),
+    ("metal", "metal", None),
+    ("metal-single", "metal", "single"),
+)
+TARGETS = tuple(name for name, _, _ in SETS)
 
-# The extension of a recorded source file, by target.
-EXTENSIONS = {"metal": ".metal"}
+# The extension of a recorded source file, by set.
+EXTENSIONS = {"metal": ".metal", "metal-single": ".metal"}
 
 # The in-place build (src/), the tests' helper modules (coverage.py imports
 # _device_functions), and the samples' common.py. Not tests/gpu: its
@@ -235,11 +244,14 @@ def slug(label, taken):
     return name
 
 
-def transcode(label, fn, target):
+def transcode(label, fn, target, precision=None):
     """(index entry, generated source or None) for one kernel and target."""
     pointers = {}
+    # No precision keyword at all for the sets that have none: what they
+    # record is what a program that does not pass it gets.
+    options = {} if precision is None else {"precision": precision}
     try:
-        hc = hybridizer.processfunction(fn, target=target)
+        hc = hybridizer.processfunction(fn, target=target, **options)
     except Exception as exc:  # noqa: BLE001 -- every refusal is recorded
         return {"label": label, "refused": normalise(str(exc), pointers)}, None
     raises = []
@@ -261,6 +273,8 @@ def transcode(label, fn, target):
     directions = list(hc.get("argdirections", ()))
     if any(d != "inout" for d in directions):
         entry["argdirections"] = directions
+    if "precision" in hc:
+        entry["precision"] = hc["precision"]
     return entry, source
 
 
@@ -269,9 +283,9 @@ def generate(reverse=False):
     found, skipped = kernels()
     order = list(reversed(found)) if reverse else found
     results = {}
-    for target in TARGETS:
+    for name, target, precision in SETS:
         for group, label, fn in order:
-            results[(target, group, label, id(fn))] = transcode(label, fn, target)
+            results[(name, group, label, id(fn))] = transcode(label, fn, target, precision)
 
     first = TARGETS[0]
     out = {}

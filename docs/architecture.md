@@ -1035,13 +1035,15 @@ chooses one, and `HYBRIDIZER_BACKEND=python` runs them with no GPU at all.
 | Script | Checks | Needs |
 |---|---|---|
 | `tests/native/ast_roundtrip.sh` | The AST round trip: source to JSON to C++ nodes | A Python with its headers |
-| `tests/source/golden_dump.py --check` | The source generated for every kernel of the tests and samples, for each target, against `tests/source/golden` | The extension, on any system |
-| `tests/source/metal_compile.py` | Those Metal sources compiled as MSL 3.2, for macOS 15 | Xcode's Metal toolchain |
+| `tests/source/golden_dump.py --check` | The source generated for every kernel of the tests and samples, for each target, and for Metal again with `precision="single"` (`golden/metal-single`, refusals included), against `tests/source/golden` | The extension, on any system |
+| `tests/source/metal_compile.py` | Those Metal sources, both precisions, compiled as MSL 3.2, for macOS 15 | Xcode's Metal toolchain |
 | `tests/install/no_gpu_check.py` | What a machine without a GPU sees: it imports, it transcodes, and it says why each backend cannot run | The installed package |
 | `tests/gpu/gpu_endtoend.py` | Whole kernels, end to end, against numpy | A GPU |
 | `tests/gpu/auto_backend.py` | The backend and device chosen without `init`, kernels transcoded again for another backend, `devices()` | A GPU |
 | `tests/gpu/coverage.py` | One small kernel per language construct, each recorded as working or refused, per backend | A GPU |
-| `tests/python/python_backend.py` | What only the python backend has: its schedules, barriers, shared memory and atomics on the host, its strictness, In and Out and device arrays on the host, a kernel dict and device arrays taken to a GPU and back, pdb | The extension; a GPU too for the round trips |
+| `tests/python/python_backend.py` | What only the python backend has: its schedules, barriers, shared memory and atomics on the host, its strictness, In and Out and device arrays on the host, a kernel dict and device arrays taken to a GPU and back, pdb; and `precision`'s `PrecisionWarning` wherever single precision is not implemented | The extension; a GPU too for the round trips |
+| `tests/gpu/metal_precision.py` | Metal's `precision="single"`: rounding, argument and list layouts, the FP32 `math` functions, subnormals, float64 refusals, the warning elsewhere. By hand: no CI runner has a usable Metal | Metal; elsewhere it says so and exits 0 |
+| `tests/gpu/metal_blur.py` | A benchmark, not a test: FP64 against FP32 arithmetic on the 3×3 box blur (see above) | Metal |
 | `tests/verify.py` | All of the above, plus the header compiled offline by `nvcc` for host and device | A CUDA toolkit and GPU |
 | `tests/source/ptx_equiv.py` | The PTX of every kernel, to compare two trees when the runtime header changes | A CUDA GPU |
 | `samples/run_all.py` | The seven samples; one a GPU cannot run says why and is skipped | A GPU, or `HYBRIDIZER_BACKEND=python` |

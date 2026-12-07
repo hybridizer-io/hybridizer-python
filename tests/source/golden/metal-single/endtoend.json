@@ -1,0 +1,392 @@
+[
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "saxpy",
+  "label": "saxpy",
+  "precision": "single",
+  "raises": [],
+  "slug": "saxpy",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "double",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "saxpy_typed",
+  "label": "saxpy_typed",
+  "precision": "single",
+  "raises": [],
+  "slug": "saxpy-typed",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "reverse_in_block",
+  "label": "reverse_in_block",
+  "precision": "single",
+  "raises": [],
+  "slug": "reverse-in-block",
+  "target": "metal"
+ },
+ {
+  "label": "block_sum",
+  "refused": "processfunction: not implemented: shared memory of numpy.float64 with Metal precision='single'; use numpy.float32",
+  "slug": "block-sum"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "mandelbrot",
+  "label": "mandelbrot",
+  "precision": "single",
+  "raises": [],
+  "slug": "mandelbrot",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "histogram",
+  "label": "histogram",
+  "precision": "single",
+  "raises": [],
+  "slug": "histogram",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "claim_a_slot",
+  "label": "claim_a_slot",
+  "precision": "single",
+  "raises": [],
+  "slug": "claim-a-slot",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "wide_add",
+  "label": "wide_add",
+  "precision": "single",
+  "raises": [],
+  "slug": "wide-add",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "wide_literals",
+  "label": "wide_literals",
+  "precision": "single",
+  "raises": [],
+  "slug": "wide-literals",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "scaled_fill",
+  "label": "scaled_fill",
+  "precision": "single",
+  "raises": [],
+  "slug": "scaled-fill",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "double",
+   "hybpython::thing"
+  ],
+  "kernelname": "scaled_fill_typed",
+  "label": "scaled_fill_typed",
+  "precision": "single",
+  "raises": [],
+  "slug": "scaled-fill-typed",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "raising",
+  "label": "raising",
+  "precision": "single",
+  "raises": [
+   [
+    "IndexError",
+    "thread three",
+    "raising",
+    "gpu_endtoend.py",
+    701
+   ],
+   [
+    "AssertionError",
+    "too many threads",
+    "raising",
+    "gpu_endtoend.py",
+    703
+   ],
+   [
+    "HomeMadeError",
+    "mine",
+    "raising",
+    "gpu_endtoend.py",
+    708
+   ],
+   [
+    "KeyError",
+    "",
+    "raising",
+    "gpu_endtoend.py",
+    711
+   ],
+   [
+    "ValueError",
+    "negative",
+    "checked_half",
+    "gpu_endtoend.py",
+    693
+   ]
+  ],
+  "slug": "raising",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "from_the_end",
+  "label": "from_the_end",
+  "precision": "single",
+  "raises": [],
+  "slug": "from-the-end",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "outside",
+  "label": "outside",
+  "precision": "single",
+  "raises": [],
+  "slug": "outside",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "write_both",
+  "label": "write_both",
+  "precision": "single",
+  "raises": [],
+  "slug": "write-both",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "add_into",
+  "label": "add_into",
+  "precision": "single",
+  "raises": [],
+  "slug": "add-into",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing"
+  ],
+  "kernelname": "raise_after_writing",
+  "label": "raise_after_writing",
+  "precision": "single",
+  "raises": [
+   [
+    "ValueError",
+    "five",
+    "raise_after_writing",
+    "gpu_endtoend.py",
+    916
+   ]
+  ],
+  "slug": "raise-after-writing",
+  "target": "metal"
+ },
+ {
+  "label": "stencil_typed",
+  "refused": "processfunction: not implemented: the annotation of 'dst': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "stencil-typed"
+ },
+ {
+  "label": "through_a_function",
+  "refused": "processfunction: not implemented: the annotation of 'cells': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "through-a-function"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "add_one_to_both",
+  "label": "add_one_to_both",
+  "precision": "single",
+  "raises": [],
+  "slug": "add-one-to-both",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "plus_one",
+  "label": "plus_one",
+  "precision": "single",
+  "raises": [],
+  "slug": "plus-one",
+  "target": "metal"
+ },
+ {
+  "label": "plus_one_typed",
+  "refused": "processfunction: not implemented: the annotation of 'x': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "plus-one-typed"
+ },
+ {
+  "label": "plus_one_both_ways",
+  "refused": "processfunction: not implemented: the annotation of 'x': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "plus-one-both-ways"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "write_in_elsewhere",
+  "label": "write_in_elsewhere",
+  "precision": "single",
+  "raises": [],
+  "slug": "write-in-elsewhere",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "out",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "twos",
+  "label": "twos",
+  "precision": "single",
+  "raises": [],
+  "slug": "twos",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "sum_of",
+  "label": "sum_of",
+  "precision": "single",
+  "raises": [],
+  "slug": "sum-of",
+  "target": "metal"
+ },
+ {
+  "label": "accumulate",
+  "refused": "processfunction: not implemented: the annotation of 'x': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "accumulate"
+ },
+ {
+  "argtypes": [
+   "int",
+   "int",
+   "hybpython::nparray<int64_t>"
+  ],
+  "kernelname": "table_typed",
+  "label": "table_typed",
+  "precision": "single",
+  "raises": [],
+  "slug": "table-typed",
+  "target": "metal"
+ }
+]

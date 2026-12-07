@@ -4,6 +4,22 @@
 
 ### Added
 
+- `processfunction(f, target="metal", precision="single")`: Python floats as
+  native binary32 on Apple GPUs instead of the default software binary64,
+  in the kernel and the device functions it calls. Such a kernel takes
+  float32 arrays (and integer or boolean ones); a float64 array, a
+  `NDArray[numpy.float64]` annotation and float64 shared memory are refused,
+  by name. README.md lists what single precision changes without a warning:
+  integers through a float past 2**24, a uniform draw reaching 1.0, values
+  past 3.4e38, flushed subnormals, `math.isclose`.
+- `precision` is accepted on every backend: `None` and `"double"` change
+  nothing. `"single"` where it is not implemented yet -- CUDA, HIP, the
+  python backend -- warns with `hybridizer.PrecisionWarning`, a public
+  `UserWarning` subclass naming the backend, and the kernel runs in double
+  precision. A Metal single-precision kernel compiled or launched under CUDA
+  or HIP is transcoded again for it, in double, with the same warning; the
+  python backend runs it with Python's floats, with the warning. Filter it,
+  or make it an error, with `warnings`.
 - `In` and `Out`, exported from `hybridizer`, say which way a kernel's array
   parameter goes, as C#'s `[In]` and `[Out]` do: `x: In[NDArray[numpy.float64]]`,
   `y: Out[NDArray[numpy.float64]]`, or a bare `In` / `Out` for an untyped array
