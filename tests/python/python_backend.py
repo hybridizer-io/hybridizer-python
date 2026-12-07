@@ -240,6 +240,11 @@ def through_an_alias(out):
     out[threadIdx.x] = 1.0
 
 
+def residual(out, x):
+    # 1.0 in double; 0.0 in single precision when x is 2**24.
+    out[0] = (x + 1.0) - x
+
+
 def no_barrier(out):
     out[threadIdx.x] = math.sqrt(4.0) + abs(-1)
 
@@ -604,6 +609,165 @@ def check_round_trip():
     finally:
         hybridizer.init("python")
     return "%s -> python -> %s, the same numbers" % (other, other)
+
+
+def precision_warnings(action, filter_action="default"):
+    """What `action` warned, PrecisionWarning only, under a filter of its own."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("ignore")
+        warnings.simplefilter(filter_action, hybridizer.PrecisionWarning)
+        action()
+    return [w for w in caught if w.category is hybridizer.PrecisionWarning]
+
+
+def said(caught, where, backend):
+    """Whether `caught` is one warning, from this file, naming `where` and `backend`."""
+    text = "%s: single precision is not supported yet on the %s backend; the kernel runs in double " \
+           "precision" % (where, backend)
+    return len(caught) == 1 and str(caught[0].message) == text and caught[0].filename == __file__
+
+
+@check("precision: double everywhere; single warns where it is not supported")
+def check_precision():
+    category = hybridizer.PrecisionWarning
+    if not issubclass(category, UserWarning) or category.__module__ != "hybridizer":
+        raise AssertionError("hybridizer.PrecisionWarning is %r" % (category.__mro__,))
+    plain = {t: hybridizer.processfunction(residual, target=t) for t in ("cuda", "hip", "metal", None)}
+
+    # None and "double": what no precision gives, to the byte, and not a word.
+    def doubles():
+        for target in plain:
+            for precision in (None, "double"):
+                hc = hybridizer.processfunction(residual, target=target, precision=precision)
+                if hc["source"] != plain[target]["source"] or "precision" in hc:
+                    raise AssertionError("target %s, precision %r: another kernel" % (target, precision))
+    caught = precision_warnings(doubles, "always")
+    if caught:
+        raise AssertionError("precision double warned: %s" % [str(w.message) for w in caught])
+
+    # "single" where it is not supported: a warning naming the backend, once
+    # per call site, and the double kernel. No target is this backend's.
+    for target, backend in (("cuda", "cuda"), ("hip", "hip"), (None, "python")):
+        kernels = []
+        caught = precision_warnings(lambda: [kernels.append(hybridizer.processfunction(
+            residual, target=target, precision="single")) for _ in range(3)])
+        if not said(caught, "processfunction", backend):
+            raise AssertionError("target %s warned %s" % (target, [str(w.message) for w in caught]))
+        if any(hc["source"] != plain[target]["source"] or "precision" in hc for hc in kernels):
+            raise AssertionError("target %s, precision single: not the double kernel" % target)
+
+    # Metal's single-precision kernel, run here: Python's floats, said by
+    # compile and by launch, and the dict left as Metal's.
+    single = hybridizer.processfunction(residual, target="metal", precision="single")
+    if single.get("precision") != "single" or single["source"] == plain["metal"]["source"]:
+        raise AssertionError("target metal, precision single: %r" % (single.get("precision"),))
+    kept = dict(single)
+    out = numpy.zeros(1, numpy.float32)
+    caught = precision_warnings(lambda: hybridizer.compile(single))
+    if not said(caught, "compile", "python"):
+        raise AssertionError("compile warned %s" % [str(w.message) for w in caught])
+    caught = precision_warnings(lambda: [launch(single, (1, 1), (1, 1), out, 2.0 ** 24) for _ in range(3)])
+    if not said(caught, "launch", "python"):
+        raise AssertionError("launch warned %s" % [str(w.message) for w in caught])
+    if out[0] != 1.0 or single.get("precision") != "single" or single["target"] != "metal":
+        raise AssertionError("ran as %s, the dict now %s/%s" % (out[0], single["target"], single.get("precision")))
+
+    # Made an error, the warning is the exception, and nothing has changed.
+    kept["boundscheck"] = single["boundscheck"]
+    for name, action in (("processfunction cuda", lambda: hybridizer.processfunction(
+                             residual, target="cuda", precision="single")),
+                         ("processfunction", lambda: hybridizer.processfunction(residual, precision="single")),
+                         ("compile", lambda: hybridizer.compile(single, boundscheck=False)),
+                         ("launch", lambda: launch(single, (1, 1), (1, 1), out, 2.0 ** 24))):
+        out[0] = 7.0
+        try:
+            precision_warnings(action, "error")
+        except category:
+            pass
+        else:
+            raise AssertionError("%s: the warning made an error did not raise" % name)
+        if single != kept or out[0] != 7.0:
+            raise AssertionError("%s: raised, and changed the kernel or ran it" % name)
+
+    # Anything else is refused, as before.
+    for bad, kind in (("half", ValueError), ("Single", ValueError), (32, TypeError)):
+        for target in ("cuda", "metal", None):
+            try:
+                hybridizer.processfunction(residual, target=target, precision=bad)
+            except kind:
+                pass
+            else:
+                raise AssertionError("precision=%r was accepted for target %s" % (bad, target))
+
+    # A GPU backend's compile of Metal's single kernel transcodes it again in
+    # double, warned first. In a process of its own, where no backend has been
+    # chosen, so that cudajitcode's is CUDA's whatever this machine has.
+    script = textwrap.dedent('''
+        import sys
+        import warnings
+        sys.path.insert(0, %r)
+        import hybridizer
+        from hybridizer import cuda
+
+
+        def residual(out, x):
+            out[0] = (x + 1.0) - x
+
+
+        single = hybridizer.processfunction(residual, target="metal", precision="single")
+        kept = dict(single)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", hybridizer.PrecisionWarning)
+            try:
+                cuda.cudajitcode(single)
+            except hybridizer.PrecisionWarning as exc:
+                print("raised:", exc)
+        print("unchanged:", single == kept)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("default")
+            try:
+                cuda.cudajitcode(single)
+            except RuntimeError:
+                pass
+        for w in caught:
+            print("warned: %%s:%%d: %%s" %% (w.category.__name__, w.lineno, w.message))
+        print("now:", single["target"], single.get("precision"))
+    ''' % SRC)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "elsewhere.py")
+        with open(path, "w") as f:
+            f.write(script)
+        env = dict(os.environ)
+        env.pop("HYBRIDIZER_BACKEND", None)
+        proc = subprocess.run([sys.executable, path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              env=env, timeout=120)
+    text = proc.stdout.decode("utf-8", "replace")
+    message = "cudajitcode: single precision is not supported yet on the cuda backend; the kernel runs " \
+              "in double precision"
+    if proc.returncode != 0 or text.splitlines() != [
+            "raised: " + message, "unchanged: True", "warned: PrecisionWarning:25: " + message,
+            "now: cuda None"]:
+        raise AssertionError("the process of its own said:\n%s" % text)
+
+    other = gpu()
+    if other is None:
+        return "cuda, hip and here warn once per call site; a GPU backend's compile too; no GPU here"
+    hybridizer.init(other)
+    try:
+        single = hybridizer.processfunction(residual, target="metal", precision="single")
+        out = numpy.zeros(1, numpy.float32)
+        caught = precision_warnings(lambda: launch(hybridizer.compile(single), (1, 1), (1, 1), out, 2.0 ** 24))
+        if other == "metal":
+            ok = not caught and out[0] == 0.0 and single.get("precision") == "single"
+        else:
+            ok = said(caught, "compile", other) and out[0] == 1.0 and "precision" not in single
+        if not ok:
+            raise AssertionError("under %s: warned %s, wrote %s" % (other, [str(w.message) for w in caught],
+                                                                    out[0]))
+    finally:
+        hybridizer.init("python")
+    return "cuda, hip and here warn once per call site; %s ran it in %s" % (
+        other, "single" if other == "metal" else "double, warned")
 
 
 @check("compile: nothing to compile, and launch still wants it called")

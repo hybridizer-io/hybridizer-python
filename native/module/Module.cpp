@@ -21,6 +21,7 @@
 #include "module/Module.h"
 
 PyObject* HybridCUDAError;
+PyObject* PrecisionWarning;
 
 // Every entry point caught `HybridPythonResult` only, but ThrowNotImplemented
 // throws `new PythonException(...)` -- a pointer nothing caught, so any
@@ -296,7 +297,8 @@ static PyMethodDef HybridizerMethods[] = {
 	{"version",  hybridizer_version, METH_VARARGS, "Return version."},
 	{"processfunction", (PyCFunction)(void(*)(void))hybridizer_processfunction, METH_VARARGS | METH_KEYWORDS,
 		"processfunction(function, target=None, precision=None): transcode a Python function to a kernel. "
-		"For Metal, precision may be 'double' (the default) or 'single'."},
+		"precision is 'double' (the default, on every backend) or 'single', which Metal implements; "
+		"elsewhere 'single' warns with hybridizer.PrecisionWarning and the kernel runs in double precision."},
 	{"processlambda", (PyCFunction)(void(*)(void))hybridizer_processlambda, METH_VARARGS | METH_KEYWORDS,
 		"processlambda(function, target=\"cuda\"): transcode a lambda to a device function."},
 	{"init", (PyCFunction)(void(*)(void))hybridizer_init, METH_VARARGS | METH_KEYWORDS,
@@ -337,6 +339,8 @@ static PyMethodDef HybridizerMethods[] = {
 	{"_disassemble", hybridizer_disassemble, METH_VARARGS, "INTERNAL USE ONLY." },
 	{"_inspect", hybridizer_inspect, METH_VARARGS, "INTERNAL USE ONLY." },
 	{"_memory_info", hybridizer_memory_info, METH_NOARGS, "INTERNAL USE ONLY: (free, total) device bytes." },
+	{"_warn_precision", hybridizer_warn_precision, METH_VARARGS,
+		"INTERNAL USE ONLY: _warn_precision(where, backend), the PrecisionWarning the python backend gives." },
 	{"_transfer_info", hybridizer_transfer_info, METH_NOARGS,
 		"INTERNAL USE ONLY: (to the device, back to the host) array bytes copied by arrays=\"copy\" "
 		"and by device arrays." },
@@ -373,6 +377,20 @@ PyInit__hybridizer(void)
 	HybridCUDAError = PyErr_NewException("hybridizer.error", NULL, NULL);
 	Py_INCREF(HybridCUDAError);
 	PyModule_AddObject(m, "error", HybridCUDAError);
+	// Public, and re-exported by the package as hybridizer.PrecisionWarning,
+	// so that a program can filter it or make it an error.
+	PrecisionWarning = PyErr_NewExceptionWithDoc("hybridizer.PrecisionWarning",
+		"Warned when a kernel asked for in single precision (processfunction(..., precision='single')) "
+		"runs in double precision instead, because the backend does not implement single precision "
+		"yet: CUDA, HIP and the python backend. A UserWarning, so the warnings module filters it or "
+		"turns it into an error.",
+		PyExc_UserWarning, NULL);
+	if ((PrecisionWarning == NULL) || (PyModule_AddObject(m, "PrecisionWarning", PrecisionWarning) != 0))
+	{
+		Py_DECREF(m);
+		return NULL;
+	}
+	Py_INCREF(PrecisionWarning);   // kept: PyModule_AddObject took the reference it was given
 	// What device_array() makes, public so that isinstance can name it.
 	if (!AddDeviceArrayType(m))
 	{

@@ -84,8 +84,66 @@ static PyObject* Transcode(PyObject* method, const TargetDialect* dialect, const
 	HYB_CATCH_ALL(where)
 }
 
+static std::string ModuleDirectory();
+
+// How far up the stack a warning is attributed: past the hybridizer package's
+// own frames (_dispatch, _interpreter), whichever path led here, to the line
+// that called it -- where the warnings module shows it, and once per line.
+static int CallerStackLevel()
+{
+	const std::string package = ModuleDirectory();
+	int level = 1;
+	if (package.empty())
+		return level;
+	PyObject* frame = (PyObject*)PyEval_GetFrame();
+	Py_XINCREF(frame);
+	while ((frame != nullptr) && (frame != Py_None))
+	{
+		PyObject* code = PyObject_GetAttrString(frame, "f_code");
+		PyObject* file = (code != nullptr) ? PyObject_GetAttrString(code, "co_filename") : nullptr;
+		Py_XDECREF(code);
+		const char* path = ((file != nullptr) && PyUnicode_Check(file)) ? PyUnicode_AsUTF8(file) : nullptr;
+		const bool inside = (path != nullptr) &&
+			(::strncmp(path, package.c_str(), package.size()) == 0) &&
+			((path[package.size()] == '/') || (path[package.size()] == '\\'));
+		Py_XDECREF(file);
+		if (!inside)
+			break;
+		++level;
+		PyObject* back = PyObject_GetAttrString(frame, "f_back");
+		Py_DECREF(frame);
+		frame = back;
+	}
+	Py_XDECREF(frame);
+	PyErr_Clear();   // a frame that could not be read ends the walk, nothing more
+	return level;
+}
+
+// A kernel asked for in single precision, run in double by `backend`, which
+// does not implement single precision yet. False with the warning raised,
+// when a filter made it an error: nothing may have been changed before.
+bool WarnSinglePrecision(const char* where, const char* backend)
+{
+	return PyErr_WarnFormat(PrecisionWarning, CallerStackLevel(),
+		"%s: single precision is not supported yet on the %s backend; the kernel runs in double precision",
+		where, backend) == 0;
+}
+
+// _warn_precision(where, backend): the same warning, for the python backend.
+PyObject* hybridizer_warn_precision(PyObject* self, PyObject* args)
+{
+	const char* where;
+	const char* backend;
+	if (!PyArg_ParseTuple(args, "ss:_warn_precision", &where, &backend))
+		return nullptr;
+	if (!WarnSinglePrecision(where, backend))
+		return nullptr;
+	Py_RETURN_NONE;
+}
+
 // processfunction(function, target=None, precision=None): for the backend in
-// use, or `target`'s, with an optional Metal precision selection.
+// use, or `target`'s. precision "double" is what every backend does; "single"
+// is Metal's alone so far, and elsewhere a PrecisionWarning, then double.
 PyObject* hybridizer_processfunction(PyObject* self, PyObject* args, PyObject* kwargs)
 {
 	static const char* keywords[] = { "function", "target", "precision", nullptr };
@@ -111,12 +169,10 @@ PyObject* hybridizer_processfunction(PyObject* self, PyObject* args, PyObject* k
 			PyErr_SetString(PyExc_ValueError, "precision must be 'single', 'double', or None");
 			return nullptr;
 		}
-		if (::strcmp(dialect->name, "metal") != 0)
-		{
-			PyErr_SetString(PyExc_ValueError, "precision selection requires the Metal target");
+		if (::strcmp(dialect->name, "metal") == 0)
+			dialect = hybpy::MetalDialect(single);
+		else if (single && !WarnSinglePrecision("processfunction", dialect->name))
 			return nullptr;
-		}
-		dialect = hybpy::MetalDialect(single);
 	}
 	return Transcode(method, dialect, "processfunction");
 }
@@ -139,17 +195,12 @@ bool KernelSinglePrecision(PyObject* kernel)
 // again for it, in place, from the function processfunction kept: the dict
 // is emptied and refilled, so what it held for the other backend goes. False
 // with a Python error set; a kernel with no function to transcode from is
-// refused, by its target's name.
+// refused, by its target's name. A kernel transcoded in single precision for
+// Metal goes to another backend in double, with a PrecisionWarning.
 bool MatchActiveBackend(PyObject* kernel, const char* where)
 {
 	hybpy::Backend& backend = hybpy::ActiveBackend();
 	const char* target = KernelTarget(kernel);
-	if (KernelSinglePrecision(kernel) && (::strcmp(backend.name(), "metal") != 0))
-	{
-		PyErr_Format(PyExc_ValueError, "%s: precision='single' requires the Metal backend, but the backend is %s",
-			where, backend.name());
-		return false;
-	}
 	if ((target == nullptr) || (::strcmp(target, backend.name()) == 0))
 		return true;
 	PyObject* function = PyDict_GetItemString(kernel, "function");
@@ -159,7 +210,16 @@ bool MatchActiveBackend(PyObject* kernel, const char* where)
 			where, target, backend.name());
 		return false;
 	}
-	Py_INCREF(function);   // the dict that holds it is about to be emptied
+	// Held from here: the dict that holds it is about to be emptied, and a
+	// warning can run any Python code, which may change the dict first. The
+	// warning comes before anything is changed, so that one made an error
+	// leaves the kernel as it was.
+	Py_INCREF(function);
+	if (KernelSinglePrecision(kernel) && !WarnSinglePrecision(where, backend.name()))
+	{
+		Py_DECREF(function);
+		return false;
+	}
 	PyObject* fresh = Transcode(function, backend.dialect(), where);
 	Py_DECREF(function);
 	if (fresh == nullptr)

@@ -92,6 +92,7 @@ state of a compiled kernel.
 | `raises` | `processfunction` | One `(type, message, function, file, line)` per `raise` and `assert` |
 | `function` | `processfunction` | The Python function, which a kernel is transcoded again from for another backend, and which the python backend runs |
 | `refused` | `processfunction`, python backend | Only in a kernel of target `"python"`: the transcoder's refusal |
+| `precision`, `argnames` | `processfunction` | Only in a Metal kernel transcoded with `precision="single"`: `"single"`, and the parameters' names, for the launcher's dtype refusals |
 | `boundscheck` | `compile` | Whether the kernel was compiled with index checking |
 | `intermediate`, `log` | `compile` | The compiler's output and its log: PTX (also `ptx`, `nvrtclog` under CUDA), a code object for HIP, the source with its headers inlined for Metal |
 | `binary`, `linklog` | `compile` | The loadable image and the linker's log; also `cubin`, `linkerinfo` under CUDA |
@@ -474,6 +475,15 @@ deals with them.
   in a tagged value use a four-byte payload and the two components of a
   complex number use four bytes each. The launcher checks floating-point
   array dtypes before dispatch, including arrays nested inside lists or tuples.
+  Every backend accepts `precision`; `"double"` and `None` change nothing.
+  `"single"` where it is not implemented yet -- CUDA, HIP, the python
+  backend -- is a `hybridizer.PrecisionWarning` (a `UserWarning`, raised by
+  `WarnSinglePrecision` in `Compile.cpp`, attributed to the caller's line
+  past the package's own frames) and a double kernel. A single-precision
+  kernel compiled or launched under CUDA or HIP is transcoded again for it in
+  double, after the warning, so a warning made an error leaves the dict as it
+  was; the python backend leaves the dict alone and warns at each `compile`
+  and `launch`.
 - **Address spaces.** MSL 3.2, the language of macOS 15, wants one on every
   pointer and reference. Everything a `thing` can point at lives in `device`
   memory: the lists a kernel builds and its `shared()` buffers are carved out

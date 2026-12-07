@@ -75,6 +75,18 @@ routines internally and return FP32 results. The remainder functions and
 `math.hypot` also use software for selected very small operands. Use `precision="double"` to
 request the default explicitly.
 
+`precision` is accepted on every backend, so a program can pass it whatever
+GPU it lands on. `None` and `"double"` give what no `precision` gives, the
+same source to the byte. Only Metal implements `"single"` so far: elsewhere
+(CUDA, HIP, the python backend) it warns with `hybridizer.PrecisionWarning`,
+a `UserWarning` naming the backend, and the kernel runs in double precision.
+Without `target`, that is the backend in use. A kernel transcoded in single
+precision for Metal and then compiled or launched under CUDA or HIP is
+transcoded again for that backend, as any kernel written for another backend
+is, in double and with the same warning; the python backend runs its function
+with Python's floats, with the warning. To make it an error:
+`warnings.simplefilter("error", hybridizer.PrecisionWarning)`.
+
 To reproduce the 3×3 box blur comparison on an Apple GPU, run
 `PYTHONPATH=src python tests/gpu/metal_blur.py` after building the extension.
 

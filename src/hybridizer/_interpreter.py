@@ -85,12 +85,21 @@ def processfunction(function, target=None, precision=None):
     Strict, a refusal is raised as it is. Otherwise it is a TranscodeWarning,
     and the kernel dict holds what the python backend needs to run the
     function, under target "python", which the GPU backends refuse by name.
+
+    precision="single" with no target is this backend's, which runs Python's
+    floats: a PrecisionWarning, and the kernel is transcoded in double. With
+    a target, the extension decides, as it does for that target anywhere; a
+    Metal single-precision kernel it refuses is refused here too.
     """
+    single = isinstance(precision, str) and precision == "single"
+    if single and target is None:
+        _native._warn_precision("processfunction", "python")
+        precision = None
     try:
         return _native.processfunction(function, target="cuda" if target is None else target,
                                        precision=precision)
     except RuntimeError as exc:
-        if precision == "single" or is_strict() or not callable(function):
+        if (single and target == "metal") or is_strict() or not callable(function):
             raise
         refusal = str(exc)
     name = getattr(function, "__name__", "kernel")
@@ -106,13 +115,15 @@ def _kernel_function(kernel, where):
         if where == "compile":
             raise TypeError("compile: expected the dict processfunction returns")
         raise TypeError("launch: the first argument must be a kernel, the dict processfunction returns")
-    if kernel.get("precision") == "single":
-        raise ValueError("%s: Metal single precision requires the Metal backend" % where)
     function = kernel.get("function")
     if not callable(function):
         raise ValueError("%s: kernel '%s' was transcoded for %s and holds no function, which is "
                          "what the python backend runs" % (where, kernel["kernelname"],
                                                            kernel.get("target", "a GPU")))
+    # Transcoded in single precision for Metal: the function runs here with
+    # Python's floats, said each time, and the dict is left for Metal as it is.
+    if kernel.get("precision") == "single":
+        _native._warn_precision(where, "python")
     return function
 
 
