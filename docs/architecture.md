@@ -484,6 +484,16 @@ deals with them.
   double, after the warning, so a warning made an error leaves the dict as it
   was; the python backend leaves the dict alone and warns at each `compile`
   and `launch`.
+  What single precision changes without a word, measured on an M5 Pro (each
+  right in double): an integer through a float is exact only to 2\*\*24
+  (`int(n * 1.0)`, `n = 50000001`, gives 50000000; an int64 cell of 16777217
+  times `1.0` stores 16777216); `4294967295 / 4294967296.0 < 1.0` is false,
+  so a uniform draw reaches 1.0 and `log(1 - u)` meets zero; an argument or
+  literal past about 3.4e38 is infinity (`1e39 * 1e-10` is `inf`); Metal
+  flushes subnormals in subtraction and comparison (`1e-40 == 2e-40` is
+  true); and `math.isclose`'s default `rel_tol` of 1e-09 is below float32's
+  2\*\*-24, so it holds only for equal (or flushed) values: ten additions of
+  0.1 give 1.0000001, not close to 1.0.
 - **Address spaces.** MSL 3.2, the language of macOS 15, wants one on every
   pointer and reference. Everything a `thing` can point at lives in `device`
   memory: the lists a kernel builds and its `shared()` buffers are carved out

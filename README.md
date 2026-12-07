@@ -87,6 +87,28 @@ is, in double and with the same warning; the python backend runs its function
 with Python's floats, with the warning. To make it an error:
 `warnings.simplefilter("error", hybridizer.PrecisionWarning)`.
 
+Single precision changes more than an accumulator's rounding, and none of
+the following warns. Measured on an Apple M5 Pro; each is right in double:
+
+- An integer that passes through a float is exact only up to 2\*\*24:
+  `int(n * 1.0)` with `n = 50000001` gives 50000000, and an int64 cell
+  holding 16777217, multiplied by `1.0` and stored back, becomes 16777216.
+  That covers an index computed through a float, and integer data touched
+  by float arithmetic.
+- A uniform draw can reach 1.0: `4294967295 / 4294967296.0 < 1.0` is false,
+  so `log(1 - u)` in a Monte Carlo kernel can be the log of zero.
+- A float argument or literal beyond float32's range, about 3.4e38, becomes
+  infinity: `x * 1e-10` with `x = 1e39` gives `inf`, where double gives 1e29.
+- Subnormals, below about 1.2e-38, are flushed to zero by subtraction and
+  comparison: `1e-40 == 2e-40` is true, and the difference between the two
+  smallest normal floats is 0.
+- `math.isclose`'s default tolerance, 1e-09 relative, is below float32's
+  resolution (2\*\*-24, about 6e-8), so it holds only for equal values, and
+  for subnormals, flushed as above. Ten additions of 0.1 give 1.0000001,
+  which `isclose(s, 1.0)` rejects; double's 0.9999999999999999 passes. A
+  kernel cannot pass `rel_tol`: write the test out, as
+  `abs(a - b) <= 1e-6 * max(abs(a), abs(b))`.
+
 To reproduce the 3×3 box blur comparison on an Apple GPU, run
 `PYTHONPATH=src python tests/gpu/metal_blur.py` after building the extension.
 
