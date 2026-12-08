@@ -429,7 +429,12 @@ PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwargs)
 	}
 
 	{
-		std::string kernelname = KernelWriter::TO_STRING(kernelnameobject);
+		// The entry point's own name where the target reserves the Python one
+		// (`kernel` on Metal is written __hyb_kernel); kernelname otherwise,
+		// and in a dict made before "entrypoint" existed.
+		PyObject* entrypoint = PyDict_GetItemString(kernel, "entrypoint");
+		std::string kernelname = KernelWriter::TO_STRING(
+			((entrypoint != nullptr) && PyUnicode_Check(entrypoint)) ? entrypoint : kernelnameobject);
 
 		status = backend.kernel(hmodule, kernelname.c_str(), &hKernel);
 		if (!status.ok())

@@ -154,6 +154,7 @@ missing, and the python backend runs kernels. To run kernels you need the driver
 | `python samples/run_all.py` | A GPU, or `HYBRIDIZER_BACKEND=python` |
 | `python tests/python/python_backend.py` | The built extension; no GPU |
 | `HYBRIDIZER_BACKEND=python python tests/gpu/coverage.py` (and `gpu_endtoend.py`, `auto_backend.py`) | The built extension; no GPU |
+| `python tests/gpu/reserved_names.py [--all-names]` | The built extension; a GPU or `HYBRIDIZER_BACKEND=python` to run the kernels. `--all-names` tries every reserved name on the device |
 | `python tests/source/golden_dump.py --check` | The built extension, on any system; nothing is compiled or launched |
 | `python tests/source/metal_compile.py` | Xcode's Metal toolchain; compiles the recorded Metal kernels, both precisions, as MSL 3.2 (macOS 15), runs nothing |
 | `python tests/gpu/metal_precision.py` | Metal; `precision="single"`, run by hand (no CI runner has Metal). Elsewhere it says so and exits 0 |

@@ -95,6 +95,10 @@ public:
 	HybridPythonResult code() const { return _code; }
 
 	const char* what() const throw() { return _message.c_str(); }
+
+	// The whole message replaced, code kept: the transcoder writes a user's
+	// name back the way the user spelled it on the way out (ReservedNames.h).
+	void restate(const std::string& message) { _message = message; }
 };
 
 [[noreturn]] inline void ThrowNotImplemented()

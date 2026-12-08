@@ -1,0 +1,164 @@
+[
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "kernel",
+  "label": "kernel named kernel",
+  "raises": [],
+  "slug": "kernel-named-kernel",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "entrypoint": "__hyb_template",
+  "kernelname": "template",
+  "label": "kernel named template",
+  "raises": [],
+  "slug": "kernel-named-template",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "entrypoint": "__hyb_int2",
+  "kernelname": "int2",
+  "label": "kernel named int2",
+  "raises": [],
+  "slug": "kernel-named-int2",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "entrypoint": "__hyb_INT_MIN",
+  "kernelname": "INT_MIN",
+  "label": "kernel named INT_MIN",
+  "raises": [],
+  "slug": "kernel-named-int-min",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "entrypoint": "__hyb_hybpython",
+  "kernelname": "hybpython",
+  "label": "kernel named hybpython",
+  "raises": [],
+  "slug": "kernel-named-hybpython",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "double",
+   "hybpython::thing"
+  ],
+  "kernelname": "parameters",
+  "label": "parameters",
+  "raises": [],
+  "slug": "parameters",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "typed_array",
+  "label": "annotated array parameter",
+  "raises": [],
+  "slug": "annotated-array-parameter",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "locals_",
+  "label": "locals",
+  "raises": [],
+  "slug": "locals",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "builtins_",
+  "label": "locals named after builtins",
+  "raises": [],
+  "slug": "locals-named-after-builtins",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "flow",
+  "label": "loop, unpacking and lambdas",
+  "raises": [],
+  "slug": "loop-unpacking-and-lambdas",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "shared_",
+  "label": "shared array",
+  "raises": [],
+  "slug": "shared-array",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "calls",
+  "label": "device function",
+  "raises": [],
+  "slug": "device-function",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "plain",
+  "label": "no reserved name",
+  "raises": [],
+  "slug": "no-reserved-name",
+  "source": "same as cuda",
+  "target": "hip"
+ }
+]

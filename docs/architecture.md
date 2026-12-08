@@ -85,7 +85,8 @@ state of a compiled kernel.
 | Key | Set by | Holds |
 |---|---|---|
 | `target` | `processfunction` | The backend the source is written for: `"cuda"`, `"hip"` or `"metal"`; by default the active backend's (`processfunction(fn, target="metal")` writes for another), and CUDA's under the python backend. `"python"` for a kernel the transcoder refused and the python backend kept, which has no source |
-| `kernelname` | `processfunction` | The function's name, which is the entry point's |
+| `kernelname` | `processfunction` | The function's Python name, which every message shows, and the entry point's unless `entrypoint` says otherwise |
+| `entrypoint` | `processfunction` | Only when the function's name is one the target reserves (see [Names](#1-processfunction-python-to-gpu-source)): the generated entry point's, `__hyb_<name>`, which `launch` looks up. A dict without it -- every other kernel, and one from before the key existed -- is launched by `kernelname` |
 | `argtypes` | `processfunction` | The C++ type of each parameter: `int`, `double`, `hybpython::thing`, or `hybpython::nparray<float>` for an array annotated with its element type |
 | `argdirections` | `processfunction` | Which way each parameter goes, from `In` or `Out` on its annotation: `"in"`, `"out"`, or `"inout"` for neither; what `launch(..., arrays="copy")` reads to skip a copy |
 | `source` | `processfunction` | The generated source; also under `cuda` for the CUDA target |
@@ -179,6 +180,32 @@ decides what happens to it.
 | A member of `math` | The runtime's function or constant of the same name: CUDA's and HIP's, or the software double's on Metal |
 | An intrinsic (see below) | The C++ name it declares for the target |
 | Anything else | A refusal that names it |
+
+**Reserved names.** A Python name can be one the target's compiler gives a
+meaning to: a kernel called `kernel` (an MSL keyword), a parameter `double`
+or `this`, a local `new`, `half` or `INT_MIN` (a macro of the C library and
+of `<metal_stdlib>`), or one of the runtime header's own (`hybpython`,
+`return_t`, `threadIdx`). Each name a function binds -- the kernel's name,
+its parameters, locals, loop and unpacking targets, a lambda's parameters
+and the name it is bound to, a device function's parameters and locals --
+that the target reserves is written `__hyb_<name>` in the generated source,
+and every other name as it is spelled, so a kernel with nothing to rename
+generates the same source as before. Attributes (`threadIdx.x`, `a.shape`),
+keyword arguments' names, which are matched against the callee's Python
+parameters, and module-level names, which are folded or resolved, are not
+renamed. The lists are the target's dialect's
+([native/core/TargetDialect.h](../native/core/TargetDialect.h), `IsReservedName`):
+C++'s keywords and the runtime's names for every target, the C library's
+names for CUDA and HIP, and for Metal the names its compiler was measured to
+refuse -- or, for a parenthesised macro such as `INT_MIN` as a local of a
+class type, to accept and read back as the macro, a wrong result with no
+diagnostic. The renaming is one pass over the function's tree before it is
+transcoded ([native/transcoder/ReservedNames.h](../native/transcoder/ReservedNames.h)),
+and a message the transcoder raises spells the name back as the user wrote
+it. A name the user writes beginning with `__hyb` is refused, by name: the
+generated code's own names begin so, and a renamed `__hyb_X` could not
+otherwise be told from a user's. A device compiler's diagnostic quotes the
+generated source, and so the generated name.
 
 **Types.** A parameter annotated `int` or `float` is a C++ `int` or `double`;
 an unannotated one is a `thing`. A local takes the type of the first value
@@ -1024,15 +1051,17 @@ headers.
 | `native/runtime/DeviceArray.h` | What the marshaller reads of a `DeviceArray`; its type is defined by the module |
 | `native/runtime/ModuleCache.*` | A kernel's loaded module, kept in its dict between launches |
 | `native/backends/DynamicLibrary.*` | `dlopen` and `LoadLibraryEx` behind one interface |
+| `native/backends/CLibraryNames.h` | The C library's names and CUDA's vector types, which CUDA's and HIP's dialects reserve |
 | `native/backends/cuda/CudaBackend.cpp` | The CUDA backend: its dialect, the driver API and NVRTC |
 | `native/backends/cuda/CudaApi.*` | The driver and NVRTC calls, declared here and loaded at run time |
 | `native/backends/hip/` | The HIP backend, the same way: its dialect, the HIP runtime and hiprtc, loaded at run time |
 | `native/backends/metal/MetalBackend.mm` | The Metal backend, Objective-C++, built on macOS only: buffers by GPU address in a residency set, `arrays="map"` by wrapping the host's pages, a pipeline specialized with the error cell's address |
 | `native/backends/metal/MetalDialect.cpp` | Metal's dialect row, on every platform, so the Metal source can be generated (and checked against `tests/source/golden/metal`) anywhere; `MetalUnavailable.cpp` stands in for the backend elsewhere |
-| `native/core/TargetDialect.h` | What the generated source spells differently per GPU language; each backend owns its row |
+| `native/core/TargetDialect.h` | What the generated source spells differently per GPU language, and the names it reserves; each backend owns its row |
 | `native/transcoder/Transcoder.*` | Expressions, statements, scopes and types; `Scope.h` is a function's symbols |
 | `native/transcoder/Disassembler.*` | A function rebuilt from its bytecode, for when its source cannot be read |
 | `native/transcoder/KernelWriter.*` | Functions, device functions, module assembly, for any dialect; `KernelFunctions.h` holds what it assembles |
+| `native/transcoder/ReservedNames.*` | The names a function binds that the target reserves, renamed `__hyb_<name>` before it is transcoded, and spelled back in messages |
 | `native/transcoder/TranscoderApi.*` | The C entry points through which `KernelWriter` drives the `Transcoder` |
 | `native/transcoder/HybType.*` | The transcoder's model of C++ types |
 | `native/core/` | What every part shares: `Python.h` and the CPython and MSVC compatibility shims, `Errors.h` (the error codes and the error stack) and `TargetDialect.h` |
@@ -1109,6 +1138,7 @@ chooses one, and `HYBRIDIZER_BACKEND=python` runs them with no GPU at all.
 | `tests/gpu/gpu_endtoend.py` | Whole kernels, end to end, against numpy | A GPU |
 | `tests/gpu/auto_backend.py` | The backend and device chosen without `init`, kernels transcoded again for another backend, `devices()` | A GPU |
 | `tests/gpu/coverage.py` | One small kernel per language construct, each recorded as working or refused, per backend | A GPU |
+| `tests/gpu/reserved_names.py` | Python names the targets reserve, in every position: renamed for each target, messages that name them as written, each kernel run; `--all-names` tries every name the backend in use reserves as a local, a parameter, a lambda and a kernel name | The extension; the backend `init()` picks, or `HYBRIDIZER_BACKEND=python`, to run them |
 | `tests/python/python_backend.py` | What only the python backend has: its schedules, barriers, shared memory and atomics on the host, its strictness, In and Out and device arrays on the host, a cell read, stored and added to as a device does (compared with a GPU where there is one), a kernel dict and device arrays taken to a GPU and back, pdb; and `precision`'s `PrecisionWarning` wherever single precision is not implemented | The extension; a GPU too for the round trips |
 | `tests/gpu/metal_precision.py` | Metal's `precision="single"`: rounding, argument and list layouts, the FP32 `math` functions, subnormals, float64 refusals, the warning elsewhere. By hand: no CI runner has a usable Metal | Metal; elsewhere it says so and exits 0 |
 | `tests/gpu/metal_blur.py` | A benchmark, not a test: FP64 against FP32 arithmetic on the 3×3 box blur (see above) | Metal |

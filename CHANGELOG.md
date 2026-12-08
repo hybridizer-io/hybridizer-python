@@ -84,6 +84,13 @@
   arrays and lists are left as they were.
 - `tests/python/python_backend.py`, and a CI job that runs it, the GPU tests
   and the samples under the python backend on Linux, macOS and Windows.
+- `entrypoint` in the kernel dict, only for a kernel whose name the target
+  reserves: the generated entry point's name, which `launch` looks up.
+  `kernelname` stays the Python name; a dict without `entrypoint` is
+  launched by `kernelname`, as before.
+- `tests/gpu/reserved_names.py`, run in CI under the python backend and in
+  the GPU workflow, and a golden group, `reserved`, of the source generated
+  for its kernels.
 
 ### Removed
 
@@ -139,3 +146,24 @@
   `docs/design/`.
 - Notebook file names have no spaces, and `notebooks/tests` is
   `notebooks/language-reference`.
+- A name beginning with `__hyb`, which the generated code's own names use,
+  is refused as a kernel's, a parameter's or a local's name, by name.
+
+### Fixed
+
+- A Python name the target reserves no longer breaks the generated code. A
+  kernel called `kernel` or `template`, a parameter `double` or `this`, a
+  local `new`, `half` or `min` failed to compile; on Metal a local named
+  after a parenthesised `<metal_stdlib>` macro (`INT_MIN`, `UINT_MAX`,
+  `CHAR_MIN`, `FLT_MIN_EXP`...) compiled and read back the macro's value, a
+  wrong result with no diagnostic. Each such name -- of the kernel, a
+  parameter, a local, a loop or unpacking target, a lambda, a device
+  function's parameter or local -- is written `__hyb_<name>` in the
+  generated source; every other name, and so the source of every kernel
+  without one, is unchanged. Messages name it as written. The lists are the
+  target dialect's: C++'s keywords and the runtime's names everywhere, the C
+  library's for CUDA and HIP, and what Metal's compiler was measured to
+  refuse or miscompile.
+- A local or a parameter named `min`, `max` or `abs` was read as the
+  builtin ("use of undeclared identifier 'builtinfunction'"), and binding a
+  lambda to `int` or `float` was refused: renamed, they are ordinary names.

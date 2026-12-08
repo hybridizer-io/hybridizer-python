@@ -93,8 +93,9 @@ jobs:
   # time, so the GPU tests run here too, on all three systems and with no
   # GPU, against the same records: what they check of the algorithm and its
   # threading (coverage.py's cases, gpu_endtoend.py's stages with the
-  # differences it names, auto_backend.py), what only that backend has
-  # (tests/python), the samples, and what a machine with no GPU is told.
+  # differences it names, auto_backend.py, reserved_names.py), what only
+  # that backend has (tests/python), the samples, and what a machine with no
+  # GPU is told.
   # Not 3.9: there, as on 3.8, inspect.getsource cannot read two coverage
   # cases (a decorator over several lines), under any backend.
   python-backend:
@@ -124,6 +125,9 @@ jobs:
         run: python tests/gpu/gpu_endtoend.py
       - name: tests/gpu/auto_backend.py
         run: python tests/gpu/auto_backend.py
+      # The generated source for every target, and the kernels run here.
+      - name: tests/gpu/reserved_names.py
+        run: python tests/gpu/reserved_names.py
       - name: samples/run_all.py
         run: python samples/run_all.py
       # Not on macOS: the hosted runner has a GPU, Apple's paravirtual device

@@ -12,13 +12,16 @@ Every kernel the tests and samples transcode goes through processfunction:
   endtoend   each module-level function tests/gpu/gpu_endtoend.py hands to
              hybridkernel() or processfunction()
   samples    each module-level function a sample hands to Kernel()
+  reserved   each case of tests/fixtures/_reserved_kernels.py: Python names
+             the targets reserve, renamed in the generated code
 
 Each is transcoded for every target, and for Metal a second time with
 precision="single", recorded as a set of its own, metal-single (SETS). For a
 kernel that transcodes, hc["source"] goes to golden/<set>/<group>/<slug>.cu
 (.metal for Metal) and kernelname, argtypes and raises to
 golden/<set>/<group>.json, with argdirections for a kernel that has an In or
-an Out parameter, and precision for a single-precision one -- except that a set
+an Out parameter, precision for a single-precision one, and entrypoint for one
+whose entry point is not spelled like its Python name -- except that a set
 other than the first whose source is the same as the first's is only marked
 "same as cuda" in its index. For one the
 transcoder refuses, the message goes to the index instead: a refusal is
@@ -43,7 +46,8 @@ Two things are normalised, and nothing else:
 
 Line numbers are part of the output: they are in each raises entry and in
 some generated names (__hyb_slice_<line>_<n>). Editing tests/gpu/coverage.py,
-gpu_endtoend.py or a sample moves them, so rewrite the files in that commit too.
+gpu_endtoend.py, a sample or tests/fixtures/_reserved_kernels.py moves them, so
+rewrite the files in that commit too.
 
 --reverse transcodes the kernels in the opposite order. The output must not
 change: if it does, one call to processfunction is leaking state into the
@@ -92,7 +96,7 @@ for path in (PACKAGES, FIXTURES, SAMPLES):
 
 import hybridizer  # noqa: E402
 
-GROUPS = ("coverage", "endtoend", "samples")
+GROUPS = ("coverage", "endtoend", "samples", "reserved")
 
 
 # ---------------------------------------------------------------------------
@@ -213,6 +217,9 @@ def kernels():
             out += [("samples", "%s/%s" % (stem, name), fn) for name, fn in found]
             skipped += ["%s/%s:%s" % (folder, filename, name) for name in missed]
 
+    reserved = load(os.path.join(FIXTURES, "_reserved_kernels.py"), "_golden_reserved")
+    out += [("reserved", entry[0], entry[1]) for entry in reserved.CASES]
+
     return out, skipped
 
 
@@ -275,6 +282,8 @@ def transcode(label, fn, target, precision=None):
         entry["argdirections"] = directions
     if "precision" in hc:
         entry["precision"] = hc["precision"]
+    if "entrypoint" in hc:
+        entry["entrypoint"] = hc["entrypoint"]
     return entry, source
 
 

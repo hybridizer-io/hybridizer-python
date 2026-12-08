@@ -21,7 +21,7 @@ enum class RealFormat
 // the rest of what is specific to its vendor (backends/<vendor>/), and hands
 // it over through Backend::dialect(). The transcoder only reads it.
 //
-// CUDA and HIP fill the first six fields, with the same spellings under two
+// CUDA and HIP fill the first seven fields, with the same spellings under two
 // names. The rest are Metal's, and null for the others: their zero is what
 // CUDA does.
 struct TargetDialect
@@ -44,6 +44,13 @@ struct TargetDialect
 
 	// Qualifies a block's shared-memory array.
 	const char* sharedQualifier;
+
+	// The identifiers this target's compiler, its standard headers or its
+	// prelude (src/hybridizer/include/hybpython.<target>.h) give a meaning
+	// to, beyond those every target shares (CommonReservedNames, below): a name
+	// of the user's among them is written under another spelling
+	// (transcoder/ReservedNames.h). Ends with a null; null for none.
+	const char* const* reserved;
 
 	// --- Metal's -----------------------------------------------------------
 
@@ -109,5 +116,81 @@ inline const char* RefusedWhy(const TargetDialect* d, const char* name)
 			return r->why;
 	}
 	return nullptr;
+}
+
+// The identifiers every target gives a meaning to: what C++ does, what the
+// runtime header shared by all of them (hybpython.core.h, and the names each
+// prelude defines alike) does, and what the transcoder writes without a
+// qualifier. Only names a Python program can bind: Python's own keywords
+// (`class`, `return`, `and`...) never reach the transcoder as identifiers.
+// A target adds its own in TargetDialect::reserved. Ends with a null.
+//
+// Directive: no name here or in a target's list may be `tid`, `bid`, `bdim`,
+// `gdim` or begin with `list_`, `tuple_`, `slice_` or `unpack_`: renamed, it
+// would be spelled like one of the generated code's own names (__hyb_tid,
+// __hyb_list_<line>_<n>...).
+inline const char* const* CommonReservedNames()
+{
+	static const char* const names[] = {
+		// C++20's keywords, the ones Python does not have. A local called `new`
+		// or `template` used to reach the compiler as `double new = ...`.
+		"alignas", "alignof", "asm", "auto", "bool", "case", "catch", "char",
+		"char8_t", "char16_t", "char32_t", "concept", "const", "consteval",
+		"constexpr", "constinit", "const_cast", "co_await", "co_return",
+		"co_yield", "decltype", "default", "delete", "do", "double",
+		"dynamic_cast", "enum", "explicit", "export", "extern", "false", "float",
+		"friend", "goto", "inline", "int", "long", "mutable", "namespace", "new",
+		"noexcept", "nullptr", "operator", "private", "protected", "public",
+		"register", "reinterpret_cast", "requires", "short", "signed", "sizeof",
+		"static", "static_assert", "static_cast", "struct", "switch", "template",
+		"this", "thread_local", "throw", "true", "typedef", "typeid", "typename",
+		"union", "unsigned", "using", "virtual", "void", "volatile", "wchar_t",
+		// Its alternative tokens (`and`, `or` and `not` are Python's too).
+		"and_eq", "bitand", "bitor", "compl", "not_eq", "or_eq", "xor", "xor_eq",
+		// The program's own entry point; no other function may be called so.
+		"main",
+		// C's keywords that clang accepts in C++ as well: Metal's compiler is
+		// clang, and so is hiprtc.
+		"_Alignas", "_Alignof", "_Generic", "_Noreturn", "_Nonnull", "_Nullable",
+		"_Static_assert",
+		// The runtime header's: `hybpython` is a macro (for hybridizer::python),
+		// so are these, defined by each prelude alike, and the generated code
+		// writes the rest unqualified -- a local of the same name hides them,
+		// and a kernel of the same name redeclares them.
+		"hybridizer", "hybpython", "return_t", "threadIdx", "blockIdx", "blockDim", "gridDim",
+		"hyb_inline", "hyb_constant", "hyb_host", "hyb_device", "hyb_hd",
+		"hyb_hd_both", "hyb_global", "hyb_local", "hyb_literal",
+		"HYBRIDIZER_NO_HOST", "HYBPY_ON_DEVICE", "HYBPY_HAS_ATOMIC_ADD_F64",
+		"HYBPY_HAS_TRAP", "HYBPY_HAS_LONG_LONG", "HYBPY_HAS_ATOMIC64",
+		"HYBPY_HAS_FUNCTION_POINTERS", "HYBPY_TRIVIAL_THING", "hybpy_f64",
+		"hybpy_powf", "hybpy_trap", "hybpy_printf", "hybpy_raise_cas",
+		"hybpy_atomic_add", "hybpy_atomic_cas", "PYTHON_VERSION_MAJOR",
+		"PYTHON_VERSION_MINOR", "HYB_NP_REAL_DTYPES", "HYB_NP_INT_DTYPES",
+		"int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t",
+		"uint32_t", "uint64_t",
+		// The builtins the transcoder maps itself (Transcoder::IsBuiltinFunc,
+		// and range): a parameter or a local called `max` was read as the builtin.
+		"abs", "complex", "len", "max", "min", "pow", "print", "round", "range",
+		nullptr,
+	};
+	return names;
+}
+
+// Whether `name` means something else to `d`'s compiler than the user's
+// variable or function: one of CommonReservedNames() or of d->reserved.
+inline bool IsReservedName(const TargetDialect* d, const char* name)
+{
+	auto in = [name](const char* const* list) {
+		for (; (list != nullptr) && (*list != nullptr); ++list)
+		{
+			const char* a = *list;
+			const char* b = name;
+			while ((*a != 0) && (*a == *b)) { ++a; ++b; }
+			if ((*a == 0) && (*b == 0))
+				return true;
+		}
+		return false;
+	};
+	return in(CommonReservedNames()) || ((d != nullptr) && in(d->reserved));
 }
 

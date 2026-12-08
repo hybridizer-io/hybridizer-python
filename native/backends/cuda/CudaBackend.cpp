@@ -7,6 +7,7 @@
 #include "backends/cuda/CudaApi.h"
 
 #include "runtime/Backend.h"
+#include "backends/CLibraryNames.h"
 #include "core/TargetDialect.h"
 
 #include <cstdio>
@@ -278,6 +279,16 @@ static void UnMapData(void* source)
 }
 namespace hybpy
 {
+	// What a user's name is renamed for (transcoder/ReservedNames.h), beyond
+	// what every target reserves: the C library's names and the vector types,
+	// which CUDA's runtime declares, and what its prelude
+	// (hybpython.cuda.h) defines besides the names every prelude has.
+	static const char* const kCudaReserved[] = {
+		HYBPY_C_LIBRARY_RESERVED,
+		"hybpython_raised", "hybpy_longlong_as_double", "hybpy_double_as_longlong",
+		nullptr,
+	};
+
 	// What the transcoder writes for CUDA. Each string is exactly what the
 	// writer used to spell out, spaces included: tests/source/golden_dump.py holds
 	// the generated CUDA to the byte.
@@ -288,6 +299,7 @@ namespace hybpy
 		"extern \"C\" \n",
 		"__global__ void",
 		"__shared__",
+		kCudaReserved,
 	};
 
 	// Opaque to the core: a CUmodule and a CUfunction, cast.
