@@ -834,26 +834,60 @@ the kernel's code runs on, a daemon, to its next barrier or its end. On the
 calling thread, where a kernel with no barrier runs, Ctrl-C is the kernel's
 own `KeyboardInterrupt`, which it may catch as any Python code may.
 
+**A cell is read and written as the device reads and writes it.** Each
+numpy array the kernel can reach -- an argument, typed or not, at any depth
+of lists and tuples, the copy `arrays="copy"` makes of an input, a device
+array's cells, a `shared()` array -- is handed to it as a view of the same
+memory, still an `ndarray`, whose cells read as the Python number the device
+computes with: a `float` for a float32 or a float64 cell, an `int` for an
+integer one, a `bool`. numpy's own scalar would not do: numpy 2 adds a
+float32 scalar and a Python float in float32 (NEP 50), so `a[i] + 1e-8 !=
+a[i]` was false here and true on the device. A number stored into a cell is
+converted as the device's `np_poke` converts it, whichever numpy this is:
+into an integer cell, modulo 2\*\*bits, a float first truncated toward zero
+into a 64-bit integer, NaN giving 0 and a float past that range its nearest
+end -- C leaves both undefined, and that is what CUDA's conversion and
+Metal's emulated double give (HIP's may differ); into a float32 cell, rounded, and past its
+range an infinity, without numpy's warning; into a float cell, an integer as
+the 64-bit integer the device holds; into a bool cell, the number's truth.
+An array or a sequence stored, into a slice or a cell, is numpy's to store,
+and so is a complex number anywhere but into a bool cell. `atomic_add` adds
+the same way: the value converted to the cell's type, then added, and the
+sum wrapped or rounded as a store does.
+The caller never sees the view: after the launch its lists hold the arrays
+they held, its arrays are its own, and a device array's `to_host()` is a
+plain array. A cell read costs about 170 ns instead of 30.
+
 ### What it does not check
 
 The kernel runs with Python's semantics, the device with the transcoder's.
 Where they differ, the python backend does what Python does:
 
-- **Integers are unbounded here**, 64 bits on the device: a product past
-  2**63 stored in an int64 cell raises `OverflowError` here and wraps there.
+- **Integers are unbounded here** while they are computed, 64 bits on the
+  device. A cell stores one wrapped, as the device does, so a sum, a
+  difference or a product past 2\*\*63 stored into a cell gives the device's
+  answer; a division, a comparison or a conversion to float made before the
+  store does not, nor does one stored into a list, which holds it as it is.
 - **A division by zero raises** `ZeroDivisionError` here.
 - **An index outside its array raises** `IndexError` and the thread stops;
   on the device the access is skipped (a read gives zero) and the thread
   carries on. Any exception ends its thread here, where a device thread
   carries on from the caller.
-- **A cell read from an array is numpy's scalar** here, a `double` or a
-  64-bit integer on the device. numpy 2 computes a float32 cell with a Python
-  number in float32 (NEP 50), numpy 1 in float64; a uint8 cell plus 100
-  wraps at once, with numpy's warning, where the device's sum is 64 bits wide
-  until it is stored.
+- **A uint64 cell at or past 2\*\*63** reads here as the Python int it
+  holds; the device reads it into a signed 64-bit integer, so it is negative
+  there.
+- **A complex number stored into a real or an integer cell** raises numpy's
+  `TypeError` here; the device stores 0.
+- **`numpy.float32(x)` in a kernel** is numpy's scalar here, and what is
+  computed with it stays in float32 under numpy 2. The transcoder refuses
+  the call -- `numpy` is a module, which a kernel cannot name, and `float32`
+  imported from it is not a function it can read -- so only a kernel kept
+  with strict off gets this far.
 - **What the device checks at a subscript is not checked**: an array of the
   wrong rank for its annotation, an array handed to a device function whose
-  `NDArray` annotation says another dtype.
+  `NDArray` annotation says another dtype. A row taken from an array of two
+  axes and subscripted again, `m[1][2]`, reads a cell here and traps on the
+  device.
 - **Shared memory starts as zeros** here; on a device it is not
   initialised, and a kernel must not count on it.
 - **A device's limits** beyond 1024 threads a block are not checked -- grid
@@ -1041,7 +1075,7 @@ chooses one, and `HYBRIDIZER_BACKEND=python` runs them with no GPU at all.
 | `tests/gpu/gpu_endtoend.py` | Whole kernels, end to end, against numpy | A GPU |
 | `tests/gpu/auto_backend.py` | The backend and device chosen without `init`, kernels transcoded again for another backend, `devices()` | A GPU |
 | `tests/gpu/coverage.py` | One small kernel per language construct, each recorded as working or refused, per backend | A GPU |
-| `tests/python/python_backend.py` | What only the python backend has: its schedules, barriers, shared memory and atomics on the host, its strictness, In and Out and device arrays on the host, a kernel dict and device arrays taken to a GPU and back, pdb; and `precision`'s `PrecisionWarning` wherever single precision is not implemented | The extension; a GPU too for the round trips |
+| `tests/python/python_backend.py` | What only the python backend has: its schedules, barriers, shared memory and atomics on the host, its strictness, In and Out and device arrays on the host, a cell read, stored and added to as a device does (compared with a GPU where there is one), a kernel dict and device arrays taken to a GPU and back, pdb; and `precision`'s `PrecisionWarning` wherever single precision is not implemented | The extension; a GPU too for the round trips |
 | `tests/gpu/metal_precision.py` | Metal's `precision="single"`: rounding, argument and list layouts, the FP32 `math` functions, subnormals, float64 refusals, the warning elsewhere. By hand: no CI runner has a usable Metal | Metal; elsewhere it says so and exits 0 |
 | `tests/gpu/metal_blur.py` | A benchmark, not a test: FP64 against FP32 arithmetic on the 3×3 box blur (see above) | Metal |
 | `tests/verify.py` | All of the above, plus the header compiled offline by `nvcc` for host and device | A CUDA toolkit and GPU |

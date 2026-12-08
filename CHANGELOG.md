@@ -74,6 +74,14 @@
   refused by the python backend's `launch`, and the reverse, by name. What
   differs from a device (an `Out` array's initial contents are seen, no
   transfer is counted) is listed with the rest.
+- Under the python backend, an array's cells are read and stored as on a
+  device, whichever numpy is installed: a read is the Python float, int or
+  bool the device computes with, not numpy's scalar, which numpy 2 adds to a
+  Python float in float32; a store converts as C does -- an integer cell
+  wraps where numpy raises `OverflowError`, a float32 cell rounds to an
+  infinity past its range without numpy's warning -- and so does
+  `atomic_add`. The kernel is handed a view of each array; the caller's
+  arrays and lists are left as they were.
 - `tests/python/python_backend.py`, and a CI job that runs it, the GPU tests
   and the samples under the python backend on Linux, macOS and Windows.
 

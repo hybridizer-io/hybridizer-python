@@ -256,6 +256,82 @@ def subset_with_barrier(out):
     out[t] = out[t] + out[(t + 1) % blockDim.x]
 
 
+def nudged(a, out):
+    # 1.0 where adding 1e-8 changes the cell: always in double, never in
+    # float32 -- which is what numpy 2 computes a float32 scalar plus a float in.
+    k = threadIdx.x
+    out[k] = 1.0 if a[k] + 1e-8 != a[k] else 0.0
+
+
+def nudged_typed(a: NDArray[numpy.float32], out):
+    k = threadIdx.x
+    out[k] = 1.0 if a[k] + 1e-8 != a[k] else 0.0
+
+
+def read_cells(u8, m, flags, f32, cells):
+    # What a subscript reads, kept in a list as it is.
+    cells[0] = u8[0] + 100
+    cells[1] = m[1, 2]
+    cells[2] = flags[0]
+    cells[3] = f32[0]
+
+
+def stored(u8, i8, i32, i64, u64, f32, flags, n, nan, inf, big):
+    u8[0] = u8[0] + 100
+    u8[1] = -1
+    u8[2] = 300.7
+    u8[3] = -1.5
+    i8[0] = i8[0] + 1
+    i32[0] = nan
+    i32[1] = inf
+    i32[2] = -inf
+    i32[3] = big
+    i64[0] = n * n
+    i64[1] = -5 * n * n
+    u64[0] = -1
+    u64[1] = big
+    u64[2] = nan
+    f32[0] = big
+    f32[1] = -big
+    f32[2] = 0.1
+    flags[0] = 0.5
+    flags[1] = nan
+    flags[2] = 0.0
+    flags[3] = 2
+
+
+def add_atomically(u8, i8, i16, f32, olds):
+    olds[0] = atomic_add(u8, 0, 100.0)
+    olds[1] = atomic_add(i8, 0, 1.0)
+    olds[2] = atomic_add(i16, 0, 1.7)
+    olds[3] = atomic_add(f32, 0, 3e38)
+    olds[4] = atomic_add(f32, 1, 1e-8)
+
+
+def held_elsewhere(xs, t, d, out):
+    buf = shared(numpy.uint8, 4)
+    k = threadIdx.x
+    buf[k] = 200
+    buf[k] = buf[k] + 100
+    out[k] = buf[k]
+    out[4 + k] = 1.0 if xs[0][k] + 1e-8 != xs[0][k] else 0.0
+    out[8 + k] = 1.0 if t[0][k] + 1e-8 != t[0][k] else 0.0
+    xs[1][k] = xs[1][k] + 100
+    d[k] = d[k] + 100
+
+
+def keep_it(a, xs):
+    xs[0] = a
+
+
+def past_the_end(a, out):
+    out[0] = a[4]
+
+
+def complex_into_a_float(out, z):
+    out[0] = z
+
+
 # ---------------------------------------------------------------------------
 # the checks
 # ---------------------------------------------------------------------------
@@ -979,6 +1055,165 @@ def check_device_arrays():
     finally:
         hybridizer.init("python")
     return "%d refusals, %s's among them" % (count, other)
+
+
+def on_each(fn, grid, block, make):
+    """fn launched here on the arguments make() answers, and where a GPU is
+    usable there too, on new ones, with any warning an error:
+    [(backend, arguments)]."""
+    runs = []
+    for backend in ("python", gpu()):
+        if backend is None:
+            continue
+        hybridizer.init(backend)
+        try:
+            args = make()
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                launch(kernel(fn), grid, block, *args)
+        finally:
+            hybridizer.init("python")
+        runs.append((backend, args))
+    return runs
+
+
+def wrapped64(x):
+    """x as an int64 holds it: modulo 2**64, signed."""
+    return (x + 2 ** 63) % 2 ** 64 - 2 ** 63
+
+
+@check("cells: read as the device reads them, a double or an integer")
+def check_cell_reads():
+    backends = []
+    for fn in (nudged, nudged_typed):
+        runs = on_each(fn, (1, 1), (4, 1), lambda: (numpy.ones(4, dtype=numpy.float32), numpy.zeros(4)))
+        for backend, (a, out) in runs:
+            if list(out) != [1.0] * 4:
+                raise AssertionError("%s on %s: a float32 1.0 plus 1e-8 is 1.0: %s"
+                                     % (fn.__name__, backend, out))
+            if backend not in backends:
+                backends.append(backend)
+    # Copied and mapped, a read-only array as well: the kernel's view of
+    # whatever it is handed, and the caller's array as it was.
+    for mode in ("copy", "map"):
+        a, out = numpy.ones(4, dtype=numpy.float32), numpy.zeros(4)
+        a.flags.writeable = False
+        launch(kernel(nudged_typed), (1, 1), (4, 1), a, out, arrays=mode)
+        if list(out) != [1.0] * 4 or a.flags.writeable or type(a) is not numpy.ndarray:
+            raise AssertionError("%s, read-only: %s" % (mode, out))
+
+    def cells():
+        return (numpy.array([200], dtype=numpy.uint8), numpy.arange(6, dtype=numpy.int64).reshape(2, 3),
+                numpy.array([True]), numpy.array([0.1], dtype=numpy.float32), [0, 0, 0, 0])
+    want = [300, 5, True, float(numpy.float32(0.1))]
+    for backend, args in on_each(read_cells, (1, 1), (1, 1), cells):
+        got = args[-1]
+        if got != want or [type(v) for v in got] != [int, int, bool, float]:
+            raise AssertionError("%s read %r" % (backend, got))
+
+    # The view itself: the same memory, an ndarray still, a row of it a view
+    # too -- m[1][2] reads a cell here, and traps on a device -- its cells
+    # Python's numbers when iterated over, complex ones too.
+    view = _interpreter._kernel_array(numpy)
+    rows = numpy.arange(4.0, dtype=numpy.float32).reshape(2, 2)
+    v = rows.view(view)
+    z = numpy.array([1 + 2j], dtype=numpy.complex64).view(view)
+    if not (isinstance(v, numpy.ndarray) and numpy.shares_memory(v, rows) and type(v[1]) is view
+            and [type(x) for x in v[1]] == [float, float] and type(v[1][0]) is float
+            and z[0] == 1 + 2j and type(z[0]) is complex):
+        raise AssertionError("the view: %r, %r" % (v, z))
+    return "float32 1.0 + 1e-8 untyped and typed, uint8 + 100, 2-D, bool, on %s" % \
+        " and ".join(backends)
+
+
+@check("cells: stored as the device stores them, wrapped and rounded")
+def check_cell_stores():
+    n = 2 ** 32 + 10
+
+    def arrays():
+        return (numpy.array([200, 0, 0, 0], dtype=numpy.uint8), numpy.array([127], dtype=numpy.int8),
+                numpy.zeros(4, dtype=numpy.int32), numpy.zeros(2, dtype=numpy.int64),
+                numpy.zeros(3, dtype=numpy.uint64), numpy.zeros(3, dtype=numpy.float32),
+                numpy.zeros(4, dtype=numpy.bool_), n, math.nan, math.inf, 1e40)
+    # Integers modulo 2**bits, after a float is truncated toward zero into an
+    # int64, NaN to 0 and past its range to its end; float32 to infinity.
+    want = [[44, 255, 44, 255], [-128], [0, -1, 0, -1], [wrapped64(n * n), wrapped64(-5 * n * n)],
+            [2 ** 64 - 1, 2 ** 63 - 1, 0], [math.inf, -math.inf, float(numpy.float32(0.1))],
+            [True, True, False, True]]
+    backends = []
+    for backend, args in on_each(stored, (1, 1), (1, 1), arrays):
+        got = [a.tolist() for a in args[:7]]
+        if got != want:
+            raise AssertionError("%s stored %s" % (backend, got))
+        backends.append(backend)
+    # A slice, an array: numpy's to store, as it always was.
+    view = numpy.zeros(4, dtype=numpy.uint8).view(_interpreter._kernel_array(numpy))
+    view[1:3] = numpy.array([7, 8])
+    view[3] = 300
+    if view.tolist() != [0, 7, 8, 44]:
+        raise AssertionError("a slice, then a cell: %s" % view.tolist())
+    return "uint8, int8, int32, int64, uint64, float32 and bool cells, no warning, on %s" % \
+        " and ".join(backends)
+
+
+@check("atomics: in the cell's type, a small integer one wrapping")
+def check_cell_atomics():
+    def arrays():
+        return (numpy.array([200], dtype=numpy.uint8), numpy.array([127], dtype=numpy.int8),
+                numpy.array([5], dtype=numpy.int16), numpy.array([3e38, 1.0], dtype=numpy.float32),
+                numpy.zeros(5))
+    want = [[44], [-128], [6], [math.inf, 1.0], [200.0, 127.0, 5.0, float(numpy.float32(3e38)), 1.0]]
+    backends = []
+    for backend, args in on_each(add_atomically, (1, 1), (1, 1), arrays):
+        got = [a.tolist() for a in args]
+        if got != want:
+            raise AssertionError("%s: %s" % (backend, got))
+        backends.append(backend)
+    return "uint8 200 + 100, int8 127 + 1, int16 5 + 1.7, float32 past its range and + 1e-8, on %s" % \
+        " and ".join(backends)
+
+
+@check("cells: shared, device arrays, lists and tuples; the caller's arrays")
+def check_cells_everywhere():
+    f = numpy.ones(4, dtype=numpy.float32)
+    u = numpy.full(4, 200, dtype=numpy.uint8)
+    d = hybridizer.device_array(numpy.full(4, 200, dtype=numpy.uint8))
+    for mode in ("map", "copy"):
+        u[:] = 200
+        d.copy_from(numpy.full(4, 200, dtype=numpy.uint8))
+        xs, out = [f, u], numpy.zeros(12)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            launch(kernel(held_elsewhere), (1, 1), (4, 1), xs, (f,), d, out, arrays=mode)
+        if list(out) != [44.0] * 4 + [1.0] * 8:
+            raise AssertionError("%s: shared, list, tuple: %s" % (mode, out))
+        if xs[0] is not f or xs[1] is not u or list(u) != [44] * 4:
+            raise AssertionError("%s: the list holds %r" % (mode, xs))
+        host = d.to_host()
+        if list(host) != [44] * 4 or type(host) is not numpy.ndarray or type(d._cells) is not numpy.ndarray:
+            raise AssertionError("%s: the device array: %r" % (mode, host))
+    # The kernel's view stored into a list is the caller's array again.
+    a, xs = numpy.zeros(2), [0.0]
+    launch(kernel(keep_it), (1, 1), (1, 1), a, xs)
+    if xs[0] is not a:
+        raise AssertionError("a list was left holding %r" % (xs[0],))
+    # A read or a store that raises points at the kernel's line, not the
+    # view's: in launch's message, and at the end of the traceback.
+    for fn, args, kind in ((past_the_end, (numpy.zeros(4), numpy.zeros(1)), IndexError),
+                           (complex_into_a_float, (numpy.zeros(1), 1j), TypeError)):
+        try:
+            launch(kernel(fn), (1, 1), (1, 1), *args)
+        except kind as exc:
+            tb = exc.__traceback__
+            while tb.tb_next is not None:
+                tb = tb.tb_next
+            if "in %s, " % fn.__name__ not in str(exc) or tb.tb_frame.f_code.co_name != fn.__name__:
+                raise AssertionError("%s: %s, last frame %s"
+                                     % (fn.__name__, exc, tb.tb_frame.f_code.co_name))
+        else:
+            raise AssertionError("%s raised nothing" % fn.__name__)
+    return "uint8 shared, float32 in a list and a tuple, uint8 in a list and a device array; " \
+        "a read past the end and a complex store raised at the kernel's line"
 
 
 @check("loop or threads: the barrier is found where it is")
