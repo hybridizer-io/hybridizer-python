@@ -410,9 +410,10 @@ def _as_integer(value, numpy):
     """A number on its way into an integer cell, as np_as_integer
     (hybpython.core.h) takes it, or None for what is not a real number: a
     bool is 0 or 1, a float is truncated toward zero into a 64-bit integer.
-    C leaves NaN and a float past that range undefined; CUDA's conversion
-    and Metal's emulated double give 0 for NaN and saturate, and so does
-    this, rather than raising. A HIP device may give something else."""
+    C leaves NaN and a float past that range undefined, and the devices
+    disagree: Metal's emulated double gives 0 for NaN and the range's
+    nearest end, CUDA gives -2**63 for NaN, HIP 0x7FFFFFFF00000000 past the
+    range. This does as Metal does, rather than raising."""
     if isinstance(value, numpy.generic):
         value = value.item()
     if isinstance(value, int):          # bool included

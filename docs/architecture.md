@@ -845,15 +845,18 @@ float32 scalar and a Python float in float32 (NEP 50), so `a[i] + 1e-8 !=
 a[i]` was false here and true on the device. A number stored into a cell is
 converted as the device's `np_poke` converts it, whichever numpy this is:
 into an integer cell, modulo 2\*\*bits, a float first truncated toward zero
-into a 64-bit integer, NaN giving 0 and a float past that range its nearest
-end -- C leaves both undefined, and that is what CUDA's conversion and
-Metal's emulated double give (HIP's may differ); into a float32 cell, rounded, and past its
+into a 64-bit integer; into a float32 cell, rounded, and past its
 range an infinity, without numpy's warning; into a float cell, an integer as
 the 64-bit integer the device holds; into a bool cell, the number's truth.
 An array or a sequence stored, into a slice or a cell, is numpy's to store,
 and so is a complex number anywhere but into a bool cell. `atomic_add` adds
 the same way: the value converted to the cell's type, then added, and the
-sum wrapped or rounded as a store does.
+sum wrapped or rounded as a store does. NaN, an infinity or a float past
+the 64-bit range stored into an integer cell is the one store that is not
+the device's: C leaves that conversion undefined and the devices disagree
+(NaN into a uint64 cell is 0 on Metal and HIP and 2\*\*63 on CUDA; 1e40 into
+an int32 cell is -1 on Metal and CUDA and 0 on HIP). Here NaN gives 0 and
+a float past the range its nearest end, as on Metal, and nothing is raised.
 The caller never sees the view: after the launch its lists hold the arrays
 they held, its arrays are its own, and a device array's `to_host()` is a
 plain array. A cell read costs about 170 ns instead of 30.

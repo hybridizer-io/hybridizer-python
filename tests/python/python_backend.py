@@ -276,21 +276,15 @@ def read_cells(u8, m, flags, f32, cells):
     cells[3] = f32[0]
 
 
-def stored(u8, i8, i32, i64, u64, f32, flags, n, nan, inf, big):
+def stored(u8, i8, i64, u64, f32, flags, n, nan, big):
     u8[0] = u8[0] + 100
     u8[1] = -1
     u8[2] = 300.7
     u8[3] = -1.5
     i8[0] = i8[0] + 1
-    i32[0] = nan
-    i32[1] = inf
-    i32[2] = -inf
-    i32[3] = big
     i64[0] = n * n
     i64[1] = -5 * n * n
     u64[0] = -1
-    u64[1] = big
-    u64[2] = nan
     f32[0] = big
     f32[1] = -big
     f32[2] = 0.1
@@ -298,6 +292,15 @@ def stored(u8, i8, i32, i64, u64, f32, flags, n, nan, inf, big):
     flags[1] = nan
     flags[2] = 0.0
     flags[3] = 2
+
+
+def stored_past_c(i32, u64, nan, inf, big):
+    i32[0] = nan
+    i32[1] = inf
+    i32[2] = -inf
+    i32[3] = big
+    u64[0] = big
+    u64[1] = nan
 
 
 def add_atomically(u8, i8, i16, f32, olds):
@@ -1132,28 +1135,42 @@ def check_cell_stores():
 
     def arrays():
         return (numpy.array([200, 0, 0, 0], dtype=numpy.uint8), numpy.array([127], dtype=numpy.int8),
-                numpy.zeros(4, dtype=numpy.int32), numpy.zeros(2, dtype=numpy.int64),
-                numpy.zeros(3, dtype=numpy.uint64), numpy.zeros(3, dtype=numpy.float32),
-                numpy.zeros(4, dtype=numpy.bool_), n, math.nan, math.inf, 1e40)
+                numpy.zeros(2, dtype=numpy.int64), numpy.zeros(1, dtype=numpy.uint64),
+                numpy.zeros(3, dtype=numpy.float32), numpy.zeros(4, dtype=numpy.bool_),
+                n, math.nan, 1e40)
     # Integers modulo 2**bits, after a float is truncated toward zero into an
-    # int64, NaN to 0 and past its range to its end; float32 to infinity.
-    want = [[44, 255, 44, 255], [-128], [0, -1, 0, -1], [wrapped64(n * n), wrapped64(-5 * n * n)],
-            [2 ** 64 - 1, 2 ** 63 - 1, 0], [math.inf, -math.inf, float(numpy.float32(0.1))],
+    # int64; float32 to infinity; a bool cell the number's truth.
+    want = [[44, 255, 44, 255], [-128], [wrapped64(n * n), wrapped64(-5 * n * n)],
+            [2 ** 64 - 1], [math.inf, -math.inf, float(numpy.float32(0.1))],
             [True, True, False, True]]
     backends = []
     for backend, args in on_each(stored, (1, 1), (1, 1), arrays):
-        got = [a.tolist() for a in args[:7]]
+        got = [a.tolist() for a in args[:6]]
         if got != want:
             raise AssertionError("%s stored %s" % (backend, got))
         backends.append(backend)
+
+    # NaN, an infinity and a float past the int64 range into an integer cell:
+    # C leaves the conversion undefined, and the devices disagree -- measured,
+    # NaN into a uint64 cell is 0 on Metal and HIP and 2**63 on CUDA, 1e40
+    # into an int32 cell -1 on Metal and CUDA and 0 on HIP. Here it is NaN to
+    # 0 and the range's nearest end, never an exception; a device has only to
+    # run it.
+    def past_c():
+        return (numpy.ones(4, dtype=numpy.int32), numpy.ones(2, dtype=numpy.uint64),
+                math.nan, math.inf, 1e40)
+    for backend, args in on_each(stored_past_c, (1, 1), (1, 1), past_c):
+        got = [a.tolist() for a in args[:2]]
+        if backend == "python" and got != [[0, -1, 0, -1], [2 ** 63 - 1, 0]]:
+            raise AssertionError("python stored %s where C says nothing" % got)
     # A slice, an array: numpy's to store, as it always was.
     view = numpy.zeros(4, dtype=numpy.uint8).view(_interpreter._kernel_array(numpy))
     view[1:3] = numpy.array([7, 8])
     view[3] = 300
     if view.tolist() != [0, 7, 8, 44]:
         raise AssertionError("a slice, then a cell: %s" % view.tolist())
-    return "uint8, int8, int32, int64, uint64, float32 and bool cells, no warning, on %s" % \
-        " and ".join(backends)
+    return "uint8, int8, int64, uint64, float32 and bool cells, no warning, on %s; NaN and a float " \
+        "past the range into an integer cell, here only" % " and ".join(backends)
 
 
 @check("atomics: in the cell's type, a small integer one wrapping")
