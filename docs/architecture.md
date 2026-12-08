@@ -104,7 +104,8 @@ same kernel does not load it again.
 
 The extension asks one interface, [native/runtime/Backend.h](../native/runtime/Backend.h), for
 everything a GPU does: compile, link, load, allocate, copy, map host memory,
-launch, wait, read the error cell. Nothing outside `native/backends/` names a vendor.
+launch, wait, read the error cell. Nothing outside `native/backends/` names a vendor
+(see [Layers](#layers), which CI checks).
 `init(backend=None, device=None)` picks one -- the argument, else
 `HYBRIDIZER_BACKEND`, else the first usable of CUDA, HIP and Metal, in that
 order of maturity, and never `python`, which has to be named -- and one of
@@ -1016,10 +1017,11 @@ headers.
 | `native/module/Module.cpp` | The extension module: its method table and init, the errors, backend selection; `Module.h` is what its files share |
 | `native/module/Compile.cpp` | `processfunction`, `compile`: transcode, JIT-compile, link |
 | `native/module/Launch.cpp` | `launch`: marshal, run, report what the kernel raised |
-| `native/module/DeviceArray.*` | `device_array` and `DeviceArray`: an array kept in device memory across launches; the header is what the marshaller reads |
+| `native/module/DeviceArray.cpp` | `device_array` and `DeviceArray`: an array kept in device memory across launches |
 | `native/runtime/Backend.h` | What the extension asks of a GPU runtime; nothing else names one |
 | `native/runtime/BackendRegistry.cpp` | The registry: which backends exist, which one is active |
-| `native/runtime/Marshaller.*` | Python arguments to device parameters, and back |
+| `native/runtime/Marshaller.*` | Python arguments to device parameters, and back; a lambda argument is transcoded through the function `launch` hands it |
+| `native/runtime/DeviceArray.h` | What the marshaller reads of a `DeviceArray`; its type is defined by the module |
 | `native/runtime/ModuleCache.*` | A kernel's loaded module, kept in its dict between launches |
 | `native/backends/DynamicLibrary.*` | `dlopen` and `LoadLibraryEx` behind one interface |
 | `native/backends/cuda/CudaBackend.cpp` | The CUDA backend: its dialect, the driver API and NVRTC |
@@ -1049,6 +1051,34 @@ headers.
 | `third_party/nlohmann/json.hpp` | nlohmann/json, which `HybAst.cpp` reads the AST with |
 | `setup.py`, `pyproject.toml` | The build, and the wheels for PyPI |
 
+### Layers
+
+Each directory of `native/` is a layer, and the layers depend one way:
+
+```
+module     -> transcoder, runtime, core
+transcoder -> ast, core
+ast        -> core
+runtime    -> core
+backends   -> runtime, core
+```
+
+Each `backends/<vendor>/` is a layer of its own, which no other layer
+includes. Nothing outside `native/backends/` includes a vendor header or
+calls a vendor function, or one of a backend's own (`MetalDialect()`): a
+capability the rest needs becomes a method of `hybpy::Backend` -- which
+formats a backend implements is `dialectFor`, the backend in use is asked
+for it -- and the registry (`runtime/BackendRegistry.cpp`) is the one place
+that names each backend's instance. Where the dependency has to point the
+other way, it is handed in: the marshaller transcodes a lambda argument with
+the function `launch` gives it, and reads a `DeviceArray` through a header
+in `runtime/` whose type the module defines.
+
+`tests/native/layering_check.py` checks this from the `#include` lines and
+the calls, with no build, in CI (the `layering` job). What still bends the
+rule is listed in its `EXCEPTIONS` table, each entry with its reason; an
+entry that no longer matches anything fails the check too.
+
 ## Building and testing
 
 Build the extension in place, from the root of the repository, with a C++
@@ -1072,6 +1102,7 @@ chooses one, and `HYBRIDIZER_BACKEND=python` runs them with no GPU at all.
 | Script | Checks | Needs |
 |---|---|---|
 | `tests/native/ast_roundtrip.sh` | The AST round trip: source to JSON to C++ nodes | A Python with its headers |
+| `tests/native/layering_check.py` | The [layers](#layers) of `native/`, read from its `#include` lines and calls | Python alone, nothing built |
 | `tests/source/golden_dump.py --check` | The source generated for every kernel of the tests and samples, for each target, and for Metal again with `precision="single"` (`golden/metal-single`, refusals included), against `tests/source/golden` | The extension, on any system |
 | `tests/source/metal_compile.py` | Those Metal sources, both precisions, compiled as MSL 3.2, for macOS 15 | Xcode's Metal toolchain |
 | `tests/install/no_gpu_check.py` | What a machine without a GPU sees: it imports, it transcodes, and it says why each backend cannot run | The installed package |

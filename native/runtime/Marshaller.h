@@ -19,12 +19,18 @@
 
 struct Marshaller
 {
+	// Transcodes a lambda for `dialect`, leaving what it was transcoded to on
+	// it, under __hybrid_cuda__: KernelWriter::BuildLambda, handed in by the
+	// module, since the runtime does not depend on the transcoder.
+	typedef PyObject* (*LambdaTranscoder)(PyObject* lambda, const TargetDialect* dialect);
+
 	hybpy::Backend& backend;
 
-	explicit Marshaller(hybpy::Backend& b, bool single = false)
-		: backend(b), singlePrecision(single) {}
+	Marshaller(hybpy::Backend& b, bool single, LambdaTranscoder transcode)
+		: backend(b), singlePrecision(single), transcodeLambda(transcode) {}
 
 	const bool singlePrecision;
+	const LambdaTranscoder transcodeLambda;
 	std::string parameterName = "?";
 	void CheckArrayPrecision(int dtype) const;
 

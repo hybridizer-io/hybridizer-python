@@ -3,6 +3,15 @@
 
 #include <string>
 
+// The IEEE-754 format a kernel computes a Python float in. Python's own is
+// binary64, which every backend implements; binary32 is what
+// processfunction(precision="single") asks a backend for.
+enum class RealFormat
+{
+	Binary64,
+	Binary32,
+};
+
 // What the transcoder writes differently for each GPU language: the tokens
 // around the Python semantics, which hybpython.core.h holds and every target
 // shares. Data, not a class hierarchy -- each field is one place in the
@@ -77,8 +86,13 @@ struct TargetDialect
 	};
 	const Refusal* refused;
 
-	// Metal's opt-in native binary32 Python float semantics.
-	bool singlePrecision = false;
+	// --- Every target's ----------------------------------------------------
+
+	// The format a Python float is computed and passed in. Binary32 is a
+	// variant a backend chooses to offer (Backend::dialectFor): float64
+	// arrays, annotations and shared memory are refused, and the launcher
+	// passes floats in four bytes.
+	RealFormat real = RealFormat::Binary64;
 };
 
 // Why `d` refuses `name`, or null when it does not.

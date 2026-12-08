@@ -377,7 +377,7 @@ TypedExpression Transcoder::ExpressNumericObject(PyObject* o)
 		if (_dialect->realFromBits != nullptr)
 		{
 			unsigned long long bits;
-			if (_dialect->singlePrecision)
+			if (_dialect->real == RealFormat::Binary32)
 			{
 				const float rounded = static_cast<float>(value);
 				uint32_t singleBits;
@@ -1023,7 +1023,7 @@ TypedExpression Transcoder::ExpressSharedBinding(const std::string& name,
 	if (cell == nullptr)
 		ThrowNotImplemented("shared memory of numpy." + dtypename +
 			", which is not a dtype a kernel can hold");
-	if (_dialect->singlePrecision && (dtypename == "float64"))
+	if ((_dialect->real == RealFormat::Binary32) && (dtypename == "float64"))
 		ThrowNotImplemented("shared memory of numpy.float64 with Metal precision='single'; use numpy.float32");
 
 	// -- the count, which has to be a literal

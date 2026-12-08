@@ -6,12 +6,24 @@
 #include "runtime/Marshaller.h"
 
 // A lambda handed to a kernel is transcoded when it is marshalled
-// (KernelWriter::BuildLambda), and TargetDialect says for which target.
+// (transcodeLambda), and TargetDialect says for which target.
 #include "core/TargetDialect.h"
-#include "transcoder/KernelWriter.h"
 
 // An array kept on the device by device_array(), handed over as it is.
-#include "module/DeviceArray.h"
+#include "runtime/DeviceArray.h"
+
+// A Python str as UTF-8, or a marshalling error: the lambda dict's strings.
+static std::string Utf8String(PyObject* str)
+{
+	Py_ssize_t size = 0;
+	const char* utf8 = ((str != nullptr) && PyUnicode_Check(str)) ? PyUnicode_AsUTF8AndSize(str, &size) : nullptr;
+	if (utf8 == nullptr)
+	{
+		PyErr_Clear();
+		throw HybridPythonResult::INTERNAL_ERROR_PROCESSING_LAMBDA;
+	}
+	return std::string(utf8, (size_t)size);
+}
 
 // The tag of a numpy array's thing: its rank in the low bits, which is how
 // the device side tells a one-axis array from a two-axis one, and its dtype
@@ -737,7 +749,7 @@ std::string Marshaller::GetFunctionOrLambdaDeviceName(PyObject* item)
 {
 	if (!LambdaTranscodedFor(item, backend.dialect()))
 	{
-		KernelWriter::BuildLambda(item, backend.dialect());
+		transcodeLambda(item, backend.dialect());
 	}
 	PyObject* hybridizerdict = PyObject_GetAttrString(item, "__hybrid_cuda__");
 	if (hybridizerdict == nullptr)
@@ -749,14 +761,14 @@ std::string Marshaller::GetFunctionOrLambdaDeviceName(PyObject* item)
 		source = PyDict_GetItemString(hybridizerdict, "cuda");
 	if ((source == nullptr) || !PyUnicode_Check(source))
 		throw HybridPythonResult::INTERNAL_ERROR_PROCESSING_LAMBDA;
-	functioncudacode[item] = KernelWriter::TO_STRING(source);
+	functioncudacode[item] = Utf8String(source);
 	
 	PyObject* lambdapointername = PyDict_GetItemString(hybridizerdict, "lambdapointername");
 	if (lambdapointername == nullptr)
 	{
 		throw HybridPythonResult::CANNOT_FIND_LAMBDA_POINTER_NAME;
 	}
-	return KernelWriter::TO_STRING(lambdapointername);
+	return Utf8String(lambdapointername);
 }
 
 void Marshaller::MarshalParameter(const std::string& expectedType, Direction parameterdirection,

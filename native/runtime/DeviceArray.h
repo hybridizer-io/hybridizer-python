@@ -1,7 +1,8 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 
 // hybridizer.DeviceArray: an array that lives in device memory across
-// launches, made by device_array(a); see DeviceArray.cpp. Declared here for
+// launches, made by device_array(a); see module/DeviceArray.cpp, which
+// defines the type and DeviceArrayUnusable. Declared here, in runtime/, for
 // the marshaller, which hands its memory to a kernel as it is.
 
 #pragma once

@@ -1088,7 +1088,7 @@ PyObject* KernelWriter::FinishModule(PyObject* result, stringbuffer& buffer)
 
 	SetOwned(result, "argtypes", argtypelist);
 
-	if (_dialect->singlePrecision)
+	if (_dialect->real == RealFormat::Binary32)
 	{
 		SetOwned(result, "precision", PyUnicode_FromString("single"));
 		PyObject* names = PyList_New(_globalFunction.args.size());
@@ -1379,7 +1379,7 @@ static HybType* TypedArrayAnnotation(expr_ty annotation, const std::string& para
 	for (size_t k = 0; k < sizeof(elements) / sizeof(elements[0]); ++k)
 		if (element == elements[k].numpyname)
 		{
-			if (dialect->singlePrecision && ((element == "float64") || (element == "float")))
+			if ((dialect->real == RealFormat::Binary32) && ((element == "float64") || (element == "float")))
 				ThrowNotImplemented("the annotation of '" + parameter + "': NDArray[" +
 					element + "] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]");
 			return HybType::typedarray(elements[k].celltype);

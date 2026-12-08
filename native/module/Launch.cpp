@@ -286,7 +286,7 @@ PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwargs)
 	{
 	// prepare parameters. Whatever it still holds on an early return is
 	// released when this block is left.
-	Marshaller marshaller(backend, KernelSinglePrecision(kernel));
+	Marshaller marshaller(backend, KernelRealFormat(kernel) == RealFormat::Binary32, &KernelWriter::BuildLambda);
 	PyObject* argnames = marshaller.singlePrecision ? PyDict_GetItemString(kernel, "argnames") : nullptr;
 	if (argnames && (!PyList_Check(argnames) || PyList_GET_SIZE(argnames) != nparams))
 		argnames = nullptr;

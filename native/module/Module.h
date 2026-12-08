@@ -28,7 +28,7 @@ extern PyObject* PrecisionWarning;
 // Compile.cpp
 PyObject* hybridizer_processfunction(PyObject* self, PyObject* args, PyObject* kwargs);
 const char* KernelTarget(PyObject* kernel);
-bool KernelSinglePrecision(PyObject* kernel);
+RealFormat KernelRealFormat(PyObject* kernel);
 bool MatchActiveBackend(PyObject* kernel, const char* where);
 bool WarnSinglePrecision(const char* where, const char* backend);
 PyObject* hybridizer_warn_precision(PyObject* self, PyObject* args);

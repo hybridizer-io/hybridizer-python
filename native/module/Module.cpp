@@ -178,7 +178,7 @@ bool EnsureBackend(const char* where)
 // their absence shows.
 static PyObject* hybridizer_initcuda(PyObject* self, PyObject* args)
 {
-	hybpy::Backend& cuda = hybpy::CudaBackendInstance();
+	hybpy::Backend& cuda = *hybpy::BackendNamed("cuda");
 	const hybpy::Status status = cuda.init(0);
 	if (status.kind == hybpy::Status::Unavailable)
 	{

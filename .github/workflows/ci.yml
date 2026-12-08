@@ -1,11 +1,11 @@
 name: CI
 
-# What needs no GPU and no CUDA toolkit: the Python -> JSON -> C++ AST round
-# trip, against the oldest and the newest Python the package supports, on
-# Linux and macOS; the generated source; and the GPU tests run by the python
-# backend, which needs no GPU. Tests on a GPU run on private infrastructure,
-# never on runners attached to this repository: once it is public, a fork's
-# pull request could run code on them.
+# What needs no GPU and no CUDA toolkit: the layering of native/; the Python
+# -> JSON -> C++ AST round trip, against the oldest and the newest Python the
+# package supports, on Linux and macOS; the generated source; and the GPU
+# tests run by the python backend, which needs no GPU. Tests on a GPU run on
+# private infrastructure, never on runners attached to this repository: once
+# it is public, a fork's pull request could run code on them.
 
 on:
   push:
@@ -16,6 +16,19 @@ permissions:
   contents: read
 
 jobs:
+  # The layers of native/ (docs/architecture.md, Layers): read from the
+  # #include lines and the calls, nothing built. A breach, or an exception
+  # in the script's table that no longer matches anything, fails it.
+  layering:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: tests/native/layering_check.py
+        run: python tests/native/layering_check.py
+
   ast-roundtrip:
     strategy:
       fail-fast: false
