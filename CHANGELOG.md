@@ -67,8 +67,9 @@
   wrapped CPython macros for a consumer outside this repository. Nothing in
   the repository called them.
 - What was left of the Visual Studio project (`stdafx.h`, `stdafx.cpp`,
-  `targetver.h`, an empty `DllMain`) and every Python 2.7 code path. The
-  package requires Python 3.8 or later.
+  `targetver.h`, an empty `DllMain`) and every Python 2.7 code path.
+- Python 3.8, which is past end of life and which no CI job ran: the package
+  requires Python 3.9 or later.
 
 ### Changed
 

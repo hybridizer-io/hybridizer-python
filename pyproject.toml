@@ -13,8 +13,9 @@ build-backend = "setuptools.build_meta"
 # CUDA's or ROCm's and loads them at run time, so the wheels need no repair
 # exclusions either. One wheel per platform serves every backend.
 [tool.cibuildwheel]
-# 3.8 is past end of life and cibuildwheel 4 no longer builds it; the source
-# still supports it, through the sdist.
+# 3.9 is the oldest Python the package supports (setup.py's python_requires):
+# 3.8 is past end of life, cibuildwheel 4 no longer builds it, and no CI job
+# runs it.
 build = "cp39-* cp310-* cp311-* cp312-* cp313-* cp314-*"
 skip = "*-musllinux_* *-win32 *_i686"
 # No GPU on a build machine. The transcoder needs none, so each wheel is
