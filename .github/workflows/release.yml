@@ -7,7 +7,7 @@ name: Release
 # but publishing.
 #
 # One-time setup outside this file: on PyPI, a trusted publisher for project
-# hybridizer-python -- owner hybridizer-io, repository hybridizer-python-gpu,
+# hybridizer-python -- owner hybridizer-io, repository hybridizer-python,
 # workflow release.yml, environment pypi.
 
 on:

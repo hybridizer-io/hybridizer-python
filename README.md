@@ -1,4 +1,4 @@
-# hybridizer-python-gpu
+# hybridizer-python
 
 Run ordinary Python functions on a GPU. You write a kernel as a Python
 function; the extension transcodes it to C++, compiles it at run time for the

@@ -168,9 +168,9 @@ setup(
     long_description_content_type="text/markdown",
     author="Hybridizer",
     license="MIT",
-    url="https://github.com/hybridizer-io/hybridizer-python-gpu",
+    url="https://github.com/hybridizer-io/hybridizer-python",
     project_urls={
-        "Samples": "https://github.com/hybridizer-io/hybridizer-python-gpu/tree/main/samples",
+        "Samples": "https://github.com/hybridizer-io/hybridizer-python/tree/main/samples",
         "Documentation": "https://docs.hybridizer.io/",
     },
     classifiers=[

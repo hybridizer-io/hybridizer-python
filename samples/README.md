@@ -32,8 +32,8 @@ first usable of CUDA, HIP and Metal (see [Choosing the GPU](#choosing-the-gpu)).
 **Linux or macOS**
 
 ```bash
-git clone https://github.com/hybridizer-io/hybridizer-python-gpu.git
-cd hybridizer-python-gpu/samples
+git clone https://github.com/hybridizer-io/hybridizer-python.git
+cd hybridizer-python/samples
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python doctor.py
@@ -43,8 +43,8 @@ python run_all.py
 **Windows** (PowerShell)
 
 ```powershell
-git clone https://github.com/hybridizer-io/hybridizer-python-gpu.git
-cd hybridizer-python-gpu\samples
+git clone https://github.com/hybridizer-io/hybridizer-python.git
+cd hybridizer-python\samples
 py -m venv .venv; .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python doctor.py
@@ -470,7 +470,7 @@ To try the samples non-interactively, from a fresh clone of this repository:
 ## About these samples
 
 They live with the package they exercise, in
-[hybridizer-python-gpu](https://github.com/hybridizer-io/hybridizer-python-gpu),
+[hybridizer-python](https://github.com/hybridizer-io/hybridizer-python),
 and `requirements.txt` pins the version published with each release. Issues
 and questions are welcome there.
 
