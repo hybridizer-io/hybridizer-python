@@ -67,6 +67,8 @@ for `remainder` (exact), `gamma` and `lgamma`. What Metal refuses, by name:
 - [samples/README.md](samples/README.md) -- runnable, self-checking samples,
   and what a kernel may contain.
 - [PYPI.md](PYPI.md) -- the package description for PyPI.
+- [CONTRIBUTING.md](CONTRIBUTING.md) -- how to build, test and propose a
+  change; [SECURITY.md](SECURITY.md) -- how to report a vulnerability.
 
 ## Building
 
