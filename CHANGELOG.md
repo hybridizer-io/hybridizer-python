@@ -111,7 +111,6 @@
   `build_ext --inplace` puts the binary in `src/hybridizer`. From a checkout,
   `import hybridizer` needs `src` on `PYTHONPATH`; the installed package is
   unchanged.
-- `ARCHITECTURE.md` is `docs/architecture.md`, and the design notes are in
-  `docs/design/`.
+- `ARCHITECTURE.md` is `docs/architecture.md`.
 - Notebook file names have no spaces, and `notebooks/tests` is
   `notebooks/language-reference`.

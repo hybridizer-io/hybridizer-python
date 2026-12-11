@@ -24,9 +24,9 @@ behaviour too, and a refactor that turns one into a different refusal, or into
 generated code, has changed something.
 
 Nothing is compiled or launched, so this needs the built extension and no GPU.
-It is the guard for the backend refactor (docs/design/2026-12-backends.md, phases 1 to
-4): the CUDA source has to stay identical to the byte while the code that
-writes it is reorganised. When a change is meant to alter the generated code,
+It is the guard for refactors of the transcoder and the runtime header: the
+source has to stay identical to the byte while the code that writes it is
+reorganised. When a change is meant to alter the generated code,
 rewrite the files in the same commit, and the diff of tests/source/golden/ is the
 review of what changed.
 
