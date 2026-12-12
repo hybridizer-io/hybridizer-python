@@ -1,0 +1,137 @@
+name: CI
+
+# What needs no GPU and no CUDA toolkit: the layering of native/; the Python
+# -> JSON -> C++ AST round trip, against the oldest and the newest Python the
+# package supports, on Linux and macOS; the generated source; and the GPU
+# tests run by the python backend, which needs no GPU. Tests on a GPU run on
+# private infrastructure, never on runners attached to this repository: once
+# it is public, a fork's pull request could run code on them.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # The layers of native/ (docs/architecture.md, Layers): read from the
+  # #include lines and the calls, nothing built. A breach, or an exception
+  # in the script's table that no longer matches anything, fails it.
+  layering:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: tests/native/layering_check.py
+        run: python tests/native/layering_check.py
+
+  ast-roundtrip:
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-24.04, not -latest: 26.04 has no Python 3.9 build in setup-python.
+        os: [ubuntu-24.04, macos-latest]
+        python: ["3.9", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: tests/native/ast_roundtrip.sh
+        run: ./tests/native/ast_roundtrip.sh python
+
+  # The extension builds without a CUDA toolkit and imports without a driver
+  # (it loads both on first use), so the transcoder runs on any machine: the
+  # generated source for every kernel of the tests and samples is compared with
+  # tests/source/golden, on all three systems. No GPU is involved.
+  golden-source:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build the extension
+        run: |
+          python -m pip install setuptools numpy
+          python setup.py build_ext --inplace
+      # Under four memory layouts: the source must not depend on where the
+      # functions it is made from sit (tests/source/golden_dump.py, scramble).
+      - name: tests/source/golden_dump.py --check
+        shell: bash
+        run: |
+          for seed in 0 1 2 3; do
+            HYBRIDIZER_SCRAMBLE=$seed python tests/source/golden_dump.py --check
+          done
+
+  # Metal on macOS 15, the oldest system the package supports: MSL 3.2 wants
+  # an address space everywhere MSL 4 infers one, so the generated source of
+  # every recorded kernel, in double and in single precision (golden/metal
+  # and golden/metal-single), is compiled in that language by Xcode's compiler.
+  # Nothing runs: the hosted runner's GPU is Apple's paravirtual device, which
+  # cannot create the residency set the backend needs.
+  metal-macos15:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: tests/source/metal_compile.py
+        run: |
+          sw_vers
+          xcode-select -p
+          python3 tests/source/metal_compile.py
+
+  # The python backend runs a kernel in the interpreter, one GPU thread at a
+  # time, so the GPU tests run here too, on all three systems and with no
+  # GPU, against the same records: what they check of the algorithm and its
+  # threading (coverage.py's cases, gpu_endtoend.py's stages with the
+  # differences it names, auto_backend.py, reserved_names.py), what only
+  # that backend has (tests/python), the samples, and what a machine with no
+  # GPU is told.
+  # Not 3.9: there, as on 3.8, inspect.getsource cannot read two coverage
+  # cases (a decorator over several lines), under any backend.
+  python-backend:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+        python: ["3.12", "3.14"]
+    runs-on: ${{ matrix.os }}
+    env:
+      HYBRIDIZER_BACKEND: python
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build the extension
+        run: |
+          python -m pip install setuptools numpy
+          python setup.py build_ext --inplace
+      - name: tests/python/python_backend.py
+        run: python tests/python/python_backend.py
+      - name: tests/gpu/coverage.py
+        run: python tests/gpu/coverage.py
+      - name: tests/gpu/gpu_endtoend.py
+        run: python tests/gpu/gpu_endtoend.py
+      - name: tests/gpu/auto_backend.py
+        run: python tests/gpu/auto_backend.py
+      # The generated source for every target, and the kernels run here.
+      - name: tests/gpu/reserved_names.py
+        run: python tests/gpu/reserved_names.py
+      - name: samples/run_all.py
+        run: python samples/run_all.py
+      # Not on macOS: the hosted runner has a GPU, Apple's paravirtual device
+      # (see metal-macos15), so it is not a machine without one.
+      - name: tests/install/no_gpu_check.py
+        if: runner.os != 'macOS'
+        run: python tests/install/no_gpu_check.py

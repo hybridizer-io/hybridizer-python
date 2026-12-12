@@ -1,0 +1,60 @@
+name: GPU tests
+
+# The whole suite on both GPUs of the machine "hybridizer", built from source:
+# verify.py on the RTX 3060 Ti (CUDA), the end-to-end, coverage and samples on
+# the RX 9060 XT (HIP). Run by hand, never on a push or a pull request: the
+# runner is self-hosted. Only while the repository is private -- the runner's
+# group refuses public repositories -- after which these tests run on private
+# infrastructure, never on a runner attached to this repository: a fork's
+# pull request could run code on it.
+#
+# Public images, which Actions can pull -- an image built on the machine is
+# refused -- with Python's headers and numpy installed in the job.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cuda:
+    if: github.event.repository.private
+    runs-on: [self-hosted, cuda]
+    container:
+      image: nvidia/cuda:13.0.0-devel-ubuntu24.04
+      options: --gpus all
+    steps:
+      - run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends python3-dev python3-numpy python3-setuptools git
+      - uses: actions/checkout@v5
+      - run: python3 setup.py build_ext --inplace
+      - run: python3 tests/verify.py
+      - run: python3 tests/gpu/auto_backend.py
+      - run: python3 tests/gpu/reserved_names.py
+      - run: python3 samples/run_all.py
+
+  # After cuda, never beside it: the two cards share one power supply.
+  hip:
+    needs: cuda
+    if: always() && github.event.repository.private
+    runs-on: [self-hosted, rocm]
+    container:
+      image: rocm/dev-ubuntu-24.04:7.2.4
+      options: --device /dev/kfd --device /dev/dri
+    env:
+      HYBRIDIZER_BACKEND: hip
+      PYTHONPATH: ${{ github.workspace }}/src
+    steps:
+      - run: |
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends python3-dev python3-numpy python3-setuptools git
+      - uses: actions/checkout@v5
+      - run: python3 setup.py build_ext --inplace
+      - run: python3 tests/source/golden_dump.py --check
+      - run: python3 tests/gpu/gpu_endtoend.py
+      - run: python3 tests/gpu/coverage.py
+      - run: python3 tests/gpu/auto_backend.py
+      - run: python3 tests/gpu/reserved_names.py
+      - run: python3 samples/run_all.py

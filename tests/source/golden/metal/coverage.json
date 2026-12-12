@@ -1,0 +1,2185 @@
+[
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_assign",
+  "label": "assign + augassign + - * /",
+  "raises": [],
+  "slug": "assign-augassign",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_augassign_rest",
+  "label": "augassign // % ** << >> | ^ &",
+  "raises": [],
+  "slug": "augassign",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_augassign_negative",
+  "label": "augassign // and % with negative operands",
+  "raises": [],
+  "slug": "augassign-and-with-negative-operands",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_augassign_fmod",
+  "label": "augassign %= on a float",
+  "raises": [],
+  "slug": "augassign-on-a-float",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_augassign_thing",
+  "label": "augassign from a numpy read",
+  "raises": [],
+  "slug": "augassign-from-a-numpy-read",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_augassign_subscript",
+  "label": "augassign into a subscript",
+  "raises": [],
+  "slug": "augassign-into-a-subscript",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_while",
+  "label": "while",
+  "raises": [],
+  "slug": "while",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_if",
+  "label": "if / elif / else",
+  "raises": [],
+  "slug": "if-elif-else",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_for",
+  "label": "for over range(n)",
+  "raises": [],
+  "slug": "for-over-range-n",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_for2",
+  "label": "for over range(a, b)",
+  "raises": [],
+  "slug": "for-over-range-a-b",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_for3",
+  "label": "for over range(a, b, step)",
+  "raises": [],
+  "slug": "for-over-range-a-b-step",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_break",
+  "label": "break",
+  "raises": [],
+  "slug": "break",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_continue",
+  "label": "continue",
+  "raises": [],
+  "slug": "continue",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_break_for",
+  "label": "break inside for",
+  "raises": [],
+  "slug": "break-inside-for",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_continue_for",
+  "label": "continue inside for",
+  "raises": [],
+  "slug": "continue-inside-for",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_annassign_bare",
+  "label": "bare annotation then assign (x: int)",
+  "raises": [],
+  "slug": "bare-annotation-then-assign-x-int",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_pass",
+  "label": "pass",
+  "raises": [],
+  "slug": "pass",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_assert",
+  "label": "assert",
+  "raises": [
+   [
+    "AssertionError",
+    "",
+    "k_assert",
+    "coverage.py",
+    381
+   ]
+  ],
+  "slug": "assert",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_annassign",
+  "label": "annotated assign (x: int = 1)",
+  "raises": [],
+  "slug": "annotated-assign-x-int-1",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_unpack",
+  "label": "tuple unpacking (a, b = ...)",
+  "raises": [],
+  "slug": "tuple-unpacking-a-b",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_unpack_swap",
+  "label": "tuple unpacking swaps (a, b = b, a)",
+  "raises": [],
+  "slug": "tuple-unpacking-swaps-a-b-b-a",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_rebind",
+  "label": "accumulate a numpy read into a float",
+  "raises": [],
+  "slug": "accumulate-a-numpy-read-into-a-float",
+  "target": "metal"
+ },
+ {
+  "label": "del",
+  "refused": "processfunction: not implemented: del",
+  "slug": "del"
+ },
+ {
+  "label": "with",
+  "refused": "processfunction: not implemented: with",
+  "slug": "with"
+ },
+ {
+  "label": "try / except",
+  "refused": "processfunction: not implemented: try",
+  "slug": "try-except"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_raise",
+  "label": "raise on a path that is not taken",
+  "raises": [
+   [
+    "ValueError",
+    "",
+    "k_raise",
+    "coverage.py",
+    448
+   ]
+  ],
+  "slug": "raise-on-a-path-that-is-not-taken",
+  "target": "metal"
+ },
+ {
+  "label": "global",
+  "refused": "processfunction: not implemented: global",
+  "slug": "global"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_big_int_literal",
+  "label": "an integer literal above 2**31",
+  "raises": [],
+  "slug": "an-integer-literal-above-2-31",
+  "target": "metal"
+ },
+ {
+  "label": "an integer literal past 2**63",
+  "refused": "processfunction: not implemented: an integer literal outside the range of a 64-bit integer; Python's integers are arbitrary precision and a kernel's are not",
+  "slug": "an-integer-literal-past-2-63"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_precise_float_literal",
+  "label": "a float literal to full precision",
+  "raises": [],
+  "slug": "a-float-literal-to-full-precision",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_local_shadows_global",
+  "label": "a local that shadows a module-level global",
+  "raises": [],
+  "slug": "a-local-that-shadows-a-module-level-global",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_read_module_global",
+  "label": "read a module-level float",
+  "raises": [],
+  "slug": "read-a-module-level-float",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_float_literal_inf",
+  "label": "a float literal Python reads as infinity",
+  "raises": [],
+  "slug": "a-float-literal-python-reads-as-infinity",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_read_module_inf",
+  "label": "read a module-level infinity",
+  "raises": [],
+  "slug": "read-a-module-level-infinity",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_read_module_int",
+  "label": "read a module-level int",
+  "raises": [],
+  "slug": "read-a-module-level-int",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_read_module_bool",
+  "label": "read a module-level bool",
+  "raises": [],
+  "slug": "read-a-module-level-bool",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_module_loop_bound",
+  "label": "a module-level constant as a loop bound",
+  "raises": [],
+  "slug": "a-module-level-constant-as-a-loop-bound",
+  "target": "metal"
+ },
+ {
+  "label": "a module-level global that is not a number",
+  "refused": "processfunction: not implemented: the module-level 'MODULE_LIST', which is a list; only a number can be folded into a kernel, so pass it as an argument",
+  "slug": "a-module-level-global-that-is-not-a-number"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_floordiv",
+  "label": "// floor division",
+  "raises": [],
+  "slug": "floor-division",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_mod",
+  "label": "% modulo",
+  "raises": [],
+  "slug": "modulo",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_pow",
+  "label": "** power",
+  "raises": [],
+  "slug": "power",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_divmod_negative",
+  "label": "// and % with negative operands",
+  "raises": [],
+  "slug": "and-with-negative-operands",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_mod_float",
+  "label": "% on floats",
+  "raises": [],
+  "slug": "on-floats",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_cmp",
+  "label": "comparisons",
+  "raises": [],
+  "slug": "comparisons",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_chain",
+  "label": "chained comparison (a < b < c)",
+  "raises": [],
+  "slug": "chained-comparison-a-b-c",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_bool",
+  "label": "and / or / not",
+  "raises": [],
+  "slug": "and-or-not",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_neg",
+  "label": "unary minus",
+  "raises": [],
+  "slug": "unary-minus",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_bits",
+  "label": "bitwise & | ^ << >>",
+  "raises": [],
+  "slug": "bitwise",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_ifexp",
+  "label": "conditional expression (x if c else y)",
+  "raises": [],
+  "slug": "conditional-expression-x-if-c-else-y",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_subscript",
+  "label": "subscript read and write",
+  "raises": [],
+  "slug": "subscript-read-and-write",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_subscript2d",
+  "label": "2D subscript out[i, j]",
+  "raises": [],
+  "slug": "2d-subscript-out-i-j",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_subscript2d_read",
+  "label": "2D subscript read back",
+  "raises": [],
+  "slug": "2d-subscript-read-back",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_subscript2d_loop",
+  "label": "2D nested loop over both axes",
+  "raises": [],
+  "slug": "2d-nested-loop-over-both-axes",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_subscript3d",
+  "label": "3D subscript out[i, j, k]",
+  "raises": [],
+  "slug": "3d-subscript-out-i-j-k",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_subscript4d",
+  "label": "4D subscript",
+  "raises": [],
+  "slug": "4d-subscript",
+  "target": "metal"
+ },
+ {
+  "label": "one-element tuple subscript out[i,]",
+  "refused": "processfunction: not implemented: a subscript whose index is a tuple of 1; write a[i]",
+  "slug": "one-element-tuple-subscript-out-i"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_slice",
+  "label": "slice out[0:2] is a view",
+  "raises": [],
+  "slug": "slice-out-0-2-is-a-view",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_slice_step",
+  "label": "slice with a step",
+  "raises": [],
+  "slug": "slice-with-a-step",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_slice_negative",
+  "label": "slice with a negative bound",
+  "raises": [],
+  "slug": "slice-with-a-negative-bound",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_index_negative",
+  "label": "negative index on an array",
+  "raises": [],
+  "slug": "negative-index-on-an-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_index_negative_list",
+  "label": "negative index on a list and a tuple",
+  "raises": [],
+  "slug": "negative-index-on-a-list-and-a-tuple",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_slice_full",
+  "label": "slice with no bounds at all",
+  "raises": [],
+  "slug": "slice-with-no-bounds-at-all",
+  "target": "metal"
+ },
+ {
+  "label": "slice in an expression",
+  "refused": "processfunction: not implemented: a slice anywhere but the right-hand side of an assignment to a plain name, which is the only place its view can be declared",
+  "slug": "slice-in-an-expression"
+ },
+ {
+  "label": "assignment to a slice",
+  "refused": "processfunction: not implemented: assigning to a slice; Python broadcasts or copies over it, which is a loop rather than a store",
+  "slug": "assignment-to-a-slice"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_float",
+  "label": "float()",
+  "raises": [],
+  "slug": "float",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_complex_of_element",
+  "label": "complex() of an array element",
+  "raises": [],
+  "slug": "complex-of-an-array-element",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_complex",
+  "label": "complex() and .real/.imag",
+  "raises": [],
+  "slug": "complex-and-real-imag",
+  "target": "metal"
+ },
+ {
+  "label": "print()",
+  "refused": "processfunction: not implemented: print on the metal target: a Metal kernel has no console in this version",
+  "slug": "print"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_int",
+  "label": "int()",
+  "raises": [],
+  "slug": "int",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_abs",
+  "label": "abs()",
+  "raises": [],
+  "slug": "abs",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_minmax",
+  "label": "min() / max()",
+  "raises": [],
+  "slug": "min-max",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_minmax_int_index",
+  "label": "min() / max() of an int and a literal, as an index",
+  "raises": [],
+  "slug": "min-max-of-an-int-and-a-literal-as-an-index",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_len",
+  "label": "len()",
+  "raises": [],
+  "slug": "len",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_list",
+  "label": "list literal",
+  "raises": [],
+  "slug": "list-literal",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_list_store",
+  "label": "list element assignment",
+  "raises": [],
+  "slug": "list-element-assignment",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_list_len",
+  "label": "len() of a list",
+  "raises": [],
+  "slug": "len-of-a-list",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_list_loop",
+  "label": "list indexed by a loop variable",
+  "raises": [],
+  "slug": "list-indexed-by-a-loop-variable",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_list_loop_thing",
+  "label": "list accumulated into a thing",
+  "raises": [],
+  "slug": "list-accumulated-into-a-thing",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_two_lists",
+  "label": "two list literals on one line",
+  "raises": [],
+  "slug": "two-list-literals-on-one-line",
+  "target": "metal"
+ },
+ {
+  "label": "list literal in an expression",
+  "refused": "processfunction: not implemented: a list literal anywhere but the right-hand side of an assignment, which is the only place its backing store can be declared",
+  "slug": "list-literal-in-an-expression"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_tuple",
+  "label": "tuple literal",
+  "raises": [],
+  "slug": "tuple-literal",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_tuple_read",
+  "label": "tuple read and len()",
+  "raises": [],
+  "slug": "tuple-read-and-len",
+  "target": "metal"
+ },
+ {
+  "label": "dict literal",
+  "refused": "processfunction: not implemented: Dict literal",
+  "slug": "dict-literal"
+ },
+ {
+  "label": "f-string",
+  "refused": "processfunction: not implemented: f-string",
+  "slug": "f-string"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_str",
+  "label": "string literal assigned",
+  "raises": [],
+  "slug": "string-literal-assigned",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_exp",
+  "label": "math: roots, powers and exponentials",
+  "raises": [],
+  "slug": "math-roots-powers-and-exponentials",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_log_base",
+  "label": "math: log to a base",
+  "raises": [],
+  "slug": "math-log-to-a-base",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_trig",
+  "label": "math: trigonometry",
+  "raises": [],
+  "slug": "math-trigonometry",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_hyperbolic",
+  "label": "math: hyperbolic",
+  "raises": [],
+  "slug": "math-hyperbolic",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_gamma",
+  "label": "math: error and gamma functions",
+  "raises": [],
+  "slug": "math-error-and-gamma-functions",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_rounding",
+  "label": "math: floor, ceil and trunc return an int",
+  "raises": [],
+  "slug": "math-floor-ceil-and-trunc-return-an-int",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_fmod",
+  "label": "math: sign, fmod and remainder",
+  "raises": [],
+  "slug": "math-sign-fmod-and-remainder",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_angles",
+  "label": "math: angles and ldexp",
+  "raises": [],
+  "slug": "math-angles-and-ldexp",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_integer",
+  "label": "math: integer functions",
+  "raises": [],
+  "slug": "math-integer-functions",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_predicates",
+  "label": "math: predicates",
+  "raises": [],
+  "slug": "math-predicates",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_constants",
+  "label": "math: constants",
+  "raises": [],
+  "slug": "math-constants",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_of_thing",
+  "label": "math: of a numpy read",
+  "raises": [],
+  "slug": "math-of-a-numpy-read",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_from_import",
+  "label": "math: through `from math import`",
+  "raises": [],
+  "slug": "math-through-from-math-import",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_local_shadows",
+  "label": "math: a local shadows an imported constant",
+  "raises": [],
+  "slug": "math-a-local-shadows-an-imported-constant",
+  "target": "metal"
+ },
+ {
+  "label": "math: a name that is not mapped",
+  "refused": "processfunction: not implemented: math.factorial, which is not mapped to a device function",
+  "slug": "math-a-name-that-is-not-mapped"
+ },
+ {
+  "label": "math: too many arguments",
+  "refused": "processfunction: not implemented: math.hypot with 3 arguments; it takes 2 here",
+  "slug": "math-too-many-arguments"
+ },
+ {
+  "label": "math: a function used as a value",
+  "refused": "processfunction: not implemented: math.sqrt used as a value; a device function has no address here, so call it",
+  "slug": "math-a-function-used-as-a-value"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_float32",
+  "label": "float32 array, write and read back",
+  "raises": [],
+  "slug": "float32-array-write-and-read-back",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_float32_read",
+  "label": "float32 array, read the value the host wrote",
+  "raises": [],
+  "slug": "float32-array-read-the-value-the-host-wrote",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_float32_2d",
+  "label": "float32 array, two axes",
+  "raises": [],
+  "slug": "float32-array-two-axes",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_int64",
+  "label": "int64 array, write and read back",
+  "raises": [],
+  "slug": "int64-array-write-and-read-back",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_int64_exact",
+  "label": "int64 array holds a value a double cannot",
+  "raises": [],
+  "slug": "int64-array-holds-a-value-a-double-cannot",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_int32_truncate",
+  "label": "int32 array truncates a float toward zero",
+  "raises": [],
+  "slug": "int32-array-truncates-a-float-toward-zero",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_int32_read",
+  "label": "int32 array, read the value the host wrote",
+  "raises": [],
+  "slug": "int32-array-read-the-value-the-host-wrote",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_int16",
+  "label": "int16 array, write and read back",
+  "raises": [],
+  "slug": "int16-array-write-and-read-back",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_int8",
+  "label": "int8 array, write and read back",
+  "raises": [],
+  "slug": "int8-array-write-and-read-back",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_uint8",
+  "label": "uint8 array, write and read back",
+  "raises": [],
+  "slug": "uint8-array-write-and-read-back",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_uint32",
+  "label": "uint32 array, write and read back",
+  "raises": [],
+  "slug": "uint32-array-write-and-read-back",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_bool",
+  "label": "bool array, write and read back",
+  "raises": [],
+  "slug": "bool-array-write-and-read-back",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_float32_slice",
+  "label": "float32 slice is a view",
+  "raises": [],
+  "slug": "float32-slice-is-a-view",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_float16",
+  "label": "a dtype no kernel can hold",
+  "raises": [],
+  "slug": "a-dtype-no-kernel-can-hold",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_strided",
+  "label": "a strided view, every other element",
+  "raises": [],
+  "slug": "a-strided-view-every-other-element",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_strided_float32",
+  "label": "a strided view of a float32 array",
+  "raises": [],
+  "slug": "a-strided-view-of-a-float32-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_transposed",
+  "label": "a transposed array",
+  "raises": [],
+  "slug": "a-transposed-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_column",
+  "label": "one column of a two-axis array",
+  "raises": [],
+  "slug": "one-column-of-a-two-axis-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_reversed",
+  "label": "a reversed view",
+  "raises": [],
+  "slug": "a-reversed-view",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_strided_len",
+  "label": "len() of a strided view",
+  "raises": [],
+  "slug": "len-of-a-strided-view",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_empty",
+  "label": "an empty array",
+  "raises": [],
+  "slug": "an-empty-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_dynamic_index",
+  "label": "read at an index whose type is dynamic",
+  "raises": [],
+  "slug": "read-at-an-index-whose-type-is-dynamic",
+  "target": "metal"
+ },
+ {
+  "label": "read at a float index",
+  "refused": "processfunction: invalid argument: an array index of type float (double); as in numpy, only integers are valid indices -- convert it with int(), or use // where / made it a float",
+  "slug": "read-at-a-float-index"
+ },
+ {
+  "label": "write at a float index",
+  "refused": "processfunction: invalid argument: an array index of type float (double); as in numpy, only integers are valid indices -- convert it with int(), or use // where / made it a float",
+  "slug": "write-at-a-float-index"
+ },
+ {
+  "label": "augmented assignment at a float index",
+  "refused": "processfunction: invalid argument: an array index of type float (double); as in numpy, only integers are valid indices -- convert it with int(), or use // where / made it a float",
+  "slug": "augmented-assignment-at-a-float-index"
+ },
+ {
+  "label": "an index that / made a float",
+  "refused": "processfunction: invalid argument: an array index of type float (double); as in numpy, only integers are valid indices -- convert it with int(), or use // where / made it a float",
+  "slug": "an-index-that-made-a-float"
+ },
+ {
+  "label": "a float on one of two axes",
+  "refused": "processfunction: invalid argument: an array index of type float (double); as in numpy, only integers are valid indices -- convert it with int(), or use // where / made it a float",
+  "slug": "a-float-on-one-of-two-axes"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_int_index",
+  "label": "int() of a float, as an index",
+  "raises": [],
+  "slug": "int-of-a-float-as-an-index",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_int_of_element_index",
+  "label": "int() of an array element, as an index",
+  "raises": [],
+  "slug": "int-of-an-array-element-as-an-index",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_float_of_element",
+  "label": "float() of an array element",
+  "raises": [],
+  "slug": "float-of-an-array-element",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_bool_of_element",
+  "label": "bool() of an array element",
+  "raises": [],
+  "slug": "bool-of-an-array-element",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_syncthreads",
+  "label": "__syncthreads() through the shipped module",
+  "raises": [],
+  "slug": "syncthreads-through-the-shipped-module",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_user_intrinsic",
+  "label": "an intrinsic a user declared",
+  "raises": [],
+  "slug": "an-intrinsic-a-user-declared",
+  "target": "metal"
+ },
+ {
+  "label": "an intrinsic missing __hybrid_cuda__func__",
+  "refused": "processfunction: an intrinsic needs a return type annotation: 'half_declared_intrinsic' carries __hybrid_cuda__intrinsic_function__ but not __hybrid_cuda__func__, which is the function whose return annotation gives the type -- use hybridizer.intrinsic, which sets both",
+  "slug": "an-intrinsic-missing-hybrid-cuda-func"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_devfunc_elsewhere",
+  "label": "a device function from another module",
+  "raises": [],
+  "slug": "a-device-function-from-another-module",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_devfunc_math",
+  "label": "a device function that uses its own module's imports",
+  "raises": [],
+  "slug": "a-device-function-that-uses-its-own-module-s-imports",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_devfunc_constant",
+  "label": "a device function reading its own module's constant",
+  "raises": [],
+  "slug": "a-device-function-reading-its-own-module-s-constant",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_devfunc_three_deep",
+  "label": "a device function calling one in a third module",
+  "raises": [],
+  "slug": "a-device-function-calling-one-in-a-third-module",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_devfunc_three_deep_math",
+  "label": "math two modules down",
+  "raises": [],
+  "slug": "math-two-modules-down",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_devfunc_same_name",
+  "label": "two device functions with one name, in different modules",
+  "raises": [],
+  "slug": "two-device-functions-with-one-name-in-different-modules",
+  "target": "metal"
+ },
+ {
+  "label": "a name that is called and is not there",
+  "refused": "processfunction: unknown symbol type: 'never_imported_anywhere' is called here but is not a name this kernel can see -- a local, a parameter, or something imported in the module the function is written in",
+  "slug": "a-name-that-is-called-and-is-not-there"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add",
+  "label": "atomic_add, and the old value it answers",
+  "raises": [],
+  "slug": "atomic-add-and-the-old-value-it-answers",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add_negative",
+  "label": "atomic_add of a negative value",
+  "raises": [],
+  "slug": "atomic-add-of-a-negative-value",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add_f32",
+  "label": "atomic_add into a float32 array",
+  "raises": [],
+  "slug": "atomic-add-into-a-float32-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add_i64",
+  "label": "atomic_add into an int64 array",
+  "raises": [],
+  "slug": "atomic-add-into-an-int64-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add_i32",
+  "label": "atomic_add into an int32 array",
+  "raises": [],
+  "slug": "atomic-add-into-an-int32-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add_u32",
+  "label": "atomic_add into a uint32 array",
+  "raises": [],
+  "slug": "atomic-add-into-a-uint32-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add_i16",
+  "label": "atomic_add into an int16 array",
+  "raises": [],
+  "slug": "atomic-add-into-an-int16-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add_i8",
+  "label": "atomic_add into an int8 array",
+  "raises": [],
+  "slug": "atomic-add-into-an-int8-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add_u8",
+  "label": "atomic_add into a uint8 array",
+  "raises": [],
+  "slug": "atomic-add-into-a-uint8-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add_i8_negative",
+  "label": "atomic_add on a negative int8 cell",
+  "raises": [],
+  "slug": "atomic-add-on-a-negative-int8-cell",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add_read_value",
+  "label": "atomic_add of a value read from an array",
+  "raises": [],
+  "slug": "atomic-add-of-a-value-read-from-an-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_atomic_add_dynamic_index",
+  "label": "atomic_add at an index read from the array",
+  "raises": [],
+  "slug": "atomic-add-at-an-index-read-from-the-array",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_shared",
+  "label": "shared memory, write and read back",
+  "raises": [],
+  "slug": "shared-memory-write-and-read-back",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_shared_float32",
+  "label": "shared memory of float32",
+  "raises": [],
+  "slug": "shared-memory-of-float32",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_shared_int32",
+  "label": "shared memory of int32 truncates",
+  "raises": [],
+  "slug": "shared-memory-of-int32-truncates",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_shared_len",
+  "label": "len() of shared memory",
+  "raises": [],
+  "slug": "len-of-shared-memory",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_shared_two",
+  "label": "two shared buffers in one kernel",
+  "raises": [],
+  "slug": "two-shared-buffers-in-one-kernel",
+  "target": "metal"
+ },
+ {
+  "label": "shared memory with a count that is not a literal",
+  "refused": "processfunction: not implemented: shared() with a count that is not an integer literal; __shared__ needs its size when the kernel is generated, not when it is launched",
+  "slug": "shared-memory-with-a-count-that-is-not-a-literal"
+ },
+ {
+  "label": "shared memory of a dtype no kernel can hold",
+  "refused": "processfunction: not implemented: shared memory of numpy.float16, which is not a dtype a kernel can hold",
+  "slug": "shared-memory-of-a-dtype-no-kernel-can-hold"
+ },
+ {
+  "label": "shared memory outside an assignment",
+  "refused": "processfunction: not implemented: shared() anywhere but the right-hand side of an assignment to a plain name, which is the only place a __shared__ declaration can be put",
+  "slug": "shared-memory-outside-an-assignment"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_proto_order",
+  "label": "one device function returning another's call",
+  "raises": [],
+  "slug": "one-device-function-returning-another-s-call",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_param_shadows_global",
+  "label": "a device function's parameter shadows a module-level name",
+  "raises": [],
+  "slug": "a-device-function-s-parameter-shadows-a-module-level-name",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_call",
+  "label": "call a device function",
+  "raises": [],
+  "slug": "call-a-device-function",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_call_twice",
+  "label": "call one device function twice",
+  "raises": [],
+  "slug": "call-one-device-function-twice",
+  "target": "metal"
+ },
+ {
+  "label": "recursion",
+  "refused": "processfunction: not implemented: recursion (_recurse calls itself) on the metal target: MSL has no recursive calls",
+  "slug": "recursion"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_default",
+  "label": "default argument",
+  "raises": [],
+  "slug": "default-argument",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_default_given",
+  "label": "default argument overridden",
+  "raises": [],
+  "slug": "default-argument-overridden",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_two_defaults",
+  "label": "two defaults, one given",
+  "raises": [],
+  "slug": "two-defaults-one-given",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_kwarg",
+  "label": "keyword argument at call site",
+  "raises": [],
+  "slug": "keyword-argument-at-call-site",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_kwarg_reordered",
+  "label": "every argument by keyword, out of order",
+  "raises": [],
+  "slug": "every-argument-by-keyword-out-of-order",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_kwarg_default",
+  "label": "keyword argument that fills a default",
+  "raises": [],
+  "slug": "keyword-argument-that-fills-a-default",
+  "target": "metal"
+ },
+ {
+  "label": "keyword argument that skips a parameter",
+  "refused": "processfunction: not implemented: a keyword argument that skips over 'y' -- pass it by position",
+  "slug": "keyword-argument-that-skips-a-parameter"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_multiret",
+  "label": "multiple returns in a device function",
+  "raises": [],
+  "slug": "multiple-returns-in-a-device-function",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_lambda",
+  "label": "lambda inside a kernel",
+  "raises": [],
+  "slug": "lambda-inside-a-kernel",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_lambda_noargs",
+  "label": "lambda of no arguments",
+  "raises": [],
+  "slug": "lambda-of-no-arguments",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_lambda_two",
+  "label": "lambda of two arguments",
+  "raises": [],
+  "slug": "lambda-of-two-arguments",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_lambda_capture",
+  "label": "lambda capturing an enclosing local",
+  "raises": [],
+  "slug": "lambda-capturing-an-enclosing-local",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_lambda_latebinding",
+  "label": "lambda reads its capture at call time",
+  "raises": [],
+  "slug": "lambda-reads-its-capture-at-call-time",
+  "target": "metal"
+ },
+ {
+  "label": "lambda called without being bound",
+  "refused": "processfunction: not implemented: calling Lambda directly; bind it to a name first",
+  "slug": "lambda-called-without-being-bound"
+ },
+ {
+  "label": "lambda rebinding a live name",
+  "refused": "processfunction: not implemented: binding a lambda to 'x', which is already in scope",
+  "slug": "lambda-rebinding-a-live-name"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_nonascii",
+  "label": "non-ASCII in a comment",
+  "raises": [],
+  "slug": "non-ascii-in-a-comment",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_docstring",
+  "label": "docstring",
+  "raises": [],
+  "slug": "docstring",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_nonascii_doc",
+  "label": "non-ASCII in a docstring",
+  "raises": [],
+  "slug": "non-ascii-in-a-docstring",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_float64",
+  "label": "typed array: float64, read and write",
+  "raises": [],
+  "slug": "typed-array-float64-read-and-write",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_spellings",
+  "label": "typed array: the annotation spelled np. and npt.",
+  "raises": [],
+  "slug": "typed-array-the-annotation-spelled-np-and-npt",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<float>"
+  ],
+  "kernelname": "k_typed_float32",
+  "label": "typed array: float32 cells round as float32 does",
+  "raises": [],
+  "slug": "typed-array-float32-cells-round-as-float32-does",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<int32_t>"
+  ],
+  "kernelname": "k_typed_int32",
+  "label": "typed array: an integer cell truncates a float toward zero",
+  "raises": [],
+  "slug": "typed-array-an-integer-cell-truncates-a-float-toward-zero",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<int64_t>"
+  ],
+  "kernelname": "k_typed_int64",
+  "label": "typed array: int64 cells hold what a double cannot",
+  "raises": [],
+  "slug": "typed-array-int64-cells-hold-what-a-double-cannot",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<uint8_t>"
+  ],
+  "kernelname": "k_typed_uint8",
+  "label": "typed array: uint8 cells wrap",
+  "raises": [],
+  "slug": "typed-array-uint8-cells-wrap",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<bool>"
+  ],
+  "kernelname": "k_typed_bool",
+  "label": "typed array: bool cells",
+  "raises": [],
+  "slug": "typed-array-bool-cells",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_two_axes",
+  "label": "typed array: two axes",
+  "raises": [],
+  "slug": "typed-array-two-axes",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_three_axes",
+  "label": "typed array: three axes, read back",
+  "raises": [],
+  "slug": "typed-array-three-axes-read-back",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_augassign",
+  "label": "typed array: augmented assignment",
+  "raises": [],
+  "slug": "typed-array-augmented-assignment",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<int16_t>"
+  ],
+  "kernelname": "k_typed_augassign_int",
+  "label": "typed array: augmented assignment into an integer cell",
+  "raises": [],
+  "slug": "typed-array-augmented-assignment-into-an-integer-cell",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_negative",
+  "label": "typed array: a negative index counts from the end",
+  "raises": [],
+  "slug": "typed-array-a-negative-index-counts-from-the-end",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_strided",
+  "label": "typed array: a view with a stride",
+  "raises": [],
+  "slug": "typed-array-a-view-with-a-stride",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_reversed",
+  "label": "typed array: a reversed view",
+  "raises": [],
+  "slug": "typed-array-a-reversed-view",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_thing_index",
+  "label": "typed array: an index that is a thing",
+  "raises": [],
+  "slug": "typed-array-an-index-that-is-a-thing",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_device_function",
+  "label": "typed array: a device function annotated the same",
+  "raises": [],
+  "slug": "typed-array-a-device-function-annotated-the-same",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_to_untyped",
+  "label": "typed array: passed to a device function that is not annotated",
+  "raises": [],
+  "slug": "typed-array-passed-to-a-device-function-that-is-not-annotate",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_untyped_to_typed",
+  "label": "typed array: an untyped array into an annotated device function",
+  "raises": [],
+  "slug": "typed-array-an-untyped-array-into-an-annotated-device-functi",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_times_call",
+  "label": "typed array: a cell combined with what a device function returns",
+  "raises": [],
+  "slug": "typed-array-a-cell-combined-with-what-a-device-function-retu",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_slice",
+  "label": "typed array: a slice of it",
+  "raises": [],
+  "slug": "typed-array-a-slice-of-it",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_atomic",
+  "label": "typed array: atomic_add on it",
+  "raises": [],
+  "slug": "typed-array-atomic-add-on-it",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_rebind",
+  "label": "typed array: rebound to another array of the same dtype",
+  "raises": [],
+  "slug": "typed-array-rebound-to-another-array-of-the-same-dtype",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_shared",
+  "label": "typed array: shared memory is typed by its dtype",
+  "raises": [],
+  "slug": "typed-array-shared-memory-is-typed-by-its-dtype",
+  "target": "metal"
+ },
+ {
+  "label": "typed array: an element type no kernel can hold",
+  "refused": "processfunction: not implemented: the annotation of 'out': NDArray[complex128] is not an array a kernel can hold; the element type is one of numpy's float64, float32, int64, int32, int16, int8, uint64, uint32, uint16, uint8 or bool_",
+  "slug": "typed-array-an-element-type-no-kernel-can-hold"
+ },
+ {
+  "label": "typed array: Python's int as the element type",
+  "refused": "processfunction: not implemented: the annotation of 'out': NDArray[int] is not an array a kernel can hold; the element type is one of numpy's float64, float32, int64, int32, int16, int8, uint64, uint32, uint16, uint8 or bool_",
+  "slug": "typed-array-python-s-int-as-the-element-type"
+ },
+ {
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_typed_wrong_dtype",
+  "label": "typed array: given an array of another dtype",
+  "raises": [],
+  "slug": "typed-array-given-an-array-of-another-dtype",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_intrinsic_per_target",
+  "label": "an intrinsic spelled for cuda among other targets",
+  "raises": [],
+  "slug": "an-intrinsic-spelled-for-cuda-among-other-targets",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_intrinsic_type_per_target",
+  "label": "an intrinsic type spelled for cuda among other targets",
+  "raises": [],
+  "slug": "an-intrinsic-type-spelled-for-cuda-among-other-targets",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_intrinsic_type_renamed",
+  "label": "an intrinsic type whose Python name is not its C++ name",
+  "raises": [],
+  "slug": "an-intrinsic-type-whose-python-name-is-not-its-c-name",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_intrinsic_no_cuda",
+  "label": "an intrinsic with no spelling for cuda",
+  "raises": [],
+  "slug": "an-intrinsic-with-no-spelling-for-cuda",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_mod_untyped",
+  "label": "% of two untyped values, signs included",
+  "raises": [],
+  "slug": "of-two-untyped-values-signs-included",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_floordiv_untyped",
+  "label": "// of two untyped values, signs included",
+  "raises": [],
+  "slug": "of-two-untyped-values-signs-included-2",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_erf",
+  "label": "math: erf and erfc, every branch of fdlibm's",
+  "raises": [],
+  "slug": "math-erf-and-erfc-every-branch-of-fdlibm-s",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_inverse_hyperbolic",
+  "label": "math: log1p, asinh, acosh and atanh, every branch",
+  "raises": [],
+  "slug": "math-log1p-asinh-acosh-and-atanh-every-branch",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_gamma_branches",
+  "label": "math: gamma and lgamma, both signs, small and large",
+  "raises": [],
+  "slug": "math-gamma-and-lgamma-both-signs-small-and-large",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_math_remainder_hypot",
+  "label": "math: remainder and hypot, halfway and extreme cases",
+  "raises": [],
+  "slug": "math-remainder-and-hypot-halfway-and-extreme-cases",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_abs_untyped",
+  "label": "abs() of an untyped value: an array's cell, a device function's parameter",
+  "raises": [],
+  "slug": "abs-of-an-untyped-value-an-array-s-cell-a-device-function-s",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "out"
+  ],
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_out_typed",
+  "label": "In and Out: a typed array marked Out",
+  "raises": [],
+  "slug": "in-and-out-a-typed-array-marked-out",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "out"
+  ],
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_out_bare",
+  "label": "In and Out: a bare Out, an untyped array",
+  "raises": [],
+  "slug": "in-and-out-a-bare-out-an-untyped-array",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "out"
+  ],
+  "argtypes": [
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "k_out_dotted",
+  "label": "In and Out: spelled hybridizer.Out, around npt.NDArray",
+  "raises": [],
+  "slug": "in-and-out-spelled-hybridizer-out-around-npt-ndarray",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_in_device_parameter",
+  "label": "In and Out: In on a device function's parameter it only reads",
+  "raises": [],
+  "slug": "in-and-out-in-on-a-device-function-s-parameter-it-only-reads",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "in"
+  ],
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_in_written_elsewhere",
+  "label": "In and Out: an In array written by a device function",
+  "raises": [],
+  "slug": "in-and-out-an-in-array-written-by-a-device-function",
+  "target": "metal"
+ },
+ {
+  "label": "In and Out: a store into an In parameter",
+  "refused": "processfunction: invalid argument: a store into 'out', a parameter annotated In; In says the function does not write it -- remove In, or write into another array",
+  "slug": "in-and-out-a-store-into-an-in-parameter"
+ },
+ {
+  "label": "In and Out: an augmented store into an In parameter, two axes",
+  "refused": "processfunction: invalid argument: a store into 'out', a parameter annotated In; In says the function does not write it -- remove In, or write into another array",
+  "slug": "in-and-out-an-augmented-store-into-an-in-parameter-two-axes"
+ },
+ {
+  "label": "In and Out: a store into a subscript of an In parameter",
+  "refused": "processfunction: invalid argument: a store into 'out', a parameter annotated In; In says the function does not write it -- remove In, or write into another array",
+  "slug": "in-and-out-a-store-into-a-subscript-of-an-in-parameter"
+ },
+ {
+  "label": "In and Out: a store into a device function's In parameter",
+  "refused": "processfunction: invalid argument: a store into 'a', a parameter annotated In; In says the function does not write it -- remove In, or write into another array",
+  "slug": "in-and-out-a-store-into-a-device-function-s-in-parameter"
+ },
+ {
+  "label": "In and Out: Out on a number",
+  "refused": "processfunction: invalid argument: the annotation of 'n': Out[int]; a number is passed by value, and In and Out say which way an array or a list goes",
+  "slug": "in-and-out-out-on-a-number"
+ },
+ {
+  "label": "In and Out: In around something not an array",
+  "refused": "processfunction: invalid argument: the annotation of 'out': In[list]; In and Out wrap an NDArray[...] annotation, or stand alone for an untyped array or a list",
+  "slug": "in-and-out-in-around-something-not-an-array"
+ },
+ {
+  "label": "In and Out: an element type no kernel can hold, inside In",
+  "refused": "processfunction: not implemented: the annotation of 'out': NDArray[int] is not an array a kernel can hold; the element type is one of numpy's float64, float32, int64, int32, int16, int8, uint64, uint32, uint16, uint8 or bool_",
+  "slug": "in-and-out-an-element-type-no-kernel-can-hold-inside-in"
+ }
+]

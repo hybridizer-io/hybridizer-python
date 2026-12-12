@@ -1,0 +1,450 @@
+[
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "saxpy",
+  "label": "saxpy",
+  "raises": [],
+  "slug": "saxpy",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "double",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "saxpy_typed",
+  "label": "saxpy_typed",
+  "raises": [],
+  "slug": "saxpy-typed",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "reverse_in_block",
+  "label": "reverse_in_block",
+  "raises": [],
+  "slug": "reverse-in-block",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "block_sum",
+  "label": "block_sum",
+  "raises": [],
+  "slug": "block-sum",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "mandelbrot",
+  "label": "mandelbrot",
+  "raises": [],
+  "slug": "mandelbrot",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "histogram",
+  "label": "histogram",
+  "raises": [],
+  "slug": "histogram",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "claim_a_slot",
+  "label": "claim_a_slot",
+  "raises": [],
+  "slug": "claim-a-slot",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "wide_add",
+  "label": "wide_add",
+  "raises": [],
+  "slug": "wide-add",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "wide_literals",
+  "label": "wide_literals",
+  "raises": [],
+  "slug": "wide-literals",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "scaled_fill",
+  "label": "scaled_fill",
+  "raises": [],
+  "slug": "scaled-fill",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "double",
+   "hybpython::thing"
+  ],
+  "kernelname": "scaled_fill_typed",
+  "label": "scaled_fill_typed",
+  "raises": [],
+  "slug": "scaled-fill-typed",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "raising",
+  "label": "raising",
+  "raises": [
+   [
+    "IndexError",
+    "thread three",
+    "raising",
+    "gpu_endtoend.py",
+    701
+   ],
+   [
+    "AssertionError",
+    "too many threads",
+    "raising",
+    "gpu_endtoend.py",
+    703
+   ],
+   [
+    "HomeMadeError",
+    "mine",
+    "raising",
+    "gpu_endtoend.py",
+    708
+   ],
+   [
+    "KeyError",
+    "",
+    "raising",
+    "gpu_endtoend.py",
+    711
+   ],
+   [
+    "ValueError",
+    "negative",
+    "checked_half",
+    "gpu_endtoend.py",
+    693
+   ]
+  ],
+  "slug": "raising",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "from_the_end",
+  "label": "from_the_end",
+  "raises": [],
+  "slug": "from-the-end",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "outside",
+  "label": "outside",
+  "raises": [],
+  "slug": "outside",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "write_both",
+  "label": "write_both",
+  "raises": [],
+  "slug": "write-both",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "add_into",
+  "label": "add_into",
+  "raises": [],
+  "slug": "add-into",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::thing"
+  ],
+  "kernelname": "raise_after_writing",
+  "label": "raise_after_writing",
+  "raises": [
+   [
+    "ValueError",
+    "five",
+    "raise_after_writing",
+    "gpu_endtoend.py",
+    916
+   ]
+  ],
+  "slug": "raise-after-writing",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<int16_t>"
+  ],
+  "kernelname": "stencil_typed",
+  "label": "stencil_typed",
+  "raises": [],
+  "slug": "stencil-typed",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "through_a_function",
+  "label": "through_a_function",
+  "raises": [],
+  "slug": "through-a-function",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "add_one_to_both",
+  "label": "add_one_to_both",
+  "raises": [],
+  "slug": "add-one-to-both",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "plus_one",
+  "label": "plus_one",
+  "raises": [],
+  "slug": "plus-one",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "plus_one_typed",
+  "label": "plus_one_typed",
+  "raises": [],
+  "slug": "plus-one-typed",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "plus_one_both_ways",
+  "label": "plus_one_both_ways",
+  "raises": [],
+  "slug": "plus-one-both-ways",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "write_in_elsewhere",
+  "label": "write_in_elsewhere",
+  "raises": [],
+  "slug": "write-in-elsewhere",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "out",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "twos",
+  "label": "twos",
+  "raises": [],
+  "slug": "twos",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "sum_of",
+  "label": "sum_of",
+  "raises": [],
+  "slug": "sum-of",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "accumulate",
+  "label": "accumulate",
+  "raises": [],
+  "slug": "accumulate",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "int",
+   "hybpython::nparray<int64_t>"
+  ],
+  "kernelname": "table_typed",
+  "label": "table_typed",
+  "raises": [],
+  "slug": "table-typed",
+  "source": "same as cuda",
+  "target": "hip"
+ }
+]

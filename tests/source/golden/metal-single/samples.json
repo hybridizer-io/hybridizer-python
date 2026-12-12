@@ -1,0 +1,94 @@
+[
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "histogram",
+  "label": "histogram/histogram",
+  "precision": "single",
+  "raises": [],
+  "slug": "histogram-histogram",
+  "target": "metal"
+ },
+ {
+  "label": "reduction/block_sums",
+  "refused": "processfunction: not implemented: shared memory of numpy.float64 with Metal precision='single'; use numpy.float32",
+  "slug": "reduction-block-sums"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "vector_add",
+  "label": "vector_add/vector_add",
+  "precision": "single",
+  "raises": [],
+  "slug": "vector-add-vector-add",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "box_blur",
+  "label": "box_blur/box_blur",
+  "precision": "single",
+  "raises": [],
+  "slug": "box-blur-box-blur",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "mandelbrot",
+  "label": "mandelbrot/mandelbrot",
+  "precision": "single",
+  "raises": [],
+  "slug": "mandelbrot-mandelbrot",
+  "target": "metal"
+ },
+ {
+  "label": "matrix_multiply/matmul",
+  "refused": "processfunction: not implemented: the annotation of 'a': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "matrix-multiply-matmul"
+ },
+ {
+  "argtypes": [
+   "int",
+   "int",
+   "hybpython::nparray<int64_t>"
+  ],
+  "kernelname": "monte_carlo_heat",
+  "label": "monte_carlo_heat/monte_carlo_heat",
+  "precision": "single",
+  "raises": [],
+  "slug": "monte-carlo-heat-monte-carlo-heat",
+  "target": "metal"
+ },
+ {
+  "label": "asian_monte_carlo/asian_monte_carlo",
+  "refused": "processfunction: not implemented: the annotation of 'payoffs': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "asian-monte-carlo-asian-monte-carlo"
+ },
+ {
+  "label": "black_scholes/black_scholes",
+  "refused": "processfunction: not implemented: the annotation of 'spot': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "black-scholes-black-scholes"
+ }
+]

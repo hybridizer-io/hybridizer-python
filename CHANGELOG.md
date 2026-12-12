@@ -1,0 +1,169 @@
+# Changelog
+
+## Unreleased
+
+### Added
+
+- `processfunction(f, target="metal", precision="single")`: Python floats as
+  native binary32 on Apple GPUs instead of the default software binary64,
+  in the kernel and the device functions it calls. Such a kernel takes
+  float32 arrays (and integer or boolean ones); a float64 array, a
+  `NDArray[numpy.float64]` annotation and float64 shared memory are refused,
+  by name. README.md lists what single precision changes without a warning:
+  integers through a float past 2**24, a uniform draw reaching 1.0, values
+  past 3.4e38, flushed subnormals, `math.isclose`.
+- `precision` is accepted on every backend: `None` and `"double"` change
+  nothing. `"single"` where it is not implemented yet -- CUDA, HIP, the
+  python backend -- warns with `hybridizer.PrecisionWarning`, a public
+  `UserWarning` subclass naming the backend, and the kernel runs in double
+  precision. A Metal single-precision kernel compiled or launched under CUDA
+  or HIP is transcoded again for it, in double, with the same warning; the
+  python backend runs it with Python's floats, with the warning. Filter it,
+  or make it an error, with `warnings`.
+- `In` and `Out`, exported from `hybridizer`, say which way a kernel's array
+  parameter goes, as C#'s `[In]` and `[Out]` do: `x: In[NDArray[numpy.float64]]`,
+  `y: Out[NDArray[numpy.float64]]`, or a bare `In` / `Out` for an untyped array
+  or a list. With `launch(..., arrays="copy")` an `In` array is not copied
+  back and an `Out` array is not copied to the device; views of one array
+  are sent if one is not `Out` and brought back if one is not `In`. An `In`
+  list is not read back. In the default mapped mode nothing is copied, and a
+  direction changes no transfer. The kernel dict records the directions as
+  `argdirections`, beside `argtypes`.
+- Refused when the kernel is transcoded, naming the parameter: a store into
+  an `In` parameter in the function that declares it, and `In` or `Out`
+  around anything but `NDArray[...]` (`Out[int]`). Refused by `launch`,
+  naming its position: an `Out` parameter given a number, a tuple or a
+  read-only array.
+- `device_array(a, arrays="copy")` makes a `DeviceArray`: `a`'s cells copied
+  once to device memory, contiguous, where they stay across launches. It is
+  a snapshot on every backend, Metal included. `launch` takes it wherever it
+  takes a numpy array, in either `arrays` mode, and moves nothing for it --
+  no mapping, no copy in or back, whatever `In` or `Out` say; a typed
+  parameter checks its dtype and rank as it does a numpy array's. It has
+  `shape`, `dtype`, `ndim`, `nbytes`, `backend` and `device`, `to_host()`
+  (a new numpy array), `copy_from(a)` and `free()`, and is released when
+  collected. Refused: `arrays="map"`, by name, until it exists; what `launch`
+  refuses in an array (an empty axis, a dtype no kernel can hold, a byte
+  order that is not native), in the same words; using it after `free()`, or
+  under another backend or context than the one it was allocated in (on
+  CUDA, after the next `init()`). `_transfer_info()` counts its copies with
+  `launch`'s.
+- A fourth backend, `python`, which runs a kernel with no GPU: the kernel's
+  Python function is called once per GPU thread, in the interpreter, with
+  `threadIdx` and its siblings, `syncthreads()`, `shared()` and
+  `atomic_add()` behaving as on a device. Chosen by `init("python")` or
+  `HYBRIDIZER_BACKEND=python`, never automatically; `init()`'s refusal when
+  no GPU is usable says it exists, `backends()` lists it last and usable,
+  `devices()` lists the interpreter. Hundreds of times slower than a GPU; it
+  checks the algorithm and its threading, not the generated code
+  (docs/architecture.md, "The python backend", lists what it does not check).
+  Ctrl-C stops a launch, and the threads running it before `launch` raises,
+  but for one busy in a long call into C.
+- `hybridizer.python`: `strict` (and `HYBRIDIZER_PYTHON_STRICT`) -- by
+  default `processfunction` still refuses what the transcoder refuses, and
+  off, a refusal is a `TranscodeWarning` and the kernel runs on the python
+  backend only; `order` (`"ascending"`, `"descending"`, `"random"`) and
+  `seed`; `free_running`, for real concurrent threads; `only`, to run a
+  subset of the threads; `options()`, to set them for a `with` block.
+- Under the python backend, `In` and `Out` and `device_array` mean what they
+  mean on a device: copied, an input the device would not bring back is a
+  copy of its own for the kernel, an `In` list is not read back, `Out` is
+  refused where nothing comes back; `device_array` makes a
+  `hybridizer.python.DeviceArray`, host memory with the attributes, methods
+  and refusals of `hybridizer.DeviceArray`. A GPU backend's device array is
+  refused by the python backend's `launch`, and the reverse, by name. What
+  differs from a device (an `Out` array's initial contents are seen, no
+  transfer is counted) is listed with the rest.
+- Under the python backend, an array's cells are read and stored as on a
+  device, whichever numpy is installed: a read is the Python float, int or
+  bool the device computes with, not numpy's scalar, which numpy 2 adds to a
+  Python float in float32; a store converts as C does -- an integer cell
+  wraps where numpy raises `OverflowError`, a float32 cell rounds to an
+  infinity past its range without numpy's warning -- and so does
+  `atomic_add`. The kernel is handed a view of each array; the caller's
+  arrays and lists are left as they were.
+- `tests/python/python_backend.py`, and a CI job that runs it, the GPU tests
+  and the samples under the python backend on Linux, macOS and Windows.
+- `entrypoint` in the kernel dict, only for a kernel whose name the target
+  reserves: the generated entry point's name, which `launch` looks up.
+  `kernelname` stays the Python name; a dict without `entrypoint` is
+  launched by `kernelname`, as before.
+- `tests/gpu/reserved_names.py`, run in CI under the python backend and in
+  the GPU workflow, and a golden group, `reserved`, of the source generated
+  for its kernels.
+
+### Removed
+
+- The `Hyb_Py*` functions the extension exported (`PythonCAPI.cpp`), which
+  wrapped CPython macros for a consumer outside this repository. Nothing in
+  the repository called them.
+- What was left of the Visual Studio project (`stdafx.h`, `stdafx.cpp`,
+  `targetver.h`, an empty `DllMain`) and every Python 2.7 code path.
+- Python 3.8, which is past end of life and which no CI job ran: the package
+  requires Python 3.9 or later.
+
+### Changed
+
+- `init`, `backends`, `devices`, `processfunction`, `compile`, `launch` and
+  `device_array` are Python functions wrapping the extension's (`hybridizer._dispatch`),
+  which they call with their arguments untouched while the python backend is
+  not in use. `init`'s list of known backends and its refusal when no GPU
+  can be used name the python backend.
+- On the host, `threadIdx.x` and its siblings are descriptors that read as
+  before (0, or 1 for `blockDim` and `gridDim`); the generated source is
+  unchanged.
+- Under the python backend the samples' matrix product runs at 200x200
+  (`samples/common.py`, `size`), and `doctor.py` does not count the python
+  backend as a GPU.
+- The C++ sources of the extension are under `native/`, one folder per part
+  (`core`, `ast`, `transcoder`, `runtime`, `backends`, `module`), and every
+  `#include` is written from there. nlohmann/json is under `third_party/`.
+- C++ files and types that misnamed themselves are renamed after what they
+  are: `CUDAPython.cpp` is `module/Module.cpp`, the `Hybridizer` class and
+  file are `Transcoder`, `CUDAKernelWriter` is `KernelWriter` and the
+  `CUDA*Function` types it assembles are `KernelFunction`, `DeviceFunction`
+  and so on (in `KernelFunctions.h`), `InferrenceKind` is `InferenceKind`,
+  `HybridPythonWriter.*` is `TranscoderApi.*`, `HybridPythonResult.h` is
+  `core/Errors.h`, `hybast.*` is `ast/HybAst.*`, `Runtime/Backends.cpp` is
+  `runtime/BackendRegistry.cpp`. On Windows, an error message that names the
+  C++ function it came from names it with the new class name. The exported
+  `HybridPython_*` C functions keep their names.
+- The error stack that collects a failure's breadcrumbs is in
+  `core/Errors.h` instead of being a static member of the kernel writer.
+- The largest files are split, the code moved unchanged: the bytecode
+  disassembler out of `Transcoder.*` into `Disassembler.*`, `Scope` into
+  `Scope.h`, `Marshaller.h` into `.h` and `.cpp`, and the module into
+  `Module.cpp`, `Compile.cpp`, `Launch.cpp` and `runtime/ModuleCache.*`.
+- The tests are grouped by what they need: `tests/native` (a compiler),
+  `tests/source` (the built extension), `tests/gpu` (a GPU), `tests/install`
+  (the installed package); their helper modules are in `tests/fixtures`.
+  `tests/run.sh` is `tests/native/ast_roundtrip.sh`, `tests/run_gpu.sh` is
+  `tests/gpu/in_container.sh`. The recorded Metal sources end in `.metal`.
+- The Python package and `hybridizer_ast.py` are under `src/`, and
+  `build_ext --inplace` puts the binary in `src/hybridizer`. From a checkout,
+  `import hybridizer` needs `src` on `PYTHONPATH`; the installed package is
+  unchanged.
+- `ARCHITECTURE.md` is `docs/architecture.md`.
+- Notebook file names have no spaces, and `notebooks/tests` is
+  `notebooks/language-reference`.
+- A name beginning with `__hyb`, which the generated code's own names use,
+  is refused as a kernel's, a parameter's or a local's name, by name.
+
+### Fixed
+
+- A Python name the target reserves no longer breaks the generated code. A
+  kernel called `kernel` or `template`, a parameter `double` or `this`, a
+  local `new`, `half` or `min` failed to compile; on Metal a local named
+  after a parenthesised `<metal_stdlib>` macro (`INT_MIN`, `UINT_MAX`,
+  `CHAR_MIN`, `FLT_MIN_EXP`...) compiled and read back the macro's value, a
+  wrong result with no diagnostic. Each such name -- of the kernel, a
+  parameter, a local, a loop or unpacking target, a lambda, a device
+  function's parameter or local -- is written `__hyb_<name>` in the
+  generated source; every other name, and so the source of every kernel
+  without one, is unchanged. Messages name it as written. The lists are the
+  target dialect's: C++'s keywords and the runtime's names everywhere, the C
+  library's for CUDA and HIP, and what Metal's compiler was measured to
+  refuse or miscompile.
+- A local or a parameter named `min`, `max` or `abs` was read as the
+  builtin ("use of undeclared identifier 'builtinfunction'"), and binding a
+  lambda to `int` or `float` was refused: renamed, they are ordinary names.

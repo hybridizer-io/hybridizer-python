@@ -1,0 +1,13 @@
+# The shell scripts must be checked out with LF, whatever the platform: with
+# CRLF the shebang becomes "/bin/bash\r" and bash fails with "bad interpreter".
+# `setup.py sdist` copies the working tree, so this also keeps an archive built
+# on Windows usable on Linux.
+*.sh text eol=lf
+
+# The runtime headers are CRLF, the core with a few bare-LF lines; leave their
+# bytes alone.
+*.cuh -text
+src/hybridizer/include/*.h -text
+
+# Recorded generator output, compared byte for byte by tests/source/golden_dump.py.
+tests/source/golden/** -text

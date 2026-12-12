@@ -1,0 +1,12 @@
+# Build artefacts of the extension. _build_info.py is written by setup.py and
+# describes one build on one machine.
+build/
+dist/
+wheelhouse/
+*.egg-info/
+src/hybridizer/_build_info.py
+src/hybridizer/_hybridizer*.so
+src/hybridizer/_hybridizer*.pyd
+__pycache__/
+*.pyc
+.venv/

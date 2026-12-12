@@ -1,0 +1,8 @@
+# What the samples need. Besides these, only the GPU's own runtime: the NVIDIA
+# driver (hybridizer-python brings NVRTC with it), ROCm 7 for an AMD GPU on
+# Linux, and nothing on a Mac with Apple Silicon, whose Metal is part of macOS.
+#
+# Each release of these samples pins hybridizer-python to the version published with
+# it, which is the one the samples were tested against.
+hybridizer-python
+numpy

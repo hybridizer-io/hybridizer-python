@@ -1,0 +1,33 @@
+# What a source distribution has to carry beyond setup.py's own lists.
+#
+# setuptools puts the files named in ext_modules into an sdist and nothing they
+# #include, so without this the archive shipped twenty-six entries and not one
+# header: installing it died on "fatal error: CUDAJIT.h: No such file or
+# directory", on Linux and on Windows alike. An sdist that cannot compile is
+# not a source distribution.
+recursive-include native *.h
+recursive-include third_party *.hpp
+# Every backend's sources, whatever the platform the archive is made on: the
+# Metal one is only in ext_modules on macOS, and the stand-in only elsewhere.
+recursive-include native/backends *.cpp *.mm
+
+# The runtime headers the extension compiles kernels against. package_data
+# already carries it; this line says so out loud.
+recursive-include src/hybridizer/include *.cuh *.h
+
+# And the one file that must not travel. setup.py writes it from the machine
+# that built, so a copy in an archive describes somebody else's toolkit. It is
+# regenerated at install, which is why nobody noticed it leaving.
+exclude src/hybridizer/_build_info.py
+
+# The verification suite, so that `python tests/verify.py` works from an
+# unpacked archive. The point of putting the sweep in the repository was that
+# another machine could run it; an sdist without it defeats that.
+recursive-include tests *.py *.cpp *.cu *.sh
+# And the recorded generator output that tests/source/golden_dump.py --check compares
+# against, which is .json as well as .cu and .metal.
+recursive-include tests/source/golden *
+
+# setup.py reads it for the PyPI page; an sdist without it builds a package
+# with an empty description.
+include PYPI.md
