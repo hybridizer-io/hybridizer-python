@@ -26,6 +26,13 @@ hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
 Install it with `pip install hybridizer-python` (the name `hybridizer` on PyPI
 belongs to an unrelated project); import it as `hybridizer`.
 
+To try it on a GPU without installing anything, open a notebook in Google
+Colab, which lends a free NVIDIA T4: the tour of the API
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hybridizer-io/hybridizer-python/blob/main/notebooks/api/api-description.ipynb)
+or the Mandelbrot sample
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hybridizer-io/hybridizer-python/blob/main/notebooks/samples/mandelbrot.ipynb).
+The first cell of each notebook installs the package there.
+
 Three backends: CUDA (NVIDIA, Linux and Windows), HIP (AMD, Linux with
 ROCm 7) and Metal (Apple Silicon, macOS 15 or later). One wheel serves every
 backend -- it loads the GPU's runtime the first time it needs one -- and

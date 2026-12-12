@@ -57,5 +57,8 @@ x86_64, Windows x64 and macOS 15 arm64, CPython 3.9 to 3.14.
 Runnable, self-checking examples -- vector add, reductions, a histogram with
 atomics, Mandelbrot, a blur, tiled matrix multiply, Black-Scholes -- are in
 [samples](https://github.com/hybridizer-io/hybridizer-python/tree/main/samples).
+To try the package on a GPU without installing anything, open
+[the tour of the API in Google Colab](https://colab.research.google.com/github/hybridizer-io/hybridizer-python/blob/main/notebooks/api/api-description.ipynb),
+which lends a free NVIDIA T4.
 
 Part of [Hybridizer](https://docs.hybridizer.io/).
