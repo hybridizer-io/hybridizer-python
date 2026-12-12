@@ -30,7 +30,7 @@
 // So free() and the collection of the object release the memory only when its
 // context is the current one, and never twice: a freed array holds no address.
 
-#include "module/DeviceArray.h"
+#include "runtime/DeviceArray.h"
 
 #include "module/Module.h"
 #include "runtime/Marshaller.h"

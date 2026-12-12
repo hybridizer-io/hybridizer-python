@@ -12,6 +12,7 @@
 // included rather than copied. The copy that used to live here is what let the
 // callback list drift out of step with the definition.
 #include "transcoder/TranscoderApi.h"
+#include "transcoder/ReservedNames.h"
 
 PyObject* KernelWriter::INSPECT_GET_SOURCE = nullptr;
 
@@ -384,6 +385,9 @@ PyObject* KernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* diale
 	PyObject* result = nullptr;
 	KernelWriter* kw = nullptr;
 	Disassembler* disasm = nullptr;
+	// The user's names the target reserves, as they are renamed; see
+	// ReservedNames.h. What a failure says is spelled back with them.
+	std::set<std::string> renamed;
 
 	try
 	{
@@ -391,6 +395,7 @@ PyObject* KernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* diale
 		disasm = HybridPython_CreateDisassembler(code);
 		// lambda is actually a function, with a return statement
 		stmt_ty stmt = HybridPython_DisassemblerProcess(disasm);
+		RenameReservedNames(stmt, dialect, false, &renamed);
 		/*
 		// get source code
 		std::string sourcecode = GetSourceCode(lambda);
@@ -456,6 +461,7 @@ PyObject* KernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* diale
 			PyObject* code = PyObject_GetAttrString(func->function, "__code__");
 			disasm = HybridPython_CreateDisassembler(code);
 			stmt = HybridPython_DisassemblerProcess(disasm);
+			RenameReservedNames(stmt, dialect, false, &renamed);
 			
 			if (stmt->kind != _stmt_kind::FunctionDef_kind)
 			{
@@ -475,10 +481,21 @@ PyObject* KernelWriter::BuildLambda(PyObject* lambda, const TargetDialect* diale
 	}
 	catch (HybridPythonResult er)
 	{
+		RespellErrors(nullptr, renamed);
 		if (kw != nullptr) delete kw;
 		if (disasm != nullptr) HybridPython_DestroyDisassembler(disasm);
 
 		throw er;
+	}
+	catch (PythonException* ex)
+	{
+		RespellErrors(ex, renamed);
+		throw;
+	}
+	catch (...)
+	{
+		RespellErrors(nullptr, renamed);
+		throw;
 	}
 
 	return result;
@@ -510,6 +527,9 @@ PyObject* KernelWriter::BuildModule(PyObject* function, const TargetDialect* dia
 	KernelWriter* kw = nullptr;
 	stmt_ty stmt = nullptr;
 	Disassembler* disasm = nullptr;
+	// The user's names the target reserves, as they are renamed; see
+	// ReservedNames.h. What a failure says is spelled back with them.
+	std::set<std::string> renamed;
 
 	try
 	{
@@ -529,6 +549,7 @@ PyObject* KernelWriter::BuildModule(PyObject* function, const TargetDialect* dia
 
 			stmt = GetFunctionStatementFromSource(arena, sourcecode);
 		}
+		RenameReservedNames(stmt, dialect, true, &renamed);
 		kw = new KernelWriter(dialect);
 
 		// A module's raises are numbered from one, across the kernel and
@@ -569,6 +590,7 @@ PyObject* KernelWriter::BuildModule(PyObject* function, const TargetDialect* dia
 				// get statement
 				stmt = GetFunctionStatementFromSource(arena, sourcecode);
 			}
+			RenameReservedNames(stmt, dialect, false, &renamed);
 			if (stmt->kind != _stmt_kind::FunctionDef_kind)
 			{
 				PushError("Invalid argument : not a function definition in " __FUNCTION__);
@@ -594,11 +616,22 @@ PyObject* KernelWriter::BuildModule(PyObject* function, const TargetDialect* dia
 	}
 	catch (HybridPythonResult er)
 	{
+		RespellErrors(nullptr, renamed);
 		if (kw != nullptr) delete kw;
 		if (arena != nullptr) HybArena_Free(arena);
 		if (disasm != nullptr) HybridPython_DestroyDisassembler(disasm);
 
 		throw er;
+	}
+	catch (PythonException* ex)
+	{
+		RespellErrors(ex, renamed);
+		throw;
+	}
+	catch (...)
+	{
+		RespellErrors(nullptr, renamed);
+		throw;
 	}
 
 	return result;
@@ -972,7 +1005,8 @@ PyObject* KernelWriter::GetModule()
 
 	buffer.write("// declare global function \n");
 	buffer.write(_dialect->entryLinkage);
-	buffer.printf("%s %s (", _dialect->entryQualifier, _globalFunction.getname().c_str());
+	// The Python name, unless the target reserves it (`kernel` on Metal).
+	buffer.printf("%s %s (", _dialect->entryQualifier, TargetSpelling(_dialect, _globalFunction.getname()).c_str());
 	if (_dialect->blockParameters != nullptr)
 	{
 		WriteBlockEntry(buffer);
@@ -1061,7 +1095,15 @@ PyObject* KernelWriter::FinishModule(PyObject* result, stringbuffer& buffer)
 	if (::strcmp(_dialect->name, "cuda") == 0)
 		SetOwned(result, "cuda", PyUnicode_FromString(buffer.data));
 	SetOwned(result, "target", PyUnicode_FromString(_dialect->name));
+	// The Python function's name, which every message shows. The entry
+	// point is called so too, except when the target reserves the name: its
+	// own is then under "entrypoint", which launch looks the kernel up by. A
+	// dict without the key -- every kernel whose name is not reserved, and
+	// any made before the key existed -- is looked up by kernelname.
 	SetOwned(result, "kernelname", PyUnicode_FromString(_globalFunction.getname().c_str()));
+	const std::string entrypoint = TargetSpelling(_dialect, _globalFunction.getname());
+	if (entrypoint != _globalFunction.getname())
+		SetOwned(result, "entrypoint", PyUnicode_FromString(entrypoint.c_str()));
 
 	// add global function argument types
 	PyObject* argtypelist = PyList_New(_globalFunction.args.size());
@@ -1087,6 +1129,35 @@ PyObject* KernelWriter::FinishModule(PyObject* result, stringbuffer& buffer)
 	}
 
 	SetOwned(result, "argtypes", argtypelist);
+
+	if (_dialect->real == RealFormat::Binary32)
+	{
+		SetOwned(result, "precision", PyUnicode_FromString("single"));
+		PyObject* names = PyList_New(_globalFunction.args.size());
+		if (names == nullptr)
+		{
+			PyErr_Clear();
+			PushError("Could not allocate the argument name list");
+			throw HybridPythonResult::NULL_POINTER_EXCEPTION;
+		}
+		for (int k = 0; k < _globalFunction.args.size(); ++k)
+		{
+			// As the user wrote it: the launcher's messages name it.
+			const std::string& spelled = _globalFunction.args.args[k].name;
+			const std::string python = (spelled.compare(0, ::strlen(kReservedPrefix), kReservedPrefix) == 0)
+				? spelled.substr(::strlen(kReservedPrefix)) : spelled;
+			PyObject* name = PyUnicode_FromString(python.c_str());
+			if (name == nullptr)
+			{
+				PyErr_Clear();
+				Py_DECREF(names);
+				PushError("An argument name is not valid UTF-8");
+				throw HybridPythonResult::NULL_POINTER_EXCEPTION;
+			}
+			PyList_SetItem(names, k, name);  // steals the reference
+		}
+		SetOwned(result, "argnames", names);
+	}
 
 	// Which way each parameter goes, from In[...] or Out[...] around its
 	// annotation: "in", "out", or "inout" for neither. What launch reads to
@@ -1319,7 +1390,8 @@ static std::string LastIdentifier(expr_ty expr)
 // function compiled under `from __future__ import annotations` is not even
 // evaluated. So the element type has to be written as numpy's own name for it,
 // under whatever the module calls numpy.
-static HybType* TypedArrayAnnotation(expr_ty annotation, const std::string& parameter)
+static HybType* TypedArrayAnnotation(expr_ty annotation, const std::string& parameter,
+	const TargetDialect* dialect)
 {
 	if ((annotation == nullptr) || (annotation->kind != _expr_kind::Subscript_kind))
 		return nullptr;
@@ -1352,7 +1424,12 @@ static HybType* TypedArrayAnnotation(expr_ty annotation, const std::string& para
 	};
 	for (size_t k = 0; k < sizeof(elements) / sizeof(elements[0]); ++k)
 		if (element == elements[k].numpyname)
+		{
+			if ((dialect->real == RealFormat::Binary32) && ((element == "float64") || (element == "float")))
+				ThrowNotImplemented("the annotation of '" + parameter + "': NDArray[" +
+					element + "] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]");
 			return HybType::typedarray(elements[k].celltype);
+		}
 
 	ThrowNotImplemented("the annotation of '" + parameter + "': NDArray[" +
 		(element.empty() ? std::string("...") : element) + "] is not an array a kernel can "
@@ -1453,7 +1530,7 @@ FunctionArgs KernelWriter::GetArgs(TypeHurd& hurd, arguments_ty args)
 			HybType* argtype = nullptr;
 			HybType* declared = nullptr;
 			if (annotation != nullptr)
-				declared = TypedArrayAnnotation(annotation, name);
+				declared = TypedArrayAnnotation(annotation, name, _dialect);
 			if (declared != nullptr)
 			{
 				// The parameter itself stays a thing; see FunctionArg.

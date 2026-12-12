@@ -12,11 +12,16 @@ Every kernel the tests and samples transcode goes through processfunction:
   endtoend   each module-level function tests/gpu/gpu_endtoend.py hands to
              hybridkernel() or processfunction()
   samples    each module-level function a sample hands to Kernel()
+  reserved   each case of tests/fixtures/_reserved_kernels.py: Python names
+             the targets reserve, renamed in the generated code
 
-Each is transcoded for every target (TARGETS). For a kernel that transcodes,
-hc["source"] goes to golden/<target>/<group>/<slug>.cu (.metal for Metal) and kernelname,
-argtypes and raises to golden/<target>/<group>.json, with argdirections for a
-kernel that has an In or an Out parameter -- except that a target
+Each is transcoded for every target, and for Metal a second time with
+precision="single", recorded as a set of its own, metal-single (SETS). For a
+kernel that transcodes, hc["source"] goes to golden/<set>/<group>/<slug>.cu
+(.metal for Metal) and kernelname, argtypes and raises to
+golden/<set>/<group>.json, with argdirections for a kernel that has an In or
+an Out parameter, precision for a single-precision one, and entrypoint for one
+whose entry point is not spelled like its Python name -- except that a set
 other than the first whose source is the same as the first's is only marked
 "same as cuda" in its index. For one the
 transcoder refuses, the message goes to the index instead: a refusal is
@@ -41,7 +46,8 @@ Two things are normalised, and nothing else:
 
 Line numbers are part of the output: they are in each raises entry and in
 some generated names (__hyb_slice_<line>_<n>). Editing tests/gpu/coverage.py,
-gpu_endtoend.py or a sample moves them, so rewrite the files in that commit too.
+gpu_endtoend.py, a sample or tests/fixtures/_reserved_kernels.py moves them, so
+rewrite the files in that commit too.
 
 --reverse transcodes the kernels in the opposite order. The output must not
 change: if it does, one call to processfunction is leaking state into the
@@ -66,13 +72,20 @@ PACKAGES = os.path.join(SRC, "src")
 GPU_TESTS = os.path.join(TESTS, "gpu")
 FIXTURES = os.path.join(TESTS, "fixtures")
 
-# Every target is recorded. The first is recorded in full; for the others a
-# kernel whose source is the same as the first target's is marked so in the
+# Every target is recorded, and Metal's single precision as a set of its own:
+# (directory, target, precision). The first is recorded in full; for the
+# others a kernel whose source is the same as the first's is marked so in the
 # index rather than written again, and only a source that differs gets a file.
-TARGETS = ("cuda", "hip", "metal")
+SETS = (
+    ("cuda", "cuda", None),
+    ("hip", "hip", None),
+    ("metal", "metal", None),
+    ("metal-single", "metal", "single"),
+)
+TARGETS = tuple(name for name, _, _ in SETS)
 
-# The extension of a recorded source file, by target.
-EXTENSIONS = {"metal": ".metal"}
+# The extension of a recorded source file, by set.
+EXTENSIONS = {"metal": ".metal", "metal-single": ".metal"}
 
 # The in-place build (src/), the tests' helper modules (coverage.py imports
 # _device_functions), and the samples' common.py. Not tests/gpu: its
@@ -83,7 +96,7 @@ for path in (PACKAGES, FIXTURES, SAMPLES):
 
 import hybridizer  # noqa: E402
 
-GROUPS = ("coverage", "endtoend", "samples")
+GROUPS = ("coverage", "endtoend", "samples", "reserved")
 
 
 # ---------------------------------------------------------------------------
@@ -204,6 +217,9 @@ def kernels():
             out += [("samples", "%s/%s" % (stem, name), fn) for name, fn in found]
             skipped += ["%s/%s:%s" % (folder, filename, name) for name in missed]
 
+    reserved = load(os.path.join(FIXTURES, "_reserved_kernels.py"), "_golden_reserved")
+    out += [("reserved", entry[0], entry[1]) for entry in reserved.CASES]
+
     return out, skipped
 
 
@@ -235,11 +251,14 @@ def slug(label, taken):
     return name
 
 
-def transcode(label, fn, target):
+def transcode(label, fn, target, precision=None):
     """(index entry, generated source or None) for one kernel and target."""
     pointers = {}
+    # No precision keyword at all for the sets that have none: what they
+    # record is what a program that does not pass it gets.
+    options = {} if precision is None else {"precision": precision}
     try:
-        hc = hybridizer.processfunction(fn, target=target)
+        hc = hybridizer.processfunction(fn, target=target, **options)
     except Exception as exc:  # noqa: BLE001 -- every refusal is recorded
         return {"label": label, "refused": normalise(str(exc), pointers)}, None
     raises = []
@@ -261,6 +280,10 @@ def transcode(label, fn, target):
     directions = list(hc.get("argdirections", ()))
     if any(d != "inout" for d in directions):
         entry["argdirections"] = directions
+    if "precision" in hc:
+        entry["precision"] = hc["precision"]
+    if "entrypoint" in hc:
+        entry["entrypoint"] = hc["entrypoint"]
     return entry, source
 
 
@@ -269,9 +292,9 @@ def generate(reverse=False):
     found, skipped = kernels()
     order = list(reversed(found)) if reverse else found
     results = {}
-    for target in TARGETS:
+    for name, target, precision in SETS:
         for group, label, fn in order:
-            results[(target, group, label, id(fn))] = transcode(label, fn, target)
+            results[(name, group, label, id(fn))] = transcode(label, fn, target, precision)
 
     first = TARGETS[0]
     out = {}

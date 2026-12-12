@@ -4,6 +4,22 @@
 
 ### Added
 
+- `processfunction(f, target="metal", precision="single")`: Python floats as
+  native binary32 on Apple GPUs instead of the default software binary64,
+  in the kernel and the device functions it calls. Such a kernel takes
+  float32 arrays (and integer or boolean ones); a float64 array, a
+  `NDArray[numpy.float64]` annotation and float64 shared memory are refused,
+  by name. README.md lists what single precision changes without a warning:
+  integers through a float past 2**24, a uniform draw reaching 1.0, values
+  past 3.4e38, flushed subnormals, `math.isclose`.
+- `precision` is accepted on every backend: `None` and `"double"` change
+  nothing. `"single"` where it is not implemented yet -- CUDA, HIP, the
+  python backend -- warns with `hybridizer.PrecisionWarning`, a public
+  `UserWarning` subclass naming the backend, and the kernel runs in double
+  precision. A Metal single-precision kernel compiled or launched under CUDA
+  or HIP is transcoded again for it, in double, with the same warning; the
+  python backend runs it with Python's floats, with the warning. Filter it,
+  or make it an error, with `warnings`.
 - `In` and `Out`, exported from `hybridizer`, say which way a kernel's array
   parameter goes, as C#'s `[In]` and `[Out]` do: `x: In[NDArray[numpy.float64]]`,
   `y: Out[NDArray[numpy.float64]]`, or a bare `In` / `Out` for an untyped array
@@ -58,8 +74,23 @@
   refused by the python backend's `launch`, and the reverse, by name. What
   differs from a device (an `Out` array's initial contents are seen, no
   transfer is counted) is listed with the rest.
+- Under the python backend, an array's cells are read and stored as on a
+  device, whichever numpy is installed: a read is the Python float, int or
+  bool the device computes with, not numpy's scalar, which numpy 2 adds to a
+  Python float in float32; a store converts as C does -- an integer cell
+  wraps where numpy raises `OverflowError`, a float32 cell rounds to an
+  infinity past its range without numpy's warning -- and so does
+  `atomic_add`. The kernel is handed a view of each array; the caller's
+  arrays and lists are left as they were.
 - `tests/python/python_backend.py`, and a CI job that runs it, the GPU tests
   and the samples under the python backend on Linux, macOS and Windows.
+- `entrypoint` in the kernel dict, only for a kernel whose name the target
+  reserves: the generated entry point's name, which `launch` looks up.
+  `kernelname` stays the Python name; a dict without `entrypoint` is
+  launched by `kernelname`, as before.
+- `tests/gpu/reserved_names.py`, run in CI under the python backend and in
+  the GPU workflow, and a golden group, `reserved`, of the source generated
+  for its kernels.
 
 ### Removed
 
@@ -115,3 +146,24 @@
   `docs/design/`.
 - Notebook file names have no spaces, and `notebooks/tests` is
   `notebooks/language-reference`.
+- A name beginning with `__hyb`, which the generated code's own names use,
+  is refused as a kernel's, a parameter's or a local's name, by name.
+
+### Fixed
+
+- A Python name the target reserves no longer breaks the generated code. A
+  kernel called `kernel` or `template`, a parameter `double` or `this`, a
+  local `new`, `half` or `min` failed to compile; on Metal a local named
+  after a parenthesised `<metal_stdlib>` macro (`INT_MIN`, `UINT_MAX`,
+  `CHAR_MIN`, `FLT_MIN_EXP`...) compiled and read back the macro's value, a
+  wrong result with no diagnostic. Each such name -- of the kernel, a
+  parameter, a local, a loop or unpacking target, a lambda, a device
+  function's parameter or local -- is written `__hyb_<name>` in the
+  generated source; every other name, and so the source of every kernel
+  without one, is unchanged. Messages name it as written. The lists are the
+  target dialect's: C++'s keywords and the runtime's names everywhere, the C
+  library's for CUDA and HIP, and what Metal's compiler was measured to
+  refuse or miscompile.
+- A local or a parameter named `min`, `max` or `abs` was read as the
+  builtin ("use of undeclared identifier 'builtinfunction'"), and binding a
+  lambda to `int` or `float` was refused: renamed, they are ordinary names.

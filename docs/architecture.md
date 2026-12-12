@@ -85,13 +85,15 @@ state of a compiled kernel.
 | Key | Set by | Holds |
 |---|---|---|
 | `target` | `processfunction` | The backend the source is written for: `"cuda"`, `"hip"` or `"metal"`; by default the active backend's (`processfunction(fn, target="metal")` writes for another), and CUDA's under the python backend. `"python"` for a kernel the transcoder refused and the python backend kept, which has no source |
-| `kernelname` | `processfunction` | The function's name, which is the entry point's |
+| `kernelname` | `processfunction` | The function's Python name, which every message shows, and the entry point's unless `entrypoint` says otherwise |
+| `entrypoint` | `processfunction` | Only when the function's name is one the target reserves (see [Names](#1-processfunction-python-to-gpu-source)): the generated entry point's, `__hyb_<name>`, which `launch` looks up. A dict without it -- every other kernel, and one from before the key existed -- is launched by `kernelname` |
 | `argtypes` | `processfunction` | The C++ type of each parameter: `int`, `double`, `hybpython::thing`, or `hybpython::nparray<float>` for an array annotated with its element type |
 | `argdirections` | `processfunction` | Which way each parameter goes, from `In` or `Out` on its annotation: `"in"`, `"out"`, or `"inout"` for neither; what `launch(..., arrays="copy")` reads to skip a copy |
 | `source` | `processfunction` | The generated source; also under `cuda` for the CUDA target |
 | `raises` | `processfunction` | One `(type, message, function, file, line)` per `raise` and `assert` |
 | `function` | `processfunction` | The Python function, which a kernel is transcoded again from for another backend, and which the python backend runs |
 | `refused` | `processfunction`, python backend | Only in a kernel of target `"python"`: the transcoder's refusal |
+| `precision`, `argnames` | `processfunction` | Only in a Metal kernel transcoded with `precision="single"`: `"single"`, and the parameters' names, for the launcher's dtype refusals |
 | `boundscheck` | `compile` | Whether the kernel was compiled with index checking |
 | `intermediate`, `log` | `compile` | The compiler's output and its log: PTX (also `ptx`, `nvrtclog` under CUDA), a code object for HIP, the source with its headers inlined for Metal |
 | `binary`, `linklog` | `compile` | The loadable image and the linker's log; also `cubin`, `linkerinfo` under CUDA |
@@ -103,7 +105,8 @@ same kernel does not load it again.
 
 The extension asks one interface, [native/runtime/Backend.h](../native/runtime/Backend.h), for
 everything a GPU does: compile, link, load, allocate, copy, map host memory,
-launch, wait, read the error cell. Nothing outside `native/backends/` names a vendor.
+launch, wait, read the error cell. Nothing outside `native/backends/` names a vendor
+(see [Layers](#layers), which CI checks).
 `init(backend=None, device=None)` picks one -- the argument, else
 `HYBRIDIZER_BACKEND`, else the first usable of CUDA, HIP and Metal, in that
 order of maturity, and never `python`, which has to be named -- and one of
@@ -177,6 +180,32 @@ decides what happens to it.
 | A member of `math` | The runtime's function or constant of the same name: CUDA's and HIP's, or the software double's on Metal |
 | An intrinsic (see below) | The C++ name it declares for the target |
 | Anything else | A refusal that names it |
+
+**Reserved names.** A Python name can be one the target's compiler gives a
+meaning to: a kernel called `kernel` (an MSL keyword), a parameter `double`
+or `this`, a local `new`, `half` or `INT_MIN` (a macro of the C library and
+of `<metal_stdlib>`), or one of the runtime header's own (`hybpython`,
+`return_t`, `threadIdx`). Each name a function binds -- the kernel's name,
+its parameters, locals, loop and unpacking targets, a lambda's parameters
+and the name it is bound to, a device function's parameters and locals --
+that the target reserves is written `__hyb_<name>` in the generated source,
+and every other name as it is spelled, so a kernel with nothing to rename
+generates the same source as before. Attributes (`threadIdx.x`, `a.shape`),
+keyword arguments' names, which are matched against the callee's Python
+parameters, and module-level names, which are folded or resolved, are not
+renamed. The lists are the target's dialect's
+([native/core/TargetDialect.h](../native/core/TargetDialect.h), `IsReservedName`):
+C++'s keywords and the runtime's names for every target, the C library's
+names for CUDA and HIP, and for Metal the names its compiler was measured to
+refuse -- or, for a parenthesised macro such as `INT_MIN` as a local of a
+class type, to accept and read back as the macro, a wrong result with no
+diagnostic. The renaming is one pass over the function's tree before it is
+transcoded ([native/transcoder/ReservedNames.h](../native/transcoder/ReservedNames.h)),
+and a message the transcoder raises spells the name back as the user wrote
+it. A name the user writes beginning with `__hyb` is refused, by name: the
+generated code's own names begin so, and a renamed `__hyb_X` could not
+otherwise be told from a user's. A device compiler's diagnostic quotes the
+generated source, and so the generated name.
 
 **Types.** A parameter annotated `int` or `float` is a C++ `int` or `double`;
 an unannotated one is a `thing`. A local takes the type of the first value
@@ -465,10 +494,34 @@ whenever the header changes.
 Metal differs from CUDA in four ways that reach the core, and its prelude
 deals with them.
 
-- **No double.** Apple GPUs have no fp64 unit, so `double` is defined to
+- **No double.** Apple GPUs have no fp64 unit. By default, `double` is defined to
   `hyb_double`, IEEE-754 binary64 done in 64-bit integer arithmetic (see
   [The software double](#the-software-double)). The core and the generated
-  code keep writing `double`.
+  code keep writing `double`. With `processfunction(f, target="metal",
+  precision="single")`, arithmetic uses Metal float throughout the kernel and
+  its device functions. Argument slots still occupy 24 bytes. Python floats
+  in a tagged value use a four-byte payload and the two components of a
+  complex number use four bytes each. The launcher checks floating-point
+  array dtypes before dispatch, including arrays nested inside lists or tuples.
+  Every backend accepts `precision`; `"double"` and `None` change nothing.
+  `"single"` where it is not implemented yet -- CUDA, HIP, the python
+  backend -- is a `hybridizer.PrecisionWarning` (a `UserWarning`, raised by
+  `WarnSinglePrecision` in `Compile.cpp`, attributed to the caller's line
+  past the package's own frames) and a double kernel. A single-precision
+  kernel compiled or launched under CUDA or HIP is transcoded again for it in
+  double, after the warning, so a warning made an error leaves the dict as it
+  was; the python backend leaves the dict alone and warns at each `compile`
+  and `launch`.
+  What single precision changes without a word, measured on an M5 Pro (each
+  right in double): an integer through a float is exact only to 2\*\*24
+  (`int(n * 1.0)`, `n = 50000001`, gives 50000000; an int64 cell of 16777217
+  times `1.0` stores 16777216); `4294967295 / 4294967296.0 < 1.0` is false,
+  so a uniform draw reaches 1.0 and `log(1 - u)` meets zero; an argument or
+  literal past about 3.4e38 is infinity (`1e39 * 1e-10` is `inf`); Metal
+  flushes subnormals in subtraction and comparison (`1e-40 == 2e-40` is
+  true); and `math.isclose`'s default `rel_tol` of 1e-09 is below float32's
+  2\*\*-24, so it holds only for equal (or flushed) values: ten additions of
+  0.1 give 1.0000001, not close to 1.0.
 - **Address spaces.** MSL 3.2, the language of macOS 15, wants one on every
   pointer and reference. Everything a `thing` can point at lives in `device`
   memory: the lists a kernel builds and its `shared()` buffers are carved out
@@ -483,6 +536,30 @@ deals with them.
 - **No trap, no 64-bit atomics, no `long long`.** A trap writes a code into
   the error cell and returns (see [Errors](#errors-on-the-device)). An
   atomic add on a float64 or int64 cell is reported as a `TypeError`.
+
+#### Precision on the 3×3 box blur
+
+The Python box blur sample, run with radius 1 on an Apple M5 Pro (macOS
+27.2.1), produced the times below for 2048 × 2048 pixels. Each column gives
+the median of 12 synchronous Python launches after three warmups. The
+variants rotate through the same launch order. Resident runs include dispatch
+and synchronization. The copy column also includes the transfers requested by
+`arrays="copy"` on host arrays.
+
+| Arithmetic | Input and output dtype | Resident | With copies |
+|---|---|---:|---:|
+| Emulated FP64 | float64 | 5.637 ms | 13.931 ms |
+| Emulated FP64 | float32 | 5.951 ms | 10.406 ms |
+| Native FP32 | float32 | 4.031 ms | 8.508 ms |
+
+All variants start with identical pixel values drawn in float32. At fixed
+float32 storage, FP32 arithmetic speeds up the resident launch by 1.48×.
+Every FP32 pixel matched the NumPy FP32 blur, including the clamped edges.
+The maximum absolute difference from the NumPy FP64 blur was 1.52 × 10⁻⁷
+on inputs in [0, 1). The benchmark uses the sample's unannotated Python
+kernel with a runtime radius.
+
+Run `PYTHONPATH=src python tests/gpu/metal_blur.py` to reproduce the comparison.
 
 ### Intrinsics
 
@@ -785,26 +862,63 @@ the kernel's code runs on, a daemon, to its next barrier or its end. On the
 calling thread, where a kernel with no barrier runs, Ctrl-C is the kernel's
 own `KeyboardInterrupt`, which it may catch as any Python code may.
 
+**A cell is read and written as the device reads and writes it.** Each
+numpy array the kernel can reach -- an argument, typed or not, at any depth
+of lists and tuples, the copy `arrays="copy"` makes of an input, a device
+array's cells, a `shared()` array -- is handed to it as a view of the same
+memory, still an `ndarray`, whose cells read as the Python number the device
+computes with: a `float` for a float32 or a float64 cell, an `int` for an
+integer one, a `bool`. numpy's own scalar would not do: numpy 2 adds a
+float32 scalar and a Python float in float32 (NEP 50), so `a[i] + 1e-8 !=
+a[i]` was false here and true on the device. A number stored into a cell is
+converted as the device's `np_poke` converts it, whichever numpy this is:
+into an integer cell, modulo 2\*\*bits, a float first truncated toward zero
+into a 64-bit integer; into a float32 cell, rounded, and past its
+range an infinity, without numpy's warning; into a float cell, an integer as
+the 64-bit integer the device holds; into a bool cell, the number's truth.
+An array or a sequence stored, into a slice or a cell, is numpy's to store,
+and so is a complex number anywhere but into a bool cell. `atomic_add` adds
+the same way: the value converted to the cell's type, then added, and the
+sum wrapped or rounded as a store does. NaN, an infinity or a float past
+the 64-bit range stored into an integer cell is the one store that is not
+the device's: C leaves that conversion undefined and the devices disagree
+(NaN into a uint64 cell is 0 on Metal and HIP and 2\*\*63 on CUDA; 1e40 into
+an int32 cell is -1 on Metal and CUDA and 0 on HIP). Here NaN gives 0 and
+a float past the range its nearest end, as on Metal, and nothing is raised.
+The caller never sees the view: after the launch its lists hold the arrays
+they held, its arrays are its own, and a device array's `to_host()` is a
+plain array. A cell read costs about 170 ns instead of 30.
+
 ### What it does not check
 
 The kernel runs with Python's semantics, the device with the transcoder's.
 Where they differ, the python backend does what Python does:
 
-- **Integers are unbounded here**, 64 bits on the device: a product past
-  2**63 stored in an int64 cell raises `OverflowError` here and wraps there.
+- **Integers are unbounded here** while they are computed, 64 bits on the
+  device. A cell stores one wrapped, as the device does, so a sum, a
+  difference or a product past 2\*\*63 stored into a cell gives the device's
+  answer; a division, a comparison or a conversion to float made before the
+  store does not, nor does one stored into a list, which holds it as it is.
 - **A division by zero raises** `ZeroDivisionError` here.
 - **An index outside its array raises** `IndexError` and the thread stops;
   on the device the access is skipped (a read gives zero) and the thread
   carries on. Any exception ends its thread here, where a device thread
   carries on from the caller.
-- **A cell read from an array is numpy's scalar** here, a `double` or a
-  64-bit integer on the device. numpy 2 computes a float32 cell with a Python
-  number in float32 (NEP 50), numpy 1 in float64; a uint8 cell plus 100
-  wraps at once, with numpy's warning, where the device's sum is 64 bits wide
-  until it is stored.
+- **A uint64 cell at or past 2\*\*63** reads here as the Python int it
+  holds; the device reads it into a signed 64-bit integer, so it is negative
+  there.
+- **A complex number stored into a real or an integer cell** raises numpy's
+  `TypeError` here; the device stores 0.
+- **`numpy.float32(x)` in a kernel** is numpy's scalar here, and what is
+  computed with it stays in float32 under numpy 2. The transcoder refuses
+  the call -- `numpy` is a module, which a kernel cannot name, and `float32`
+  imported from it is not a function it can read -- so only a kernel kept
+  with strict off gets this far.
 - **What the device checks at a subscript is not checked**: an array of the
   wrong rank for its annotation, an array handed to a device function whose
-  `NDArray` annotation says another dtype.
+  `NDArray` annotation says another dtype. A row taken from an array of two
+  axes and subscripted again, `m[1][2]`, reads a cell here and traps on the
+  device.
 - **Shared memory starts as zeros** here; on a device it is not
   initialised, and a kernel must not count on it.
 - **A device's limits** beyond 1024 threads a block are not checked -- grid
@@ -930,21 +1044,24 @@ headers.
 | `native/module/Module.cpp` | The extension module: its method table and init, the errors, backend selection; `Module.h` is what its files share |
 | `native/module/Compile.cpp` | `processfunction`, `compile`: transcode, JIT-compile, link |
 | `native/module/Launch.cpp` | `launch`: marshal, run, report what the kernel raised |
-| `native/module/DeviceArray.*` | `device_array` and `DeviceArray`: an array kept in device memory across launches; the header is what the marshaller reads |
+| `native/module/DeviceArray.cpp` | `device_array` and `DeviceArray`: an array kept in device memory across launches |
 | `native/runtime/Backend.h` | What the extension asks of a GPU runtime; nothing else names one |
 | `native/runtime/BackendRegistry.cpp` | The registry: which backends exist, which one is active |
-| `native/runtime/Marshaller.*` | Python arguments to device parameters, and back |
+| `native/runtime/Marshaller.*` | Python arguments to device parameters, and back; a lambda argument is transcoded through the function `launch` hands it |
+| `native/runtime/DeviceArray.h` | What the marshaller reads of a `DeviceArray`; its type is defined by the module |
 | `native/runtime/ModuleCache.*` | A kernel's loaded module, kept in its dict between launches |
 | `native/backends/DynamicLibrary.*` | `dlopen` and `LoadLibraryEx` behind one interface |
+| `native/backends/CLibraryNames.h` | The C library's names and CUDA's vector types, which CUDA's and HIP's dialects reserve |
 | `native/backends/cuda/CudaBackend.cpp` | The CUDA backend: its dialect, the driver API and NVRTC |
 | `native/backends/cuda/CudaApi.*` | The driver and NVRTC calls, declared here and loaded at run time |
 | `native/backends/hip/` | The HIP backend, the same way: its dialect, the HIP runtime and hiprtc, loaded at run time |
 | `native/backends/metal/MetalBackend.mm` | The Metal backend, Objective-C++, built on macOS only: buffers by GPU address in a residency set, `arrays="map"` by wrapping the host's pages, a pipeline specialized with the error cell's address |
 | `native/backends/metal/MetalDialect.cpp` | Metal's dialect row, on every platform, so the Metal source can be generated (and checked against `tests/source/golden/metal`) anywhere; `MetalUnavailable.cpp` stands in for the backend elsewhere |
-| `native/core/TargetDialect.h` | What the generated source spells differently per GPU language; each backend owns its row |
+| `native/core/TargetDialect.h` | What the generated source spells differently per GPU language, and the names it reserves; each backend owns its row |
 | `native/transcoder/Transcoder.*` | Expressions, statements, scopes and types; `Scope.h` is a function's symbols |
 | `native/transcoder/Disassembler.*` | A function rebuilt from its bytecode, for when its source cannot be read |
 | `native/transcoder/KernelWriter.*` | Functions, device functions, module assembly, for any dialect; `KernelFunctions.h` holds what it assembles |
+| `native/transcoder/ReservedNames.*` | The names a function binds that the target reserves, renamed `__hyb_<name>` before it is transcoded, and spelled back in messages |
 | `native/transcoder/TranscoderApi.*` | The C entry points through which `KernelWriter` drives the `Transcoder` |
 | `native/transcoder/HybType.*` | The transcoder's model of C++ types |
 | `native/core/` | What every part shares: `Python.h` and the CPython and MSVC compatibility shims, `Errors.h` (the error codes and the error stack) and `TargetDialect.h` |
@@ -962,6 +1079,34 @@ headers.
 | `tests` | The test scripts below; `tests/fixtures` holds the helper modules some of them import |
 | `third_party/nlohmann/json.hpp` | nlohmann/json, which `HybAst.cpp` reads the AST with |
 | `setup.py`, `pyproject.toml` | The build, and the wheels for PyPI |
+
+### Layers
+
+Each directory of `native/` is a layer, and the layers depend one way:
+
+```
+module     -> transcoder, runtime, core
+transcoder -> ast, core
+ast        -> core
+runtime    -> core
+backends   -> runtime, core
+```
+
+Each `backends/<vendor>/` is a layer of its own, which no other layer
+includes. Nothing outside `native/backends/` includes a vendor header or
+calls a vendor function, or one of a backend's own (`MetalDialect()`): a
+capability the rest needs becomes a method of `hybpy::Backend` -- which
+formats a backend implements is `dialectFor`, the backend in use is asked
+for it -- and the registry (`runtime/BackendRegistry.cpp`) is the one place
+that names each backend's instance. Where the dependency has to point the
+other way, it is handed in: the marshaller transcodes a lambda argument with
+the function `launch` gives it, and reads a `DeviceArray` through a header
+in `runtime/` whose type the module defines.
+
+`tests/native/layering_check.py` checks this from the `#include` lines and
+the calls, with no build, in CI (the `layering` job). What still bends the
+rule is listed in its `EXCEPTIONS` table, each entry with its reason; an
+entry that no longer matches anything fails the check too.
 
 ## Building and testing
 
@@ -986,13 +1131,17 @@ chooses one, and `HYBRIDIZER_BACKEND=python` runs them with no GPU at all.
 | Script | Checks | Needs |
 |---|---|---|
 | `tests/native/ast_roundtrip.sh` | The AST round trip: source to JSON to C++ nodes | A Python with its headers |
-| `tests/source/golden_dump.py --check` | The source generated for every kernel of the tests and samples, for each target, against `tests/source/golden` | The extension, on any system |
-| `tests/source/metal_compile.py` | Those Metal sources compiled as MSL 3.2, for macOS 15 | Xcode's Metal toolchain |
+| `tests/native/layering_check.py` | The [layers](#layers) of `native/`, read from its `#include` lines and calls | Python alone, nothing built |
+| `tests/source/golden_dump.py --check` | The source generated for every kernel of the tests and samples, for each target, and for Metal again with `precision="single"` (`golden/metal-single`, refusals included), against `tests/source/golden` | The extension, on any system |
+| `tests/source/metal_compile.py` | Those Metal sources, both precisions, compiled as MSL 3.2, for macOS 15 | Xcode's Metal toolchain |
 | `tests/install/no_gpu_check.py` | What a machine without a GPU sees: it imports, it transcodes, and it says why each backend cannot run | The installed package |
 | `tests/gpu/gpu_endtoend.py` | Whole kernels, end to end, against numpy | A GPU |
 | `tests/gpu/auto_backend.py` | The backend and device chosen without `init`, kernels transcoded again for another backend, `devices()` | A GPU |
 | `tests/gpu/coverage.py` | One small kernel per language construct, each recorded as working or refused, per backend | A GPU |
-| `tests/python/python_backend.py` | What only the python backend has: its schedules, barriers, shared memory and atomics on the host, its strictness, In and Out and device arrays on the host, a kernel dict and device arrays taken to a GPU and back, pdb | The extension; a GPU too for the round trips |
+| `tests/gpu/reserved_names.py` | Python names the targets reserve, in every position: renamed for each target, messages that name them as written, each kernel run; `--all-names` tries every name the backend in use reserves as a local, a parameter, a lambda and a kernel name | The extension; the backend `init()` picks, or `HYBRIDIZER_BACKEND=python`, to run them |
+| `tests/python/python_backend.py` | What only the python backend has: its schedules, barriers, shared memory and atomics on the host, its strictness, In and Out and device arrays on the host, a cell read, stored and added to as a device does (compared with a GPU where there is one), a kernel dict and device arrays taken to a GPU and back, pdb; and `precision`'s `PrecisionWarning` wherever single precision is not implemented | The extension; a GPU too for the round trips |
+| `tests/gpu/metal_precision.py` | Metal's `precision="single"`: rounding, argument and list layouts, the FP32 `math` functions, subnormals, float64 refusals, the warning elsewhere. By hand: no CI runner has a usable Metal | Metal; elsewhere it says so and exits 0 |
+| `tests/gpu/metal_blur.py` | A benchmark, not a test: FP64 against FP32 arithmetic on the 3×3 box blur (see above) | Metal |
 | `tests/verify.py` | All of the above, plus the header compiled offline by `nvcc` for host and device | A CUDA toolkit and GPU |
 | `tests/source/ptx_equiv.py` | The PTX of every kernel, to compare two trees when the runtime header changes | A CUDA GPU |
 | `samples/run_all.py` | The seven samples; one a GPU cannot run says why and is skipped | A GPU, or `HYBRIDIZER_BACKEND=python` |

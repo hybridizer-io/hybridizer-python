@@ -515,12 +515,12 @@ def run_wide_integers():
     out = numpy.zeros(3, dtype=numpy.int64)
     flags = numpy.zeros(64, dtype=numpy.int32)
     n = 2 ** 32 + 10
-    raises_here("n * n", OverflowError, k.launch, (1, 1), (64, 1), n, out, flags)
-    expected = [10 ** 10, 4 * 10 ** 9, 0]
-    # n * n is past 2**63, so only the two that fit are compared.
-    if list(out[:2]) != expected[:2]:
-        raise AssertionError("literal arithmetic gave %s" % (out[:2],))
-    if int(flags.sum()) != here("n * n", 64, 63):
+    k.launch((1, 1), (64, 1), n, out, flags)
+    expected = [10 ** 10, 4 * 10 ** 9, n * n - 2 ** 64]
+    # n * n is past 2**64, and wraps as the int64 it is stored in does.
+    if list(out) != expected:
+        raise AssertionError("literal arithmetic gave %s" % (out,))
+    if int(flags.sum()) != 64:
         raise AssertionError("i < 2**32 + 10 held for %d of 64 threads" % int(flags.sum()))
 
     # A list goes out as 64-bit integers and has to come home as such,
@@ -1094,7 +1094,7 @@ def run_typed_arrays():
     wide = src.astype(numpy.float64)
     want = (numpy.concatenate((wide[:1], wide[:-1])) + 2 * wide +
             numpy.concatenate((wide[1:], wide[-1:]))) / 4
-    if not numpy.allclose(results[1][0], here("float32", want, FLOAT32(src, want)), rtol=0, atol=1e-12):
+    if not numpy.allclose(results[1][0], want, rtol=0, atol=1e-12):
         raise AssertionError("the annotated stencil is not numpy's")
 
     # Two axes, a view that is not contiguous, and a copy as well as a map.
@@ -1844,13 +1844,6 @@ PYTHON = {
                    "host memory; hybridizer.DeviceArray is the extension's type, which "
                    "cannot be derived from",
     # The kernel's semantics, which are Python's here.
-    "n * n": "Python's integers are unbounded: n * n is past 2**64, which an int64 cell "
-             "cannot hold, so thread 0 raises OverflowError there, before it sets its "
-             "flag, where the device wraps",
-    "float32": "a float32 cell read here is numpy's float32 scalar, which numpy 2 adds to "
-               "and multiplies by a Python number in float32 (NEP 50) and numpy 1 in "
-               "float64; the device reads it as a double. Compared, exactly, with numpy's "
-               "own stencil in the same precision",
     "index outside": "an index outside its array raises IndexError here, and the thread "
                      "stops there; on the device the access is skipped, and the thread "
                      "carries on to write its 2.0",
@@ -1869,16 +1862,6 @@ PYTHON = {
 
 # What from_the_end reads when its threads run one after the other.
 LOCKSTEP = [7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, 9.0]
-
-
-def FLOAT32(src, want):
-    """The stencil of typed arrays, as the python backend computes it: in
-    float32 under numpy 2, in float64 -- `want` -- under numpy 1."""
-    if int(numpy.__version__.split(".")[0]) < 2:
-        return want
-    left = numpy.concatenate((src[:1], src[:-1]))
-    right = numpy.concatenate((src[1:], src[-1:]))
-    return ((left + numpy.float32(2) * src + right) / numpy.float32(4)).astype(numpy.float64)
 
 
 # The differences met in this run, printed at the end.
@@ -1912,19 +1895,6 @@ def expected_here(what, failure):
     if BACKEND != "python":
         raise AssertionError(failure)
     here(what, None, None)
-
-
-def raises_here(what, kind, call, *args, **kwargs):
-    """call(), which on the python backend raises `kind` for the reason
-    PYTHON gives, and on a GPU raises nothing."""
-    if BACKEND != "python":
-        return call(*args, **kwargs)
-    try:
-        call(*args, **kwargs)
-    except kind:
-        here(what, None, None)
-        return None
-    raise AssertionError("%s: expected %s on python, and nothing was raised" % (what, kind.__name__))
 
 
 def skipped_here(what):

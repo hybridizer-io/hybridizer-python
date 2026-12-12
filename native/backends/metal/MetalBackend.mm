@@ -210,6 +210,7 @@ namespace hybpy
 		const char* name() const override { return "metal"; }
 		const char* codeLabel() const override { return "Metal error"; }
 		const TargetDialect* dialect() const override { return MetalDialect(); }
+		const TargetDialect* dialectFor(RealFormat real) const override { return MetalDialect(real); }
 
 		bool available(std::string* detail) override
 		{

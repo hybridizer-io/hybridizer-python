@@ -22,11 +22,16 @@ bool SetDictString(PyObject* dict, const char* key, const std::string& value);
 PyObject* SetBackendError(const char* what, const hybpy::Status& status,
 	const char* hint = nullptr);
 bool EnsureBackend(const char* where);
+// hybridizer.PrecisionWarning: the category WarnSinglePrecision warns in.
+extern PyObject* PrecisionWarning;
 
 // Compile.cpp
 PyObject* hybridizer_processfunction(PyObject* self, PyObject* args, PyObject* kwargs);
 const char* KernelTarget(PyObject* kernel);
+RealFormat KernelRealFormat(PyObject* kernel);
 bool MatchActiveBackend(PyObject* kernel, const char* where);
+bool WarnSinglePrecision(const char* where, const char* backend);
+PyObject* hybridizer_warn_precision(PyObject* self, PyObject* args);
 PyObject* hybridizer_processlambda(PyObject* self, PyObject* args, PyObject* kwargs);
 PyObject* hybridizer_disassemble(PyObject* self, PyObject* args);
 bool KernelChecksBounds(PyObject* kernel);

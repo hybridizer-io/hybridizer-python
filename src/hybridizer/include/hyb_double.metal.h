@@ -19,6 +19,11 @@
 #pragma once
 #include <metal_stdlib>
 using namespace metal;
+
+#if defined(HYBPY_METAL_SINGLE)
+// Keep the binary64 overloads out of qualified calls such as ::sqrt(float).
+namespace hybpy_software_math {
+#endif
 #pragma region fp64 emulation
 // ================================================================
 //  hyb_double: IEEE-754 double precision in software, for Apple
@@ -1824,3 +1829,7 @@ HYBD_MIXED(!=, bool)
 #undef HYBD_MIXED
 
 #pragma endregion  // fp64 emulation
+
+#if defined(HYBPY_METAL_SINGLE)
+}
+#endif

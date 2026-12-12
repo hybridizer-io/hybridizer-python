@@ -145,6 +145,7 @@ hybridizer = Extension(
         "native/transcoder/Disassembler.cpp",
         "native/transcoder/HybType.cpp",
         "native/transcoder/KernelWriter.cpp",
+        "native/transcoder/ReservedNames.cpp",
         "native/transcoder/TranscoderApi.cpp",
         "native/backends/cuda/CudaBackend.cpp",
         "native/backends/cuda/CudaApi.cpp",

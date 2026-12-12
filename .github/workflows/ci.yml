@@ -1,11 +1,11 @@
 name: CI
 
-# What needs no GPU and no CUDA toolkit: the Python -> JSON -> C++ AST round
-# trip, against the oldest and the newest Python the package supports, on
-# Linux and macOS; the generated source; and the GPU tests run by the python
-# backend, which needs no GPU. Tests on a GPU run on private infrastructure,
-# never on runners attached to this repository: once it is public, a fork's
-# pull request could run code on them.
+# What needs no GPU and no CUDA toolkit: the layering of native/; the Python
+# -> JSON -> C++ AST round trip, against the oldest and the newest Python the
+# package supports, on Linux and macOS; the generated source; and the GPU
+# tests run by the python backend, which needs no GPU. Tests on a GPU run on
+# private infrastructure, never on runners attached to this repository: once
+# it is public, a fork's pull request could run code on them.
 
 on:
   push:
@@ -16,6 +16,19 @@ permissions:
   contents: read
 
 jobs:
+  # The layers of native/ (docs/architecture.md, Layers): read from the
+  # #include lines and the calls, nothing built. A breach, or an exception
+  # in the script's table that no longer matches anything, fails it.
+  layering:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: tests/native/layering_check.py
+        run: python tests/native/layering_check.py
+
   ast-roundtrip:
     strategy:
       fail-fast: false
@@ -62,7 +75,8 @@ jobs:
 
   # Metal on macOS 15, the oldest system the package supports: MSL 3.2 wants
   # an address space everywhere MSL 4 infers one, so the generated source of
-  # every recorded kernel is compiled in that language by Xcode's compiler.
+  # every recorded kernel, in double and in single precision (golden/metal
+  # and golden/metal-single), is compiled in that language by Xcode's compiler.
   # Nothing runs: the hosted runner's GPU is Apple's paravirtual device, which
   # cannot create the residency set the backend needs.
   metal-macos15:
@@ -79,8 +93,9 @@ jobs:
   # time, so the GPU tests run here too, on all three systems and with no
   # GPU, against the same records: what they check of the algorithm and its
   # threading (coverage.py's cases, gpu_endtoend.py's stages with the
-  # differences it names, auto_backend.py), what only that backend has
-  # (tests/python), the samples, and what a machine with no GPU is told.
+  # differences it names, auto_backend.py, reserved_names.py), what only
+  # that backend has (tests/python), the samples, and what a machine with no
+  # GPU is told.
   # Not 3.9: there, as on 3.8, inspect.getsource cannot read two coverage
   # cases (a decorator over several lines), under any backend.
   python-backend:
@@ -110,6 +125,9 @@ jobs:
         run: python tests/gpu/gpu_endtoend.py
       - name: tests/gpu/auto_backend.py
         run: python tests/gpu/auto_backend.py
+      # The generated source for every target, and the kernels run here.
+      - name: tests/gpu/reserved_names.py
+        run: python tests/gpu/reserved_names.py
       - name: samples/run_all.py
         run: python samples/run_all.py
       # Not on macOS: the hosted runner has a GPU, Apple's paravirtual device

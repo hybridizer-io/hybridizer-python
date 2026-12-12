@@ -23,12 +23,17 @@ It is never chosen for you, even when no GPU is usable: falling back without
 a word to something this slow would be a trap.
 
 It checks the algorithm and its threading, not the generated code. The
-kernel runs with Python's semantics, the device with the transcoder's:
-integers are unbounded here and 64 bits there, a division by zero or an index
-outside its array raises here and does something else there, a float32 cell
-may round differently, an exception ends a thread here where a device thread
-carries on from the caller. A kernel that runs here can still fail to compile
-for a GPU, or give another answer there.
+kernel runs with Python's semantics, the device with the transcoder's, except
+at an array's cells: the kernel is handed a view of each array whose cells
+read as the double or the integer the device computes with, not numpy's
+scalar, and store a number converted as C converts it -- an integer cell
+wraps, a float32 cell rounds, past its range to an infinity -- whichever
+numpy is installed. Elsewhere integers are unbounded here and 64 bits there,
+so a division or a comparison past 2**63 still differs; a division by zero
+or an index outside its array raises here and does something else there; an
+exception ends a thread here where a device thread carries on from the
+caller. A kernel that runs here can still fail to compile for a GPU, or give
+another answer there: docs/architecture.md lists what differs.
 
 The settings below are read by each launch, so they can be changed between
 launches; options() changes some for the length of a `with` block.

@@ -78,18 +78,28 @@ def is_strict():
     return value.strip().lower() not in ("0", "false", "no", "off")
 
 
-def processfunction(function, target=None):
+def processfunction(function, target=None, precision=None):
     """processfunction under the python backend: transcoded all the same, for
     `target` or else CUDA, so that what runs here is what a GPU would take.
 
     Strict, a refusal is raised as it is. Otherwise it is a TranscodeWarning,
     and the kernel dict holds what the python backend needs to run the
     function, under target "python", which the GPU backends refuse by name.
+
+    precision="single" with no target is this backend's, which runs Python's
+    floats: a PrecisionWarning, and the kernel is transcoded in double. With
+    a target, the extension decides, as it does for that target anywhere; a
+    Metal single-precision kernel it refuses is refused here too.
     """
+    single = isinstance(precision, str) and precision == "single"
+    if single and target is None:
+        _native._warn_precision("processfunction", "python")
+        precision = None
     try:
-        return _native.processfunction(function, target="cuda" if target is None else target)
+        return _native.processfunction(function, target="cuda" if target is None else target,
+                                       precision=precision)
     except RuntimeError as exc:
-        if is_strict() or not callable(function):
+        if (single and target == "metal") or is_strict() or not callable(function):
             raise
         refusal = str(exc)
     name = getattr(function, "__name__", "kernel")
@@ -110,6 +120,10 @@ def _kernel_function(kernel, where):
         raise ValueError("%s: kernel '%s' was transcoded for %s and holds no function, which is "
                          "what the python backend runs" % (where, kernel["kernelname"],
                                                            kernel.get("target", "a GPU")))
+    # Transcoded in single precision for Metal: the function runs here with
+    # Python's floats, said each time, and the dict is left for Metal as it is.
+    if kernel.get("precision") == "single":
+        _native._warn_precision(where, "python")
     return function
 
 
@@ -373,6 +387,208 @@ def _device_cells(value):
 
 def _is_device_array(value):
     return isinstance(value, (_settings.DeviceArray, _native.DeviceArray))
+
+
+# ---------------------------------------------------------------------------
+# a cell, as the device reads and writes it
+# ---------------------------------------------------------------------------
+
+# A 64-bit integer's range, where a float is past it, and the largest
+# finite float32.
+_INT64_LOW, _INT64_HIGH = -2 ** 63, 2 ** 63 - 1
+_TWO_63 = 9223372036854775808.0
+_FLOAT32_MAX = 3.4028234663852886e+38
+
+# The class of the arrays a kernel is handed, made the first time a launch
+# needs it: numpy is imported only by those who use it.
+_KERNEL_ARRAY = None
+# How a number is stored into a cell, by dtype.
+_WRITERS = {}
+
+
+def _as_integer(value, numpy):
+    """A number on its way into an integer cell, as np_as_integer
+    (hybpython.core.h) takes it, or None for what is not a real number: a
+    bool is 0 or 1, a float is truncated toward zero into a 64-bit integer.
+    C leaves NaN and a float past that range undefined, and the devices
+    disagree: Metal's emulated double gives 0 for NaN and the range's
+    nearest end, CUDA gives -2**63 for NaN, HIP 0x7FFFFFFF00000000 past the
+    range. This does as Metal does, rather than raising."""
+    if isinstance(value, numpy.generic):
+        value = value.item()
+    if isinstance(value, int):          # bool included
+        return int(value)
+    if not isinstance(value, float):
+        return None
+    if value != value:
+        return 0
+    if value >= _TWO_63:
+        return _INT64_HIGH
+    if value < -_TWO_63:
+        return _INT64_LOW
+    return int(value)
+
+
+def _writer(dtype, numpy):
+    """How one value is stored into a cell of `dtype`, as np_poke stores it,
+    whichever numpy this is: write(array, key, value).
+
+    Into an integer cell, a number is reduced modulo 2**bits (_as_integer
+    first for a float); into a float cell, an integer is the 64-bit integer
+    the device holds, converted to a double, and a double past float32's range
+    is an infinity, without numpy's warning; into a bool cell, a number is its
+    truth. Anything else -- an array, a sequence, a complex number into a real
+    cell -- is numpy's to store or refuse, and so is a cell of a dtype no
+    kernel argument can have (a shared() array of a kernel kept with strict
+    off)."""
+    setitem = numpy.ndarray.__setitem__
+    generic = numpy.generic
+    kind, size = dtype.kind, dtype.itemsize
+    if kind in "iu" and size in (1, 2, 4, 8):
+        span = 1 << (8 * size)
+        low = -(span >> 1) if kind == "i" else 0
+        high = low + span - 1
+
+        def write(array, key, value):
+            if type(value) is not int:
+                number = _as_integer(value, numpy)
+                if number is None:
+                    setitem(array, key, value)
+                    return
+                value = number
+            if not low <= value <= high:
+                value = (value - low) % span + low
+            setitem(array, key, value)
+        return write
+    if kind == "f" and size in (4, 8):
+        single = (size == 4)
+
+        def write(array, key, value):
+            if isinstance(value, generic):
+                value = value.item()
+            if isinstance(value, int):
+                if not _INT64_LOW <= value <= _INT64_HIGH:
+                    value = (value - _INT64_LOW) % 2 ** 64 + _INT64_LOW
+                value = float(value)
+            if single and type(value) is float and not -_FLOAT32_MAX <= value <= _FLOAT32_MAX \
+                    and value == value:
+                with numpy.errstate(over="ignore"):
+                    setitem(array, key, value)
+                return
+            setitem(array, key, value)
+        return write
+    if kind == "b":
+        def write(array, key, value):
+            if isinstance(value, generic):
+                value = value.item()
+            if isinstance(value, (int, float, complex)):
+                value = bool(value)
+            setitem(array, key, value)
+        return write
+    return setitem
+
+
+def _store(array, key, value, numpy):
+    """array[key] = value, stored as the device stores it (_writer)."""
+    write = _WRITERS.get(array.dtype)
+    if write is None:
+        write = _WRITERS[array.dtype] = _writer(array.dtype, numpy)
+    write(array, key, value)
+
+
+def _kernel_array(numpy):
+    """The class of the arrays a kernel is handed: a view of the same memory,
+    still an ndarray, whose cells read as the Python number the device
+    computes with -- a float, an int, a bool -- rather than numpy's scalar,
+    and are written as the device writes them (_writer). numpy 2 adds a
+    float32 scalar to a Python float in float32 (NEP 50), and refuses a
+    Python int that does not fit an integer cell; the device reads a cell
+    into a double or a 64-bit integer, and converts as C does when it
+    stores. Made once, the first time it is needed."""
+    global _KERNEL_ARRAY
+    if _KERNEL_ARRAY is not None:
+        return _KERNEL_ARRAY
+    generic = numpy.generic
+    getitem = numpy.ndarray.__getitem__
+
+    class _Cells(numpy.ndarray):
+        __slots__ = ()
+
+        # Iterating over one goes through here too.
+        def __getitem__(self, key):
+            value = getitem(self, key)
+            return value.item() if isinstance(value, generic) else value
+
+        def __setitem__(self, key, value):
+            _store(self, key, value, numpy)
+
+    _Cells.__module__ = __name__
+    _Cells.__qualname__ = "_Cells"
+    _KERNEL_ARRAY = _Cells
+    return _Cells
+
+
+# The functions a cell read or store goes through.
+_VIEW_FRAMES = ("__getitem__", "__setitem__", "_store", "write", "_as_integer")
+
+
+def _without_the_views_frames(tb):
+    """A traceback ending in the kernel's line, not in the view's code that
+    a cell read or store raised in -- an index outside the array, a value
+    numpy refuses -- as it did when numpy's own subscript raised there:
+    launch's message names that line, and pdb.pm() goes to it."""
+    last = None
+    while tb is not None:
+        code = tb.tb_frame.f_code
+        if code.co_filename != __file__ or code.co_name not in _VIEW_FRAMES:
+            last = tb
+        tb = tb.tb_next
+    if last is not None:
+        last.tb_next = None
+
+
+def _as_the_kernel_reads_them(values, numpy):
+    """The arguments as the kernel is handed them: each numpy array, at any
+    depth of lists and tuples, as a _Cells view of its memory -- one view
+    per array, so that an array passed twice is one object still. A list is
+    changed in place, as it is handed over as itself; a tuple is made again.
+
+    Answers (values, put_back): put_back() puts each array back in the lists
+    where the kernel left its view -- the caller's lists hold the caller's
+    arrays after the launch, as a device's read-back leaves them."""
+    cells = _kernel_array(numpy)
+    views = {}                          # id(array) -> (array, its view)
+    originals = {}                      # id(view) -> array
+    lists = []
+
+    def seen(value):
+        kind = type(value)
+        if kind is list:
+            if any(value is other for other in lists):
+                return value
+            lists.append(value)
+            for k, item in enumerate(value):
+                converted = seen(item)
+                if converted is not item:
+                    value[k] = converted
+            return value
+        if kind is tuple:
+            return tuple(seen(item) for item in value)
+        if isinstance(value, numpy.ndarray) and not isinstance(value, cells):
+            pair = views.get(id(value))
+            if pair is None:
+                pair = views[id(value)] = (value, value.view(cells))
+                originals[id(pair[1])] = value
+            return pair[1]
+        return value
+
+    def put_back():
+        for sequence in lists:
+            for k, item in enumerate(sequence):
+                if isinstance(item, cells) and id(item) in originals:
+                    sequence[k] = originals[id(item)]
+
+    return [seen(value) for value in values], put_back
 
 
 def _as_thing(value, writes):
@@ -640,7 +856,7 @@ class _Block(object):
             if array is None:
                 import numpy
 
-                array = numpy.zeros(count, dtype=dtype)
+                array = numpy.zeros(count, dtype=dtype).view(_kernel_array(numpy))
                 self.arrays[key] = array
         return array
 
@@ -860,10 +1076,20 @@ class _Launch(object):
             if numpy is not None and isinstance(a, numpy.ndarray):
                 if a.dtype == numpy.bool_:
                     raise TypeError("atomic_add on a bool array: the device traps on one")
-                # In the cell's own type, as the device adds; an integer cell
-                # wraps there, and here too, without numpy's warning.
-                with numpy.errstate(over="ignore", invalid="ignore"):
-                    a[i] = old + a.dtype.type(v)
+                if isinstance(old, numpy.generic):
+                    old = old.item()
+                # As the device adds: the value crosses as a double and is
+                # converted to the cell's type, (cell_t)v, then added in it.
+                # The sum of two cells' values is exact here, and _store
+                # rounds a float32 one, or wraps an integer one, as the
+                # device does.
+                v = float(v)
+                if a.dtype.kind in "iu":
+                    v = _as_integer(v, numpy)
+                elif a.dtype == numpy.float32:
+                    with numpy.errstate(over="ignore"):
+                        v = float(numpy.float32(v))
+                _store(a, i, old + v, numpy)
             else:
                 a[i] = old + v
         return float(old)
@@ -879,6 +1105,7 @@ class _Launch(object):
         # The first entry is the frame that called the kernel, here.
         if tb is not None and tb.tb_frame.f_code.co_filename == __file__:
             exc.__traceback__ = tb.tb_next
+        _without_the_views_frames(exc.__traceback__)
         with self.lock:
             if self.error is None:
                 self.error = (exc, thread.blockIdx, thread.threadIdx)
@@ -1316,8 +1543,12 @@ def launch(args, kwargs):
     run = _Launch(kernel, function, values, grid, block)
 
     previous = getattr(_intrinsics._device, "thread", None)
+    put_back = None
     try:
         with _arrays_as_a_device_sees_them(values, copy, directions, held):
+            numpy = sys.modules.get("numpy")
+            if numpy is not None:
+                run.values, put_back = _as_the_kernel_reads_them(values, numpy)
             if _settings.free_running:
                 _FreeRunning(run, schedule).run()
             elif schedule.most_threads() <= 1 or not may_reach_barrier(function):
@@ -1326,8 +1557,11 @@ def launch(args, kwargs):
                 _TakingTurns(run, schedule, schedule.most_threads()).run()
     finally:
         _intrinsics._device.thread = previous
-        # A device array in a list is itself again, as a device's read-back
-        # leaves it, unless the kernel stored something else there.
+        # An array in a list is itself again, not the kernel's view of it,
+        # and a device array is itself again, as a device's read-back leaves
+        # them, unless the kernel stored something else there.
+        if put_back is not None:
+            put_back()
         for sequence, k, device, cells in swapped:
             if sequence[k] is cells:
                 sequence[k] = device

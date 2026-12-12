@@ -7,6 +7,7 @@
 #include "backends/hip/HipApi.h"
 
 #include "runtime/Backend.h"
+#include "backends/CLibraryNames.h"
 #include "core/TargetDialect.h"
 
 #include <cstring>
@@ -18,6 +19,16 @@ using namespace hiprt;
 
 namespace hybpy
 {
+	// What a user's name is renamed for (transcoder/ReservedNames.h), beyond
+	// what every target reserves: the C library's names and the vector types,
+	// which HIP's runtime declares, and what its prelude
+	// (hybpython.hip.h) defines besides the names every prelude has.
+	static const char* const kHipReserved[] = {
+		HYBPY_C_LIBRARY_RESERVED,
+		"hybpython_raised", "hybpy_longlong_as_double", "hybpy_double_as_longlong",
+		nullptr,
+	};
+
 	// What the transcoder writes for HIP: CUDA's spellings, which HIP takes
 	// as they are, under HIP's name.
 	static const TargetDialect kHipDialect = {
@@ -27,6 +38,7 @@ namespace hybpy
 		"extern \"C\" \n",
 		"__global__ void",
 		"__shared__",
+		kHipReserved,
 	};
 
 	static hipModule_t AsHip(Module* m) { return reinterpret_cast<hipModule_t>(m); }

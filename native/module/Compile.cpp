@@ -20,18 +20,20 @@
 
 #include "module/Module.h"
 
-// The dialect a `target` keyword names; when there is none, the backend in
-// use, choosing one as init() would if none has been -- and CUDA's when no
-// backend can be initialised, since transcoding needs no GPU. Null, with the
-// Python exception set, for a name this build does not know: refused here,
-// before anything is transcoded, rather than as a compile error later.
-static const TargetDialect* DialectArgument(PyObject* target)
+// The backend a `target` keyword names, whose dialect the transcoder writes;
+// when there is none, the backend in use, choosing one as init() would if
+// none has been -- and CUDA when no backend can be initialised, since
+// transcoding needs no GPU. A backend answers for its dialects even where it
+// cannot run. Null, with the Python exception set, for a name this build
+// does not know: refused here, before anything is transcoded, rather than as
+// a compile error later.
+static hybpy::Backend* BackendArgument(PyObject* target)
 {
 	if (target == nullptr || target == Py_None)
 	{
 		if (!EnsureBackend("processfunction"))
 			PyErr_Clear();
-		return hybpy::ActiveBackend().dialect();
+		return &hybpy::ActiveBackend();
 	}
 	if (!PyUnicode_Check(target))
 	{
@@ -41,7 +43,6 @@ static const TargetDialect* DialectArgument(PyObject* target)
 	const char* name = PyUnicode_AsUTF8(target);
 	if (name == nullptr)
 		return nullptr;
-	// A target is a backend's: its dialect is what the transcoder writes.
 	hybpy::Backend* backend = hybpy::BackendNamed(name);
 	if (backend == nullptr)
 	{
@@ -52,7 +53,7 @@ static const TargetDialect* DialectArgument(PyObject* target)
 			name, known.c_str());
 		return nullptr;
 	}
-	return backend->dialect();
+	return backend;
 }
 
 // `method` transcoded for `dialect`: the kernel dict, which keeps the function
@@ -83,18 +84,112 @@ static PyObject* Transcode(PyObject* method, const TargetDialect* dialect, const
 	HYB_CATCH_ALL(where)
 }
 
-// processfunction(function, target=None): for the backend in use, or `target`'s
+static std::string ModuleDirectory();
+
+// How far up the stack a warning is attributed: past the hybridizer package's
+// own frames (_dispatch, _interpreter), whichever path led here, to the line
+// that called it -- where the warnings module shows it, and once per line.
+static int CallerStackLevel()
+{
+	const std::string package = ModuleDirectory();
+	int level = 1;
+	if (package.empty())
+		return level;
+	PyObject* frame = (PyObject*)PyEval_GetFrame();
+	Py_XINCREF(frame);
+	while ((frame != nullptr) && (frame != Py_None))
+	{
+		PyObject* code = PyObject_GetAttrString(frame, "f_code");
+		PyObject* file = (code != nullptr) ? PyObject_GetAttrString(code, "co_filename") : nullptr;
+		Py_XDECREF(code);
+		const char* path = ((file != nullptr) && PyUnicode_Check(file)) ? PyUnicode_AsUTF8(file) : nullptr;
+		const bool inside = (path != nullptr) &&
+			(::strncmp(path, package.c_str(), package.size()) == 0) &&
+			((path[package.size()] == '/') || (path[package.size()] == '\\'));
+		Py_XDECREF(file);
+		if (!inside)
+			break;
+		++level;
+		PyObject* back = PyObject_GetAttrString(frame, "f_back");
+		Py_DECREF(frame);
+		frame = back;
+	}
+	Py_XDECREF(frame);
+	PyErr_Clear();   // a frame that could not be read ends the walk, nothing more
+	return level;
+}
+
+// A kernel asked for in single precision, run in double by `backend`, which
+// does not implement single precision yet. False with the warning raised,
+// when a filter made it an error: nothing may have been changed before.
+bool WarnSinglePrecision(const char* where, const char* backend)
+{
+	return PyErr_WarnFormat(PrecisionWarning, CallerStackLevel(),
+		"%s: single precision is not supported yet on the %s backend; the kernel runs in double precision",
+		where, backend) == 0;
+}
+
+// _warn_precision(where, backend): the same warning, for the python backend.
+PyObject* hybridizer_warn_precision(PyObject* self, PyObject* args)
+{
+	const char* where;
+	const char* backend;
+	if (!PyArg_ParseTuple(args, "ss:_warn_precision", &where, &backend))
+		return nullptr;
+	if (!WarnSinglePrecision(where, backend))
+		return nullptr;
+	Py_RETURN_NONE;
+}
+
+// `backend`'s dialect for `real`, asked of the backend, which alone knows
+// which formats it implements; binary64, its default, with a
+// PrecisionWarning, where it does not implement `real`. Null with the
+// warning raised, when a filter made it an error.
+static const TargetDialect* DialectOrDouble(hybpy::Backend& backend, RealFormat real, const char* where)
+{
+	const TargetDialect* dialect = backend.dialectFor(real);
+	if (dialect != nullptr)
+		return dialect;
+	if (!WarnSinglePrecision(where, backend.name()))
+		return nullptr;
+	return backend.dialect();
+}
+
+// processfunction(function, target=None, precision=None): for the backend in
+// use, or `target`'s. precision "double" is what every backend does; "single"
+// is what the backend implements of it -- Metal alone so far -- and elsewhere
+// a PrecisionWarning, then double.
 PyObject* hybridizer_processfunction(PyObject* self, PyObject* args, PyObject* kwargs)
 {
-	static const char* keywords[] = { "function", "target", nullptr };
+	static const char* keywords[] = { "function", "target", "precision", nullptr };
 	PyObject* method;
 	PyObject* target = nullptr;
-	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|O:processfunction",
-			const_cast<char**>(keywords), &method, &target))
+	PyObject* precision = Py_None;
+	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|OO:processfunction",
+			const_cast<char**>(keywords), &method, &target, &precision))
 		return nullptr;
-	const TargetDialect* dialect = DialectArgument(target);
-	if (dialect == nullptr)
+	hybpy::Backend* backend = BackendArgument(target);
+	if (backend == nullptr)
 		return nullptr;
+	const TargetDialect* dialect = backend->dialect();
+	if (precision != Py_None)
+	{
+		if (!PyUnicode_Check(precision))
+		{
+			PyErr_SetString(PyExc_TypeError, "precision must be 'single', 'double', or None");
+			return nullptr;
+		}
+		const bool single = (PyUnicode_CompareWithASCIIString(precision, "single") == 0);
+		if (!single && (PyUnicode_CompareWithASCIIString(precision, "double") != 0))
+		{
+			PyErr_SetString(PyExc_ValueError, "precision must be 'single', 'double', or None");
+			return nullptr;
+		}
+		dialect = DialectOrDouble(*backend, single ? RealFormat::Binary32 : RealFormat::Binary64,
+			"processfunction");
+		if (dialect == nullptr)
+			return nullptr;
+	}
 	return Transcode(method, dialect, "processfunction");
 }
 
@@ -105,11 +200,23 @@ const char* KernelTarget(PyObject* kernel)
 	return ((target != nullptr) && PyUnicode_Check(target)) ? PyUnicode_AsUTF8(target) : nullptr;
 }
 
+// The format the kernel was transcoded for: its "precision", which
+// processfunction writes only for binary32.
+RealFormat KernelRealFormat(PyObject* kernel)
+{
+	PyObject* precision = PyDict_GetItemString(kernel, "precision");
+	return ((precision != nullptr) && PyUnicode_Check(precision) &&
+		(PyUnicode_CompareWithASCIIString(precision, "single") == 0))
+		? RealFormat::Binary32 : RealFormat::Binary64;
+}
+
 // A kernel transcoded for another backend than the one in use, transcoded
 // again for it, in place, from the function processfunction kept: the dict
 // is emptied and refilled, so what it held for the other backend goes. False
 // with a Python error set; a kernel with no function to transcode from is
-// refused, by its target's name.
+// refused, by its target's name. It keeps its format where the backend in
+// use implements it; a kernel transcoded in single precision for Metal goes
+// to a backend that does not in double, with a PrecisionWarning.
 bool MatchActiveBackend(PyObject* kernel, const char* where)
 {
 	hybpy::Backend& backend = hybpy::ActiveBackend();
@@ -123,8 +230,18 @@ bool MatchActiveBackend(PyObject* kernel, const char* where)
 			where, target, backend.name());
 		return false;
 	}
-	Py_INCREF(function);   // the dict that holds it is about to be emptied
-	PyObject* fresh = Transcode(function, backend.dialect(), where);
+	// Held from here: the dict that holds it is about to be emptied, and a
+	// warning can run any Python code, which may change the dict first. The
+	// warning comes before anything is changed, so that one made an error
+	// leaves the kernel as it was.
+	Py_INCREF(function);
+	const TargetDialect* dialect = DialectOrDouble(backend, KernelRealFormat(kernel), where);
+	if (dialect == nullptr)
+	{
+		Py_DECREF(function);
+		return false;
+	}
+	PyObject* fresh = Transcode(function, dialect, where);
 	Py_DECREF(function);
 	if (fresh == nullptr)
 		return false;
@@ -143,14 +260,14 @@ PyObject* hybridizer_processlambda(PyObject* self, PyObject* args, PyObject* kwa
 	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|O:processlambda",
 			const_cast<char**>(keywords), &method, &target))
 		return nullptr;
-	const TargetDialect* dialect = DialectArgument(target);
-	if (dialect == nullptr)
+	hybpy::Backend* backend = BackendArgument(target);
+	if (backend == nullptr)
 		return nullptr;
 
 	try
 	{
 		KernelGlobalsScope scope(method);
-		PyObject* result = KernelWriter::BuildLambda(method, dialect);
+		PyObject* result = KernelWriter::BuildLambda(method, backend->dialect());
 
 		return result;
 	}

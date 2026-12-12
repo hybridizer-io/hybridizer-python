@@ -49,13 +49,68 @@ generated code. Its settings (strictness, the order the threads run in) are
 in `hybridizer.python`, and [docs/architecture.md](docs/architecture.md#the-python-backend)
 shows how to debug a kernel with it.
 
-Apple GPUs have no double, so on Metal a float is `hyb_double`, IEEE-754
-binary64 done in integer arithmetic: the results are Python's, bit for bit,
-and arithmetic-bound kernels pay for it (memory-bound ones barely notice).
-Every function of `math` that the other backends map has a software
-version: fdlibm's, within 1 ulp (2 for the hyperbolic ones), and CPython's own
-for `remainder` (exact), `gamma` and `lgamma`. What Metal refuses, by name:
-`print`, recursion, and an atomic add on a 64-bit cell (float64, int64).
+Metal uses software FP64 (`hyb_double`) for Python floating-point arithmetic
+by default. The FP64 implementations of `math` use fdlibm (within 1 ulp,
+2 for the hyperbolic functions) and CPython's algorithms for `remainder`,
+`gamma` and `lgamma`. Metal refuses `print`, recursion and atomic addition on
+64-bit cells.
+
+For a kernel that can tolerate single-precision rounding, select
+native FP32 when transcoding it:
+
+```python
+hc = hybridizer.compile(hybridizer.processfunction(saxpy, target="metal", precision="single"))
+x, y = x.astype(numpy.float32), y.astype(numpy.float32)
+hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
+```
+
+The choice applies to Python float arguments, literals, intermediate results
+and device functions called by this kernel. For example, an accumulator
+starting at `0.0` rounds to FP32 after each addition. A single-precision
+kernel accepts float32 and integer or boolean arrays. Convert float64 arrays
+explicitly before launch or before creating a device array. The compiler's
+fast-math setting is independent of this option. On Metal, `math.erf`,
+`math.erfc`, `math.gamma` and `math.lgamma` use the existing software
+routines internally and return FP32 results. The remainder functions and
+`math.hypot` also use software for selected very small operands. Use `precision="double"` to
+request the default explicitly.
+
+`precision` is accepted on every backend, so a program can pass it whatever
+GPU it lands on. `None` and `"double"` give what no `precision` gives, the
+same source to the byte. Only Metal implements `"single"` so far: elsewhere
+(CUDA, HIP, the python backend) it warns with `hybridizer.PrecisionWarning`,
+a `UserWarning` naming the backend, and the kernel runs in double precision.
+Without `target`, that is the backend in use. A kernel transcoded in single
+precision for Metal and then compiled or launched under CUDA or HIP is
+transcoded again for that backend, as any kernel written for another backend
+is, in double and with the same warning; the python backend runs its function
+with Python's floats, with the warning. To make it an error:
+`warnings.simplefilter("error", hybridizer.PrecisionWarning)`.
+
+Single precision changes more than an accumulator's rounding, and none of
+the following warns. Measured on an Apple M5 Pro; each is right in double:
+
+- An integer that passes through a float is exact only up to 2\*\*24:
+  `int(n * 1.0)` with `n = 50000001` gives 50000000, and an int64 cell
+  holding 16777217, multiplied by `1.0` and stored back, becomes 16777216.
+  That covers an index computed through a float, and integer data touched
+  by float arithmetic.
+- A uniform draw can reach 1.0: `4294967295 / 4294967296.0 < 1.0` is false,
+  so `log(1 - u)` in a Monte Carlo kernel can be the log of zero.
+- A float argument or literal beyond float32's range, about 3.4e38, becomes
+  infinity: `x * 1e-10` with `x = 1e39` gives `inf`, where double gives 1e29.
+- Subnormals, below about 1.2e-38, are flushed to zero by subtraction and
+  comparison: `1e-40 == 2e-40` is true, and the difference between the two
+  smallest normal floats is 0.
+- `math.isclose`'s default tolerance, 1e-09 relative, is below float32's
+  resolution (2\*\*-24, about 6e-8), so it holds only for equal values, and
+  for subnormals, flushed as above. Ten additions of 0.1 give 1.0000001,
+  which `isclose(s, 1.0)` rejects; double's 0.9999999999999999 passes. A
+  kernel cannot pass `rel_tol`: write the test out, as
+  `abs(a - b) <= 1e-6 * max(abs(a), abs(b))`.
+
+To reproduce the 3×3 box blur comparison on an Apple GPU, run
+`PYTHONPATH=src python tests/gpu/metal_blur.py` after building the extension.
 
 ## Where to read next
 
@@ -99,12 +154,16 @@ missing, and the python backend runs kernels. To run kernels you need the driver
 | `python samples/run_all.py` | A GPU, or `HYBRIDIZER_BACKEND=python` |
 | `python tests/python/python_backend.py` | The built extension; no GPU |
 | `HYBRIDIZER_BACKEND=python python tests/gpu/coverage.py` (and `gpu_endtoend.py`, `auto_backend.py`) | The built extension; no GPU |
+| `python tests/gpu/reserved_names.py [--all-names]` | The built extension; a GPU or `HYBRIDIZER_BACKEND=python` to run the kernels. `--all-names` tries every reserved name on the device |
 | `python tests/source/golden_dump.py --check` | The built extension, on any system; nothing is compiled or launched |
-| `python tests/source/metal_compile.py` | Xcode's Metal toolchain; compiles the recorded Metal kernels as MSL 3.2 (macOS 15), runs nothing |
+| `python tests/source/metal_compile.py` | Xcode's Metal toolchain; compiles the recorded Metal kernels, both precisions, as MSL 3.2 (macOS 15), runs nothing |
+| `python tests/gpu/metal_precision.py` | Metal; `precision="single"`, run by hand (no CI runner has Metal). Elsewhere it says so and exits 0 |
+| `python tests/gpu/metal_blur.py` | Metal; a benchmark, FP64 against FP32 on the 3×3 box blur |
 | `python tests/source/ptx_equiv.py --out a.json` | A CUDA toolkit and an NVIDIA GPU |
 
 `golden_dump.py` compares the source generated for every kernel of the tests
-and samples, for each target (CUDA, HIP, Metal), with `tests/source/golden`. A change that is meant to alter the
+and samples, for each target (CUDA, HIP, Metal, and Metal with
+`precision="single"` in `golden/metal-single`), with `tests/source/golden`. A change that is meant to alter the
 generated code rewrites those files in the same commit (`python
 tests/source/golden_dump.py`), and their diff is the review of what changed.
 `ptx_equiv.py` fingerprints the PTX of the same kernels, to compare two trees

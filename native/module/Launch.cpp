@@ -286,7 +286,10 @@ PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwargs)
 	{
 	// prepare parameters. Whatever it still holds on an early return is
 	// released when this block is left.
-	Marshaller marshaller(backend);
+	Marshaller marshaller(backend, KernelRealFormat(kernel) == RealFormat::Binary32, &KernelWriter::BuildLambda);
+	PyObject* argnames = marshaller.singlePrecision ? PyDict_GetItemString(kernel, "argnames") : nullptr;
+	if (argnames && (!PyList_Check(argnames) || PyList_GET_SIZE(argnames) != nparams))
+		argnames = nullptr;
 	marshaller.copyarrays = copyarrays;
 
 	std::vector<thing> kernelparams((size_t)(nparams > 0 ? nparams : 1));
@@ -297,6 +300,14 @@ PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwargs)
 		try
 		{
 			PyObject* arg = PyTuple_GET_ITEM(args, firstParamArgID + k);
+			if (argnames)
+			{
+				PyObject* name = PyList_GET_ITEM(argnames, k);
+				const char* utf8 = PyUnicode_Check(name) ? PyUnicode_AsUTF8(name) : "?";
+				if (!utf8)
+					return nullptr;
+				marshaller.parameterName = utf8;
+			}
 			std::string expectedType = KernelWriter::TO_STRING(PyList_GET_ITEM(arglist, k));
 			Marshaller::Direction direction = Marshaller::Direction::InOut;
 			PyObject* way = (directions != nullptr) ? PyList_GET_ITEM(directions, k) : nullptr;
@@ -418,7 +429,12 @@ PyObject* hybridizer_launch(PyObject* self, PyObject* args, PyObject* kwargs)
 	}
 
 	{
-		std::string kernelname = KernelWriter::TO_STRING(kernelnameobject);
+		// The entry point's own name where the target reserves the Python one
+		// (`kernel` on Metal is written __hyb_kernel); kernelname otherwise,
+		// and in a dict made before "entrypoint" existed.
+		PyObject* entrypoint = PyDict_GetItemString(kernel, "entrypoint");
+		std::string kernelname = KernelWriter::TO_STRING(
+			((entrypoint != nullptr) && PyUnicode_Check(entrypoint)) ? entrypoint : kernelnameobject);
 
 		status = backend.kernel(hmodule, kernelname.c_str(), &hKernel);
 		if (!status.ok())

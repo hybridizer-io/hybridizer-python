@@ -4,7 +4,10 @@
     python tests/source/metal_compile.py [--jobs N]
 
 tests/source/golden/metal holds the source the transcoder writes for each kernel of
-the tests and samples that Metal does not refuse. This compiles each of them,
+the tests and samples that Metal does not refuse, and golden/metal-single the
+same in single precision (processfunction(..., precision="single")), whose
+source defines HYBPY_METAL_SINGLE and so takes the headers' float path. This
+compiles each of them, both sets,
 with the runtime headers, by Xcode's offline Metal compiler, in the language
 of macOS 15 (MSL 3.2), the oldest system the package supports: MSL 3.2 wants
 an address space on every pointer and reference that MSL 4 infers, so a
@@ -26,7 +29,10 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-# Kernels whose Metal source is meant not to compile, and why.
+# The recorded sets of Metal source, under tests/source/golden.
+SETS = ("metal", "metal-single")
+# Kernels whose Metal source is meant not to compile, and why, by their path
+# within a set: each applies to every set that records the kernel.
 EXPECTED = {
     "coverage/an-intrinsic-with-no-spelling-for-cuda.metal":
         "the case gives Metal a spelling that names a stub which does not exist",
@@ -36,8 +42,10 @@ FLAGS = ["-std=metal3.2", "-mmacosx-version-min=15.0", "-fno-fast-math",
 
 
 def compile_one(path, out_dir):
-    out = os.path.join(out_dir, os.path.basename(os.path.dirname(path)) + "-" +
-                       os.path.basename(path) + ".air")
+    # Named after the set as well: the sets record the same kernels under the
+    # same names, and the compiles run at once.
+    name = os.path.relpath(path, os.path.join(HERE, "golden"))
+    out = os.path.join(out_dir, name.replace(os.sep, "-") + ".air")
     proc = subprocess.run(["xcrun", "-sdk", "macosx", "metal"] + FLAGS + ["-c", path, "-o", out],
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     return path, proc.returncode, proc.stdout.decode("utf-8", "replace")
@@ -55,15 +63,22 @@ def main():
     if version.returncode != 0:
         return 1
 
-    kernels = sorted(glob.glob(os.path.join(HERE, "golden", "metal", "*", "*.metal")))
-    failed, refused = [], 0
+    kernels = []
+    for recorded in SETS:
+        found = sorted(glob.glob(os.path.join(HERE, "golden", recorded, "*", "*.metal")))
+        if not found:
+            # An empty set would pass silently, compiling nothing.
+            print("FAILED  nothing recorded in tests/source/golden/%s" % recorded)
+            return 1
+        kernels += found
+    failed, refused = [], []
     with tempfile.TemporaryDirectory() as out_dir, \
             concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         for path, code, log in pool.map(lambda p: compile_one(p, out_dir), kernels):
-            name = os.path.relpath(path, os.path.join(HERE, "golden", "metal"))
-            why = EXPECTED.get(name)
+            name = os.path.relpath(path, os.path.join(HERE, "golden")).replace(os.sep, "/")
+            why = EXPECTED.get(name.split("/", 1)[1])
             if code != 0 and why is not None:
-                refused += 1
+                refused.append(name)
                 print("refused, as expected  %s: %s" % (name, why))
             elif code != 0:
                 failed.append(name)
@@ -77,9 +92,13 @@ def main():
                 failed.append(name)
                 print("FAILED  %s compiles, and is recorded as refused: %s" % (name, why))
     print()
-    print("%d of %d kernels compile as MSL 3.2%s" % (
-        len(kernels) - len(failed) - refused, len(kernels),
-        ", %d refused as expected" % refused if refused else ""))
+    names = [os.path.relpath(p, os.path.join(HERE, "golden")).replace(os.sep, "/") for p in kernels]
+    for recorded in SETS:
+        total, bad, expected = (sum(1 for n in listed if n.split("/", 1)[0] == recorded)
+                                for listed in (names, failed, refused))
+        print("%s: %d of %d kernels compile as MSL 3.2%s" % (
+            recorded, total - bad - expected, total,
+            ", %d refused as expected" % expected if expected else ""))
     return len(failed)
 
 

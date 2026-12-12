@@ -12,14 +12,15 @@
 //
 // Directive: nothing outside backends/ may include a vendor header or call a
 // vendor function. A capability the core needs becomes a method here.
+// tests/native/layering_check.py checks it, and the layers' order, in CI.
+
+#include "core/TargetDialect.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
-
-struct TargetDialect;
 
 namespace hybpy
 {
@@ -66,7 +67,18 @@ namespace hybpy
 
 		virtual const char* name() const = 0;              // "cuda"
 		virtual const char* codeLabel() const = 0;         // "CUresult", for messages
+		// The dialect a kernel is transcoded in when nothing is asked of it.
 		virtual const TargetDialect* dialect() const = 0;
+		// The dialect for a kernel that computes Python floats in `real`, or
+		// null when this backend does not implement that format: what
+		// processfunction(precision=) and a kernel's "precision" are answered
+		// from, also where the backend cannot run (target="metal" on Linux).
+		// By default dialect(), for its own format only.
+		virtual const TargetDialect* dialectFor(RealFormat real) const
+		{
+			const TargetDialect* own = dialect();
+			return (own->real == real) ? own : nullptr;
+		}
 		// Whether compile()'s intermediate form is text (PTX), kept in the
 		// kernel dict as a str, or a binary (a HIP code object), kept as bytes.
 		virtual bool intermediateIsText() const { return true; }
