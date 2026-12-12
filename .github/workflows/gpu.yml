@@ -4,8 +4,9 @@ name: GPU tests
 # verify.py on the RTX 3060 Ti (CUDA), the end-to-end, coverage and samples on
 # the RX 9060 XT (HIP). Run by hand, never on a push or a pull request: the
 # runner is self-hosted. Only while the repository is private -- the runner's
-# group refuses public repositories -- after which these tests move to the
-# private infrastructure (docs/design/2026-12-backends.md, 4.3).
+# group refuses public repositories -- after which these tests run on private
+# infrastructure, never on a runner attached to this repository: a fork's
+# pull request could run code on it.
 #
 # Public images, which Actions can pull -- an image built on the machine is
 # refused -- with Python's headers and numpy installed in the job.

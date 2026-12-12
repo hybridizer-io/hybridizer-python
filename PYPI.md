@@ -56,6 +56,6 @@ x86_64, Windows x64 and macOS 15 arm64, CPython 3.9 to 3.14.
 
 Runnable, self-checking examples -- vector add, reductions, a histogram with
 atomics, Mandelbrot, a blur, tiled matrix multiply, Black-Scholes -- are in
-[samples](https://github.com/hybridizer-io/hybridizer-python-gpu/tree/main/samples).
+[samples](https://github.com/hybridizer-io/hybridizer-python/tree/main/samples).
 
 Part of [Hybridizer](https://docs.hybridizer.io/).

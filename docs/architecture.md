@@ -1074,7 +1074,7 @@ headers.
 | `src/hybridizer/_dispatch.py` | `init`, `backends`, `devices`, `processfunction`, `compile`, `launch` and `device_array`, wrapped so the python backend sees them first |
 | `src/hybridizer/include/` | The runtime headers: `hybpython.core.h`, shared, behind a prelude per target (`hybpython.cuda.h`, `.hip.h`, `.metal.h`); `hyb_double.metal.h` is binary64 in software for Metal |
 | `samples` | Runnable, self-checking samples |
-| `docs` | This file; `docs/design/` keeps the working notes the backends were planned from |
+| `docs` | This file |
 | `notebooks` | A guided tour of the API (`api/`), a sample (`samples/`), and the language reference walked through (`language-reference/`) |
 | `tests` | The test scripts below; `tests/fixtures` holds the helper modules some of them import |
 | `third_party/nlohmann/json.hpp` | nlohmann/json, which `HybAst.cpp` reads the AST with |

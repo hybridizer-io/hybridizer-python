@@ -98,8 +98,9 @@
   wrapped CPython macros for a consumer outside this repository. Nothing in
   the repository called them.
 - What was left of the Visual Studio project (`stdafx.h`, `stdafx.cpp`,
-  `targetver.h`, an empty `DllMain`) and every Python 2.7 code path. The
-  package requires Python 3.8 or later.
+  `targetver.h`, an empty `DllMain`) and every Python 2.7 code path.
+- Python 3.8, which is past end of life and which no CI job ran: the package
+  requires Python 3.9 or later.
 
 ### Changed
 
@@ -142,8 +143,7 @@
   `build_ext --inplace` puts the binary in `src/hybridizer`. From a checkout,
   `import hybridizer` needs `src` on `PYTHONPATH`; the installed package is
   unchanged.
-- `ARCHITECTURE.md` is `docs/architecture.md`, and the design notes are in
-  `docs/design/`.
+- `ARCHITECTURE.md` is `docs/architecture.md`.
 - Notebook file names have no spaces, and `notebooks/tests` is
   `notebooks/language-reference`.
 - A name beginning with `__hyb`, which the generated code's own names use,

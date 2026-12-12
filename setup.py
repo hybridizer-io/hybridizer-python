@@ -169,9 +169,9 @@ setup(
     long_description_content_type="text/markdown",
     author="Hybridizer",
     license="MIT",
-    url="https://github.com/hybridizer-io/hybridizer-python-gpu",
+    url="https://github.com/hybridizer-io/hybridizer-python",
     project_urls={
-        "Samples": "https://github.com/hybridizer-io/hybridizer-python-gpu/tree/main/samples",
+        "Samples": "https://github.com/hybridizer-io/hybridizer-python/tree/main/samples",
         "Documentation": "https://docs.hybridizer.io/",
     },
     classifiers=[
@@ -204,5 +204,7 @@ setup(
     # source into the JSON the C++ reader consumes. Top level and not inside
     # the package on purpose -- see its own header.
     py_modules=["hybridizer_ast"],
-    python_requires=">=3.8",
+    # The oldest Python the CI runs (tests/native/ast_roundtrip.sh on 3.9) and
+    # the wheels are built for. 3.8 is past end of life and nothing tests it.
+    python_requires=">=3.9",
 )

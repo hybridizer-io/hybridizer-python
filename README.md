@@ -1,4 +1,4 @@
-# hybridizer-python-gpu
+# hybridizer-python
 
 Run ordinary Python functions on a GPU. You write a kernel as a Python
 function; the extension transcodes it to C++, compiles it at run time for the
@@ -122,6 +122,8 @@ To reproduce the 3×3 box blur comparison on an Apple GPU, run
 - [samples/README.md](samples/README.md) -- runnable, self-checking samples,
   and what a kernel may contain.
 - [PYPI.md](PYPI.md) -- the package description for PyPI.
+- [CONTRIBUTING.md](CONTRIBUTING.md) -- how to build, test and propose a
+  change; [SECURITY.md](SECURITY.md) -- how to report a vulnerability.
 
 ## Building
 
