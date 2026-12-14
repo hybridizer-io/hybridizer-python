@@ -139,9 +139,11 @@ compiler and no GPU toolkit.
 | [`2.Imaging/mandelbrot.py`](2.Imaging/mandelbrot.py) | 2D grid, a device function, `complex` on the device; writes `mandelbrot.pgm` |
 | [`2.Imaging/box_blur.py`](2.Imaging/box_blur.py) | A stencil over a 2D array, `range()` with negative bounds, `min`/`max` clamping |
 | [`3.Maths/matrix_multiply.py`](3.Maths/matrix_multiply.py) | Tiled matrix product in shared memory, an `n: int` parameter, arrays annotated `NDArray[numpy.float64]` |
-| [`3.Maths/monte_carlo_heat.py`](3.Maths/monte_carlo_heat.py) | Random walks for the heat equation, timed in serial CPython, across CPU processes, and on the GPU |
+| [`3.Maths/monte_carlo_heat.py`](3.Maths/monte_carlo_heat.py) | Random walks for the heat equation, timed in serial CPython, across CPU processes with CPython and NumPy, and on the GPU |
+| [`3.Maths/heat_diffusion.py`](3.Maths/heat_diffusion.py) | 2,000 stencil steps on a grid kept in GPU memory with `device_array`, against numpy arrays mapped or copied at every launch and against NumPy on the CPU; writes an animated `heat_diffusion.png` |
 | [`4.Finance/black_scholes.py`](4.Finance/black_scholes.py) | `math.log/sqrt/exp/erf` on the device, `r: float` parameters, typed arrays, put-call parity check |
-| [`4.Finance/asian_monte_carlo.py`](4.Finance/asian_monte_carlo.py) | Arithmetic-average Asian call, priced with vectorized NumPy and on the GPU using the same paths |
+| [`4.Finance/asian_monte_carlo.py`](4.Finance/asian_monte_carlo.py) | Arithmetic-average Asian call, priced with vectorized NumPy on one and on all cores, and on the GPU, using the same paths |
+| [`4.Finance/scenario_cube.py`](4.Finance/scenario_cube.py) | A cube of Monte Carlo scenarios generated once in GPU memory with `device_empty`, and a book of 27 options priced on it, against numpy arrays mapped or copied at every launch and against NumPy on the CPU |
 
 Run one, from any directory:
 
@@ -167,6 +169,33 @@ number of failures:
 python run_all.py
 ```
 
+### What the GPU is compared with
+
+Four samples time the same work on the CPU: what you would write without a
+GPU, on every core it helps to use. That is NumPy in worker processes working
+on shared memory -- Python's lock keeps threads well behind on the Monte Carlo
+work -- except for the heat stencil, where the bands wait for each other after
+every step and threads are faster than processes. How many processes or
+threads, and how large a slice, depends on the machine, so each sample tries
+several and keeps the fastest. Starting the processes and that search are
+outside the timings; `--cpu-workers` (`--cpu-threads` for the stencil) fixes
+the number instead. It is NumPy, not C++ or Numba, which would be faster.
+
+The tables below give, for each configuration, the fastest of the runs made
+(two or more):
+
+| Name in the tables | GPU | CPU of that machine |
+|---|---|---|
+| CUDA · RTX 3060 Ti | NVIDIA GeForce RTX 3060 Ti | Ryzen 7 5800X, 16 threads |
+| HIP · RX 9060 XT | AMD Radeon RX 9060 XT | the same machine |
+| CUDA · RTX 4070 Laptop | NVIDIA GeForce RTX 4070 Laptop, Windows | Ryzen 9 7845HX, 24 threads |
+| Metal · M5 Pro | Apple M5 Pro | M5 Pro, 18 cores |
+
+The two cards of the first machine are not connected alike. The RTX 3060 Ti is
+on eight lanes of the CPU and moves 7 to 12 GB/s to and from the host; the
+RX 9060 XT is in a chipset slot, two lanes wide, and moves 0.8 GB/s. Where a
+timing includes large transfers, it measures that slot more than the card.
+
 ### Benchmarking Monte Carlo on the CPU and GPU
 
 ```bash
@@ -180,34 +209,36 @@ average temperature at their exit points estimates the starting temperature.
 Setting the boundary to `x / side` gives the same exact solution inside the
 square, so the sample can also check the Monte Carlo error.
 
-Serial CPython, a CPU process pool, and the GPU all use the same batch
-function and seeds. Each simulates 230,400 walks by default, and the sample
-checks that every batch produces the same integer sum. The process pool
-groups batches to reduce the cost of sending work to the workers.
+Serial CPython, a pool of CPython processes, and the GPU all use the same
+batch function and seeds. NumPy cannot run that function on arrays, so its
+processes run the same walks written for it: a vector of batches, each
+starting its next walk as soon as one reaches the edge. Each version simulates
+230,400 walks by default, and the sample checks that every batch produces the
+same integer sum.
 
-The comparison uses the median of three timed runs. The pool reuses its
-workers and the CPU time includes sending tasks and collecting results.
-The first parallel run, including worker startup, is reported separately.
-The GPU time includes the synchronous launch and making its results
-available on the host. GPU warm-up and compilation are outside that median.
+The comparison uses the median of three timed runs. The pools reuse their
+workers and the CPU time includes sending tasks and collecting results. The
+first run of the CPython pool, including worker startup, is reported
+separately. The GPU time includes the synchronous launch and making its
+results available on the host. GPU warm-up and compilation are outside that
+median.
 
-| Backend and GPU | CPython (1 thread) | CPython (8 processes) | GPU | GPU vs. 8 processes |
-|---|---:|---:|---:|---:|
-| CUDA · GeForce RTX 3060 Ti | 2,253.70 ms | 318.52 ms | 1.23 ms | 260× |
-| HIP · Radeon RX 9060 XT | 2,292.64 ms | 316.71 ms | 1.54 ms | 205× |
-| Metal · Apple M5 Pro | 1,302.84 ms | 186.63 ms | 3.72 ms | 50× |
+| Backend and GPU | CPython (1 thread) | CPython (all cores) | NumPy (fastest) | GPU | GPU vs. fastest CPU |
+|---|---:|---:|---:|---:|---:|
+| CUDA · RTX 3060 Ti | 2,293 ms | 259 ms | 100 ms | 1.18 ms | 85× |
+| HIP · RX 9060 XT | 2,293 ms | 259 ms | 100 ms | 1.55 ms | 65× |
+| CUDA · RTX 4070 Laptop | 6,401 ms | 521 ms | 257 ms | 7.95 ms | 32× |
+| Metal · M5 Pro | 1,461 ms | 108 ms | 35 ms | 3.68 ms | 9.6× |
 
-CUDA and HIP were measured on the same Ryzen 7 5800X host. Use
-`--cpu-workers` to choose the number of processes (up to eight by default).
-With `--cpu-workers 1`, the sample runs the serial CPU baseline and the
-selected backend. Use `--walks-per-batch` and `--repeats` to change the
-workload and the number of timed runs. `HYBRIDIZER_BACKEND=python` uses a
-smaller workload to verify the same kernel on a machine without a GPU.
+With `--cpu-workers 1`, the sample skips the CPython pool and runs NumPy in
+one process. Use `--walks-per-batch` and `--repeats` to change the workload
+and the number of timed runs. `HYBRIDIZER_BACKEND=python` uses a smaller
+workload to verify the same kernel on a machine without a GPU.
 
 ### Pricing an Asian call with Monte Carlo
 
 ```bash
-python 4.Finance/asian_monte_carlo.py --paths 262144 --cpu-workers 8
+python 4.Finance/asian_monte_carlo.py --paths 262144
 ```
 
 Based on the C# `AsianMonteCarlo` sample in `hybridizer-basic-samples`, this
@@ -222,16 +253,153 @@ The timings are medians of three runs and include the host calculation of
 the price and standard error. The GPU timing includes the synchronized
 launch and host access to the payoffs. The multiprocessing timing includes
 task dispatch and collection. Seed generation, GPU compilation, and warm-up
-are outside the timings. Use `--cpu-workers 1` for the single-process NumPy
-comparison, or `HYBRIDIZER_BACKEND=python` to check the kernel without a GPU.
+are outside the timings. Use `--cpu-workers` to fix the number of NumPy
+processes, or `HYBRIDIZER_BACKEND=python` to check the kernel without a GPU.
 
-| Backend and GPU | NumPy (1 process) | NumPy (8 processes) | GPU | GPU vs. 8 processes |
+| Backend and GPU | NumPy (1 process) | NumPy (fastest) | GPU | GPU vs. fastest CPU |
 |---|---:|---:|---:|---:|
-| CUDA · GeForce RTX 3060 Ti | 462.65 ms | 76.70 ms | 3.84 ms | 20.0× |
-| HIP · Radeon RX 9060 XT | 464.07 ms | 71.69 ms | 5.04 ms | 14.2× |
-| Metal · Apple M5 Pro | 205.76 ms | 32.77 ms | 7.77 ms | 4.2× |
+| CUDA · RTX 3060 Ti | 459 ms | 59 ms | 3.77 ms | 16× |
+| HIP · RX 9060 XT | 459 ms | 59 ms | 4.96 ms | 12× |
+| CUDA · RTX 4070 Laptop | 1,027 ms | 125 ms | 28.4 ms | 4.4× |
+| Metal · M5 Pro | 202 ms | 21 ms | 7.2 ms | 3.0× |
 
-CUDA and HIP were measured on the same Ryzen 7 5800X host.
+### Keeping the data on the GPU between launches
+
+```bash
+python 3.Maths/heat_diffusion.py
+```
+
+Heat diffuses across a 1024 x 1024 plate for 2,000 explicit
+finite-difference steps: one launch per step, each reading the whole grid
+and writing the next. Every 100 steps a second kernel reads the grid and
+sends back one peak temperature per column. That is the shape of work where
+moving the data costs more than computing with it, and the sample runs it
+three ways with the same two kernels:
+
+- **numpy mapped**, `launch`'s default: the two grids are made visible to
+  the GPU for each launch, and the kernel reaches host memory.
+- **numpy copied**, `arrays="copy"`: the grids are copied to the GPU and back
+  at every launch -- some 24 MB per step at this size.
+- **device arrays**: `u = hybridizer.device_array(plate)` copies the grid to
+  GPU memory once. `launch` takes `u` wherever it takes a numpy array and
+  moves nothing for it, so a step is only the kernel, and swapping the two
+  buffers is swapping two Python names. The peak kernel reads the same
+  resident grid; only its 8 KB of peaks come back. `u.to_host()` reads the
+  grid once, at the end.
+
+```python
+u, v = hybridizer.device_array(plate), hybridizer.device_array(plate)
+for n in range(steps):
+    step.launch(grid, block, (side, side, alpha, u, v))   # nothing is transferred
+    u, v = v, u
+result = u.to_host()
+```
+
+NumPy on the CPU then takes the same steps, the plate cut into bands of rows
+shared between threads; it must agree to rounding (a GPU may fuse a multiply
+and an add).
+
+The three GPU runs must give the same grid and the same peaks, to the bit. The
+plate starts as one sine mode, which the discrete scheme multiplies by the
+same factor at every step, so the sample also checks the final grid against
+the exact answer. Timings include, for the device arrays, the copy to the GPU
+and the one back. Use `--side`, `--steps` and `--every` to change the
+workload; `HYBRIDIZER_BACKEND=python` runs a 24 x 24 plate for 20 steps.
+
+Last, hot discs of five sizes on a cold 256 x 256 plate diffuse on the GPU
+for 2,500 steps. The grid stays in device memory throughout, and
+`u.to_host()` reads it back only for the 48 frames of an animation, closer
+together early on, where heat moves fast. They are written as an animated
+PNG, `heat_diffusion.png`, in the working directory, on one colour scale from
+black (cold) to white (hot): the smallest disc is gone within 200 steps,
+while the largest is still warm at the end. The file is written with the
+standard library alone, a palette image of about 400 KB; a browser animates
+it, and a viewer that does not shows the first frame. The sample checks that
+no cell ever gets hotter than the hottest one before it, or colder than the
+edges.
+
+| Backend and GPU | numpy mapped | numpy copied | device arrays | CPU (NumPy) | vs. mapped | vs. copied | vs. CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CUDA · RTX 3060 Ti | 4,799 ms | 6,493 ms | 229 ms | 1,711 ms | 21× | 28× | 7.5× |
+| HIP · RX 9060 XT | 27,787 ms | 65,251 ms | 408 ms | 1,711 ms | 68× | 160× | 4.2× |
+| CUDA · RTX 4070 Laptop | 10,542 ms | 11,171 ms | 443 ms | 6,559 ms | 24× | 25× | 15× |
+| Metal · M5 Pro | 1,354 ms | 3,593 ms | 950 ms | 1,570 ms | 1.4× | 3.8× | 1.7× |
+
+A discrete GPU reads a mapped array across the PCIe bus, at every access, and
+a copied one crosses it twice per launch: there, launching on numpy arrays can
+be slower than not using the GPU at all. On a Mac the memory is unified and no
+mode crosses a bus: the difference between them is the work `launch` does at
+each call to map or copy the arrays.
+
+### Pricing a book on scenarios kept on the GPU
+
+```bash
+python 4.Finance/scenario_cube.py --table
+```
+
+A risk engine generates its market scenarios once and prices every trade of
+the book on the same ones. Here one kernel simulates 65,536 paths of
+geometric Brownian motion over the 252 trading days of a year, into a cube
+of spot prices of about 133 MB. A second kernel prices one instrument from
+it -- a European, an arithmetic Asian or an up-and-out call (barrier 140),
+at strikes from 80 to 120 -- and is launched for each of the book's 27
+instruments, each launch reading the whole cube. The sample runs it three
+ways with the same two kernels:
+
+- **numpy mapped**, `launch`'s default: the cube is a numpy array, made
+  visible to the GPU for each launch; the kernel reads host memory.
+- **numpy copied**, `arrays="copy"`: the cube is copied to the GPU at every
+  pricing launch (it is `In` there, so not back), after coming back from
+  the simulation (it is `Out` there).
+- **device array**: `cube = hybridizer.device_empty(...)` gives it GPU
+  memory once, with nothing copied into it. The simulation writes into it, every pricing launch reads it
+  where it is, and only each instrument's 512 KB of payoffs comes back.
+
+```python
+cube = hybridizer.device_empty((steps + 1, paths))       # float64, uninitialised
+simulate.launch(grid, block, (paths, steps, drift, shock, seeds, cube))
+for kind, strike in BOOK:                     # the cube never moves
+    price.launch(grid, block, (paths, steps, kind, strike, BARRIER, discount,
+                               cube, payoffs))
+```
+
+The cube is laid out `[step, path]`, so that neighbouring threads, one path each, read
+neighbouring cells.
+
+NumPy on the CPU then does the same work in processes sharing the cube: the
+same draws, the cube written to memory and read again for each instrument (a
+European only needs its last row).
+
+The three GPU runs must give the same prices, to the bit, and the CPU the same
+to 1e-9. They are also checked
+against numpy pricing the same cube, read back once with `to_host()`; the
+European calls against Black-Scholes, within four standard errors (the
+scheme is exact for GBM, so there is no discretisation bias); and every
+up-and-out call against the European call at its strike, which it cannot
+exceed. `--table` prints the book: each price, its standard error, and
+Black-Scholes. Use `--paths` and `--steps` to change the workload;
+`HYBRIDIZER_BACKEND=python` runs 256 paths of 12 steps.
+
+Each timing covers the whole book: allocating the cube, simulating it, and
+the 27 pricing launches with their means and standard errors. Compilation
+and a warm-up run are outside it. The CPU needs its 133 MB cube in shared
+memory: in a Docker container, run with `--shm-size=1g`, or the sample skips
+the CPU.
+
+| Backend and GPU | numpy mapped | numpy copied | device array | CPU (NumPy) | vs. mapped | vs. copied | vs. CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CUDA · RTX 3060 Ti | 459 ms | 421 ms | 35 ms | 151 ms | 13× | 12× | 4.3× |
+| HIP · RX 9060 XT | 7,195 ms | 4,732 ms | 45 ms | 151 ms | 159× | 105× | 3.3× |
+| CUDA · RTX 4070 Laptop | 859 ms | 569 ms | 67 ms | 576 ms | 13× | 8.5× | 8.6× |
+| Metal · M5 Pro | 228 ms | 500 ms | 193 ms | 90 ms | 1.2× | 2.6× | 0.5× |
+
+On this book the CPU beats one of the four GPUs, the M5 Pro's, which has no
+hardware `float64`, by two times. The RX 9060 XT's mapped and copied timings
+are mostly its slot; with the cube on the card it is close to the others.
+Every backend prices the book the same: at the money, 11.351 for the European
+call, 6.408 for the Asian and 4.443 for the up-and-out. On a Mac the memory is
+unified, so the cube crosses no bus in any mode, and what the device array
+saves is the work `launch` does at each call to map or copy it.
 
 ## Choosing the GPU
 
@@ -390,6 +558,9 @@ seconds = k.launch(grid=(128, 1), block=(256, 1), args=(n, 2.0, x, y))
   independent, on a Mac too. Pass `d` to `launch` wherever an array goes, in
   either `arrays` mode: nothing is mapped or copied, whatever `In` or `Out`
   say, and what the kernel wrote is there for the next launch.
+  When there is nothing to copy, because a kernel writes the array first,
+  `hybridizer.device_empty(shape, dtype)` allocates it alone: like
+  `numpy.empty`, its contents are undefined until written.
   `d.to_host()` returns a new numpy array with what it holds now,
   `d.copy_from(a)` writes it again from an array of the same shape and dtype,
   and `d.free()` releases it (so does dropping the last reference). `d` knows

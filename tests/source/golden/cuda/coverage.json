@@ -83,6 +83,36 @@
   "argtypes": [
    "hybpython::thing"
   ],
+  "kernelname": "k_if_binds",
+  "label": "a local first bound in every branch of an if, read after it",
+  "raises": [],
+  "slug": "a-local-first-bound-in-every-branch-of-an-if-read-after-it",
+  "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_loop_binds",
+  "label": "a local first bound in a loop, read after it",
+  "raises": [],
+  "slug": "a-local-first-bound-in-a-loop-read-after-it",
+  "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_branch_binds_forms",
+  "label": "tuple-unpacked and annotated locals first bound in a branch",
+  "raises": [],
+  "slug": "tuple-unpacked-and-annotated-locals-first-bound-in-a-branch",
+  "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
   "kernelname": "k_for",
   "label": "for over range(n)",
   "raises": [],
@@ -181,7 +211,7 @@
     "",
     "k_assert",
     "coverage.py",
-    381
+    419
    ]
   ],
   "slug": "assert",
@@ -254,7 +284,7 @@
     "",
     "k_raise",
     "coverage.py",
-    448
+    486
    ]
   ],
   "slug": "raise-on-a-path-that-is-not-taken",
@@ -2088,6 +2118,26 @@
   "label": "abs() of an untyped value: an array's cell, a device function's parameter",
   "raises": [],
   "slug": "abs-of-an-untyped-value-an-array-s-cell-a-device-function-s",
+  "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_bool_chain",
+  "label": "and / or over more than two operands: every operand is tested",
+  "raises": [],
+  "slug": "and-or-over-more-than-two-operands-every-operand-is-tested",
+  "target": "cuda"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_long_statements",
+  "label": "statements whose generated code is longer than 1024 characters",
+  "raises": [],
+  "slug": "statements-whose-generated-code-is-longer-than-1024-characte",
   "target": "cuda"
  },
  {

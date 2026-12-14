@@ -18,17 +18,20 @@ __device__  hybpython::pylong  __devicefunction_0_walk_batch::call (hybpython::t
 	hybpython::pylong start_y = hybpython::binary_op <hybpython::binaryops::add <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::floordiv <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( point , hybpython::binary_op <hybpython::binaryops::sub <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::pylong (16LL) , hybpython::pylong (1LL) ) ) , hybpython::pylong (1LL) );
 	hybpython::pylong state = hybpython::binary_op <hybpython::binaryops::bitAnd <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::add <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( batch_index , hybpython::pylong (1LL) ) , hybpython::pylong (2654435761LL) ) , hybpython::pylong (4294967295LL) );
 	hybpython::pylong total = hybpython::pylong (0LL);
+	hybpython::pylong x;
+	hybpython::pylong y;
+	hybpython::pylong direction;
 	for ( hybpython::pylong  _ = hybpython::cast <hybpython::pylong,hybpython::pylong>::from(0) ; _ < hybpython::cast <hybpython::pylong,hybpython::pylong>::from ( hybpython::builtin_int ( walks )  ) ; ++ _ )
 	{
 	hybpython::pylong __hyb_unpack_10_0 = start_x;
 	hybpython::pylong __hyb_unpack_10_1 = start_y;
-	hybpython::pylong x = __hyb_unpack_10_0;
-	hybpython::pylong y = __hyb_unpack_10_1;
+	x = __hyb_unpack_10_0;
+	y = __hyb_unpack_10_1;
 	while ((( hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , hybpython::pylong>>::compare <hybpython::pylong , hybpython::pylong> ( hybpython::pylong (0LL) , x ) && hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , hybpython::pylong>>::compare <hybpython::pylong , hybpython::pylong> ( x , hybpython::pylong (16LL) ) )) && (( hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , hybpython::pylong>>::compare <hybpython::pylong , hybpython::pylong> ( hybpython::pylong (0LL) , y ) && hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , hybpython::pylong>>::compare <hybpython::pylong , hybpython::pylong> ( y , hybpython::pylong (16LL) ) ))) {
 	hybpython::assign_op<hybpython::assignops::bitXor<hybpython::pylong, hybpython::pylong, hybpython::pylong>>::eval<hybpython::pylong, hybpython::pylong>(state, hybpython::binary_op <hybpython::binaryops::bitAnd <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::lshift <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( state , hybpython::pylong (13LL) ) , hybpython::pylong (4294967295LL) ));
 	hybpython::assign_op<hybpython::assignops::bitXor<hybpython::pylong, hybpython::pylong, hybpython::pylong>>::eval<hybpython::pylong, hybpython::pylong>(state, hybpython::binary_op <hybpython::binaryops::rshift <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( state , hybpython::pylong (17LL) ));
 	hybpython::assign_op<hybpython::assignops::bitXor<hybpython::pylong, hybpython::pylong, hybpython::pylong>>::eval<hybpython::pylong, hybpython::pylong>(state, hybpython::binary_op <hybpython::binaryops::bitAnd <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::lshift <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( state , hybpython::pylong (5LL) ) , hybpython::pylong (4294967295LL) ));
-	hybpython::pylong direction = hybpython::binary_op <hybpython::binaryops::bitAnd <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( state , hybpython::pylong (3LL) );
+	direction = hybpython::binary_op <hybpython::binaryops::bitAnd <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( state , hybpython::pylong (3LL) );
 	if (hybpython::compare_op<hybpython::compareops::eq<hybpython::pylong , hybpython::pylong>>::compare <hybpython::pylong , hybpython::pylong> ( direction , hybpython::pylong (0LL) )) {
 	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, hybpython::pylong, hybpython::pylong>>::eval<hybpython::pylong, hybpython::pylong>(x, hybpython::pylong (1LL));
 	}

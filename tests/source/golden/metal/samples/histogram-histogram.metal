@@ -18,8 +18,9 @@ kernel void histogram (hyb_global const uchar* __hybargs [[buffer(0)]] , hyb_glo
 	typedef void return_t ;
 	int i = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
 	double acc = hyb_double::from_bits(0x0000000000000000UL);
+	hybpython::thing v;
 	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( i , n )) {
-	hybpython::thing v = hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(values, i);
+	v = hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(values, i);
 	hybpython::atomic_add ( bins , hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::mul <hybpython::thing,double,hybpython::thing>>::eval <> ( v , hyb_double::from_bits(0x4070000000000000UL) ) )  , hyb_double::from_bits(0x3FF0000000000000UL) )  ;
 	hybpython::assign_op<hybpython::assignops::add<double, hybpython::thing, hybpython::thing>>::eval<double, hybpython::thing>(acc, v);
 	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(i, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , gridDim.x ));

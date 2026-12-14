@@ -71,6 +71,12 @@ def main():
     except RuntimeError as exc:
         print("device_array() refused:", str(exc).splitlines()[0])
 
+    try:
+        hybridizer.device_empty(4)
+        failed.append("device_empty() succeeded with no GPU")
+    except RuntimeError as exc:
+        print("device_empty() refused:", str(exc).splitlines()[0])
+
     if hybridizer.init("python") != "python":
         failed.append("init(\"python\") did not choose the python backend")
     out = numpy.zeros(8)

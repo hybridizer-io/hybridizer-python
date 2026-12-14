@@ -38,8 +38,9 @@ kernel void mandelbrot (hyb_global const uchar* __hybargs [[buffer(0)]] , hyb_gl
 	hybpython::thing img = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 5) ;
 	typedef void return_t ;
 	int y = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.y , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.y , blockDim.y ) );
+	int x;
 	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( y , height )) {
-	int x = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
+	x = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
 	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( x , width )) {
 	hybpython::indexn_helper<hybpython::thing, __devicefunction_0_escape_time::return_t, int, int>::set(img, __devicefunction_0_escape_time::call ( __hyb , hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( x0 , hybpython::binary_op <hybpython::binaryops::mul <int,hybpython::thing,hybpython::thing>>::eval <> ( x , step ) ) , hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( y0 , hybpython::binary_op <hybpython::binaryops::mul <int,hybpython::thing,hybpython::thing>>::eval <> ( y , step ) ) ) , y , x);
 	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(x, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , gridDim.x ));

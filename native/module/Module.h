@@ -51,6 +51,7 @@ PyObject* hybridizer_transfer_info(PyObject* self, PyObject* args);
 
 // DeviceArray.cpp
 PyObject* hybridizer_device_array(PyObject* self, PyObject* args, PyObject* kwargs);
+PyObject* hybridizer_device_empty(PyObject* self, PyObject* args, PyObject* kwargs);
 bool AddDeviceArrayType(PyObject* module);
 
 #define HYB_CATCH_ALL(where)                                                   \

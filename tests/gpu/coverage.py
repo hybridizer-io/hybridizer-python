@@ -292,6 +292,44 @@ def k_if(out):
         i += 1
 
 
+# A Python local lives until its function returns, wherever it was first
+# bound. Each of these was declared in the C++ block of its first binding, and
+# the next branch, or the line after the loop, did not compile.
+@case("a local first bound in every branch of an if, read after it", [1.0, 2.0, 3.0], works=True)
+def k_if_binds(out):
+    i = 0
+    while i < 3:
+        if i == 0:
+            v = 1.0
+        elif i == 1:
+            v = 2.0
+        else:
+            v = 3.0
+        out[i] = v
+        i += 1
+
+
+@case("a local first bound in a loop, read after it", [4.0], works=True)
+def k_loop_binds(out):
+    for i in range(4):
+        last = i + 1.0
+    out[0] = last
+
+
+@case("tuple-unpacked and annotated locals first bound in a branch", [1.0, 2.0, 3.0], works=True)
+def k_branch_binds_forms(out):
+    i = 0
+    if i == 0:
+        a, b = 1.0, 2.0
+        c: int = 3
+    else:
+        a, b = 0.0, 0.0
+        c = 0
+    out[0] = a
+    out[1] = b
+    out[2] = c
+
+
 @case("for over range(n)", [6.0], works=True)
 def k_for(out):
     s = 0.0
@@ -2267,6 +2305,52 @@ def k_abs_untyped(out):
     out[0] = abs(out[1])
     out[2] = _abs_untyped(-4.0)
     out[3] = _abs_untyped(-3)
+
+
+@case("and / or over more than two operands: every operand is tested",
+      [0.0, 1.0, 1.0, 0.0], works=True)
+def k_bool_chain(out):
+    # `a and b and c` is one BoolOp with three values. Only the first two
+    # were read, so out[0] came out 1.0 and out[2] 0.0: the operands after
+    # the second were dropped without a word.
+    a = 1
+    out[0] = 0.0
+    if a > 0 and a < 2 and a > 5 and a < 9:
+        out[0] = 1.0
+    out[1] = 0.0
+    if a > 0 and a < 2 and a < 3 and a != 4:
+        out[1] = 1.0
+    out[2] = 0.0
+    if a > 5 or a > 6 or a == 1:
+        out[2] = 1.0
+    out[3] = 0.0
+    if a > 5 or a > 6 or a > 7 or a > 8:
+        out[3] = 1.0
+
+
+@case("statements whose generated code is longer than 1024 characters",
+      [24.0, 24.0, 1.0, 24.0, 24.0], works=True)
+def k_long_statements(out):
+    # Each + is some seventy characters of generated code. Statements and
+    # expressions were formatted into 1024-byte buffers, and a longer one
+    # was cut short: the target compiler then saw unbalanced parentheses.
+    a = 1.0
+    out[0] = (a + a + a + a + a + a + a + a + a + a + a + a
+              + a + a + a + a + a + a + a + a + a + a + a + a)
+    b = (a + a + a + a + a + a + a + a + a + a + a + a
+         + a + a + a + a + a + a + a + a + a + a + a + a)
+    out[1] = b
+    out[2] = 0.0
+    if (a + a + a + a + a + a + a + a + a + a + a + a
+            + a + a + a + a + a + a + a + a + a + a + a + a) > 23.5:
+        out[2] = 1.0
+    out[3] = 0.0
+    for _ in range(int(a + a + a + a + a + a + a + a + a + a + a + a
+                       + a + a + a + a + a + a + a + a + a + a + a + a)):
+        out[3] += 1.0
+    out[4] = 0.0
+    out[4] += (a + a + a + a + a + a + a + a + a + a + a + a
+               + a + a + a + a + a + a + a + a + a + a + a + a)
 
 
 # What Metal cannot run, and why: a failure there is reported with its reason

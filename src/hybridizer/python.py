@@ -92,7 +92,8 @@ extension's words.
 
 device_array(a) under this backend makes a DeviceArray of this module: a's
 cells copied once into memory of the host's own, which is this backend's
-device memory, with the extension's DeviceArray's attributes and methods.
+device memory, with the extension's DeviceArray's attributes and methods;
+device_empty(shape, dtype) makes one with nothing copied into it.
 Each backend's device arrays are refused by the other's launch.
 
 Ctrl-C during a launch stops it: every GPU thread still running the kernel's
@@ -114,7 +115,8 @@ class TranscodeWarning(UserWarning):
 
 
 class DeviceArray(object):
-    """What hybridizer.device_array(a) makes under the python backend.
+    """What hybridizer.device_array(a) and device_empty(shape, dtype) make
+    under the python backend.
 
     a's cells copied once, contiguous and in C order, into a numpy array of
     the host's own -- this backend's device memory is the host's -- with the
@@ -137,7 +139,7 @@ class DeviceArray(object):
 
     def __new__(cls, *args, **kwargs):
         raise TypeError("cannot create 'hybridizer.python.DeviceArray' instances; "
-                        "hybridizer.device_array(a) makes them")
+                        "hybridizer.device_array(a) and device_empty() make them")
 
     @classmethod
     def _holding(cls, cells):

@@ -67,6 +67,46 @@
   "target": "metal"
  },
  {
+  "argdirections": [
+   "inout",
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "column_peaks",
+  "label": "heat_diffusion/column_peaks",
+  "raises": [],
+  "slug": "heat-diffusion-column-peaks",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "in",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "double",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "diffuse",
+  "label": "heat_diffusion/diffuse",
+  "raises": [],
+  "slug": "heat-diffusion-diffuse",
+  "target": "metal"
+ },
+ {
   "argtypes": [
    "int",
    "hybpython::nparray<double>",
@@ -123,6 +163,56 @@
   "label": "black_scholes/black_scholes",
   "raises": [],
   "slug": "black-scholes-black-scholes",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "int",
+   "double",
+   "double",
+   "double",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "price",
+  "label": "scenario_cube/price",
+  "raises": [],
+  "slug": "scenario-cube-price",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "double",
+   "double",
+   "hybpython::nparray<uint32_t>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "simulate",
+  "label": "scenario_cube/simulate",
+  "raises": [],
+  "slug": "scenario-cube-simulate",
   "target": "metal"
  }
 ]
