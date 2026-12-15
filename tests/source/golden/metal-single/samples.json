@@ -64,6 +64,16 @@
   "target": "metal"
  },
  {
+  "label": "heat_diffusion/column_peaks",
+  "refused": "processfunction: not implemented: the annotation of 'u': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "heat-diffusion-column-peaks"
+ },
+ {
+  "label": "heat_diffusion/diffuse",
+  "refused": "processfunction: not implemented: the annotation of 'u': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "heat-diffusion-diffuse"
+ },
+ {
   "label": "matrix_multiply/matmul",
   "refused": "processfunction: not implemented: the annotation of 'a': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
   "slug": "matrix-multiply-matmul"
@@ -90,5 +100,15 @@
   "label": "black_scholes/black_scholes",
   "refused": "processfunction: not implemented: the annotation of 'spot': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
   "slug": "black-scholes-black-scholes"
+ },
+ {
+  "label": "scenario_cube/price",
+  "refused": "processfunction: not implemented: the annotation of 'cube': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "scenario-cube-price"
+ },
+ {
+  "label": "scenario_cube/simulate",
+  "refused": "processfunction: not implemented: the annotation of 'cube': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "scenario-cube-simulate"
  }
 ]

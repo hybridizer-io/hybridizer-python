@@ -1,6 +1,7 @@
 // (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 
-// device_array(a): an array that stays on the device across launches.
+// device_array(a): an array that stays on the device across launches, and
+// device_empty(shape, dtype), the same with nothing copied into it.
 //
 // Every numpy array launch is given is made visible to the device for that
 // launch and released after it, mapped or copied there and back. A kernel run
@@ -178,6 +179,75 @@ static bool Usable(const DeviceArrayObject* array, const char* where)
 	return false;
 }
 
+// A device array of that shape, its memory and its descriptor allocated and
+// the cells left as the allocation gave them; `like` is a numpy array of its
+// dtype. nullptr, with the exception set, when the device refuses.
+static DeviceArrayObject* NewDeviceArray(const char* where, hybpy::Backend& backend,
+	PyObject* like, int ndim, int dtype, size_t itemsize, const int64_t* shape, size_t nbytes)
+{
+	PyObject* dtypeobject = PyObject_GetAttrString(like, "dtype");
+	if (dtypeobject == nullptr)
+		return nullptr;
+	DeviceArrayObject* array = PyObject_New(DeviceArrayObject, &DeviceArrayType);
+	if (array == nullptr)
+	{
+		Py_DECREF(dtypeobject);
+		return nullptr;
+	}
+	// Complete before anything is allocated, so that dropping it releases
+	// whatever was.
+	array->backend = &backend;
+	array->context = backend.contextId();
+	array->device = backend.device();
+	array->cells = 0;
+	array->descriptor = 0;
+	array->ndim = ndim;
+	array->dtype = dtype;
+	array->itemsize = itemsize;
+	array->nbytes = nbytes;
+	for (int k = 0; k < 4; ++k)
+		array->shape[k] = (k < ndim) ? shape[k] : 0;
+	array->dtypeobject = dtypeobject;
+
+	hybpy::Status status = backend.alloc(array->nbytes, &(array->cells));
+	if (!status.ok())
+	{
+		array->cells = 0;
+		Py_DECREF(array);
+		SetBackendError((std::string(where) + ": could not allocate " + std::to_string(nbytes) +
+			" bytes of device memory").c_str(), status);
+		return nullptr;
+	}
+
+	// The descriptor MapNumpyArray builds for a launch, built once: the data
+	// pointer, then a byte stride and a length per axis, C order.
+	const size_t arsize = sizeof(void*) + (size_t)ndim * sizeof(Marshaller::npshape);
+	std::vector<unsigned char> ar(arsize, 0);
+	::memcpy(&(ar[0]), &(array->cells), sizeof(void*));
+	int64_t stride = (int64_t)itemsize;
+	for (int k = ndim - 1; k >= 0; --k)
+	{
+		Marshaller::npshape s;
+		s.stride = stride;
+		s.shape = array->shape[k];
+		::memcpy(&(ar[sizeof(void*) + (size_t)k * sizeof(Marshaller::npshape)]), &s, sizeof(s));
+		stride *= array->shape[k];
+	}
+	status = backend.alloc(arsize, &(array->descriptor));
+	if (status.ok())
+		status = backend.toDevice(array->descriptor, &(ar[0]), arsize);
+	else
+		array->descriptor = 0;
+	if (!status.ok())
+	{
+		Py_DECREF(array);
+		SetBackendError((std::string(where) + ": could not write the array's shape to the device").c_str(),
+			status);
+		return nullptr;
+	}
+	return array;
+}
+
 PyObject* hybridizer_device_array(PyObject* self, PyObject* args, PyObject* kwargs)
 {
 	static const char* keywords[] = { "a", "arrays", nullptr };
@@ -225,65 +295,15 @@ PyObject* hybridizer_device_array(PyObject* self, PyObject* args, PyObject* kwar
 		HostCells host;
 		host.Read(item, ndim);
 
-		PyObject* dtypeobject = PyObject_GetAttrString(item, "dtype");
-		if (dtypeobject == nullptr)
-			return nullptr;
-		DeviceArrayObject* array = PyObject_New(DeviceArrayObject, &DeviceArrayType);
+		int64_t shape[4] = { 0, 0, 0, 0 };
+		for (int k = 0; k < ndim; ++k)
+			shape[k] = (int64_t)(host.view.shape[k]);
+		DeviceArrayObject* array = NewDeviceArray("device_array", backend, item, ndim, dtype,
+			itemsize, shape, host.bytes);
 		if (array == nullptr)
-		{
-			Py_DECREF(dtypeobject);
 			return nullptr;
-		}
-		// Complete before anything is allocated, so that dropping it releases
-		// whatever was.
-		array->backend = &backend;
-		array->context = backend.contextId();
-		array->device = backend.device();
-		array->cells = 0;
-		array->descriptor = 0;
-		array->ndim = ndim;
-		array->dtype = dtype;
-		array->itemsize = itemsize;
-		array->nbytes = host.bytes;
-		for (int k = 0; k < 4; ++k)
-			array->shape[k] = (k < ndim) ? (int64_t)(host.view.shape[k]) : 0;
-		array->dtypeobject = dtypeobject;
 
-		hybpy::Status status = backend.alloc(array->nbytes, &(array->cells));
-		if (!status.ok())
-		{
-			array->cells = 0;
-			Py_DECREF(array);
-			return SetBackendError(("device_array: could not allocate " + std::to_string(host.bytes) +
-				" bytes of device memory").c_str(), status);
-		}
-
-		// The descriptor MapNumpyArray builds for a launch, built once: the
-		// data pointer, then a byte stride and a length per axis, C order.
-		const size_t arsize = sizeof(void*) + (size_t)ndim * sizeof(Marshaller::npshape);
-		std::vector<unsigned char> ar(arsize, 0);
-		::memcpy(&(ar[0]), &(array->cells), sizeof(void*));
-		int64_t stride = (int64_t)itemsize;
-		for (int k = ndim - 1; k >= 0; --k)
-		{
-			Marshaller::npshape s;
-			s.stride = stride;
-			s.shape = array->shape[k];
-			::memcpy(&(ar[sizeof(void*) + (size_t)k * sizeof(Marshaller::npshape)]), &s, sizeof(s));
-			stride *= array->shape[k];
-		}
-		status = backend.alloc(arsize, &(array->descriptor));
-		if (status.ok())
-			status = backend.toDevice(array->descriptor, &(ar[0]), arsize);
-		else
-			array->descriptor = 0;
-		if (!status.ok())
-		{
-			Py_DECREF(array);
-			return SetBackendError("device_array: could not write the array's shape to the device", status);
-		}
-
-		status = backend.toDevice(array->cells, host.data, host.bytes);
+		const hybpy::Status status = backend.toDevice(array->cells, host.data, host.bytes);
 		if (!status.ok())
 		{
 			Py_DECREF(array);
@@ -293,6 +313,82 @@ PyObject* hybridizer_device_array(PyObject* self, PyObject* args, PyObject* kwar
 		return (PyObject*)array;
 	}
 	HYB_CATCH_ALL("device_array")
+}
+
+// device_empty(shape, dtype): a device array as numpy.empty makes a numpy
+// array -- the memory, and no copy into it. numpy reads the shape and the
+// dtype: a zero-stride view of one cell has both and holds nothing, so the
+// host allocates nothing either, and the refusals are device_array's.
+PyObject* hybridizer_device_empty(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+	static const char* keywords[] = { "shape", "dtype", nullptr };
+	PyObject* shapearg = nullptr;
+	PyObject* dtypearg = Py_None;
+	if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O|O:device_empty", const_cast<char**>(keywords),
+			&shapearg, &dtypearg))
+		return nullptr;
+	if (!EnsureBackend("device_empty"))
+		return nullptr;
+	hybpy::Backend& backend = hybpy::ActiveBackend();
+
+	PyObject* numpy = PyImport_ImportModule("numpy");
+	if (numpy == nullptr)
+		return nullptr;
+	PyObject* cell = PyObject_CallMethod(numpy, "empty", "(()O)", dtypearg);
+	PyObject* like = (cell == nullptr) ? nullptr
+		: PyObject_CallMethod(numpy, "broadcast_to", "OO", cell, shapearg);
+	Py_XDECREF(cell);
+	Py_DECREF(numpy);
+	if (like == nullptr)
+		return nullptr;
+
+	// Released on every way out, the throwing ones included.
+	struct Owned
+	{
+		PyObject* object;
+		~Owned() { Py_DECREF(object); }
+	} owned = { like };
+
+	try
+	{
+		int ndim = 0;
+		int dtype = 0;
+		size_t itemsize = 0;
+		Marshaller::NumpyArrayKind(like, &ndim, &dtype, &itemsize);
+		Py_buffer view;
+		if (PyObject_GetBuffer(like, &view, PyBUF_STRIDES) != 0)
+			return nullptr;
+		int64_t shape[4] = { 0, 0, 0, 0 };
+		size_t nbytes = itemsize;
+		bool empty = false;
+		bool toobig = false;
+		for (int k = 0; k < ndim; ++k)
+		{
+			shape[k] = (int64_t)(view.shape[k]);
+			if (shape[k] == 0)
+				empty = true;
+			else if (nbytes > (size_t)PY_SSIZE_T_MAX / (size_t)shape[k])
+				toobig = true;
+			else
+				nbytes *= (size_t)shape[k];
+		}
+		PyBuffer_Release(&view);
+		if (empty)
+		{
+			PyErr_Format(PyExc_ValueError,
+				"device_empty: every axis of shape must have at least one cell, not %s",
+				ShapeText(ndim, shape).c_str());
+			return nullptr;
+		}
+		if (toobig)
+		{
+			PyErr_SetString(PyExc_ValueError, "device_empty: shape is too large");
+			return nullptr;
+		}
+		return (PyObject*)NewDeviceArray("device_empty", backend, like, ndim, dtype, itemsize,
+			shape, nbytes);
+	}
+	HYB_CATCH_ALL("device_empty")
 }
 
 static void DeviceArray_dealloc(PyObject* self)
@@ -482,11 +578,11 @@ bool AddDeviceArrayType(PyObject* module)
 	DeviceArrayType.tp_repr = DeviceArray_repr;
 	DeviceArrayType.tp_flags = Py_TPFLAGS_DEFAULT;
 	DeviceArrayType.tp_doc =
-		"An array in device memory, kept across launches: made by device_array(a), passed to "
-		"launch like a numpy array, read back with to_host().";
+		"An array in device memory, kept across launches: made by device_array(a) or "
+		"device_empty(shape, dtype), passed to launch like a numpy array, read back with to_host().";
 	DeviceArrayType.tp_methods = DeviceArrayMethods;
 	DeviceArrayType.tp_getset = DeviceArrayGetSet;
-	// No tp_new: device_array() is the one way to make one.
+	// No tp_new: device_array() and device_empty() are the ways to make one.
 	if (PyType_Ready(&DeviceArrayType) != 0)
 		return false;
 	Py_INCREF(&DeviceArrayType);

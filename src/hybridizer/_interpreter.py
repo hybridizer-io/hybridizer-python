@@ -359,6 +359,20 @@ def device_array(a, arrays="copy"):
     return _settings.DeviceArray._holding(numpy.array(a, order="C", copy=True))
 
 
+def device_empty(shape, dtype=None):
+    """device_empty under the python backend: an array of the host's own,
+    uninitialised as numpy.empty leaves it. The refusals are the extension's,
+    which reads shape and dtype off the same view of one cell."""
+    import numpy
+
+    like = numpy.broadcast_to(numpy.empty((), dtype), shape)
+    if 1 <= like.ndim <= 4 and 0 in like.shape:
+        raise ValueError("device_empty: every axis of shape must have at least one cell, not %s"
+                         % shape_text(like.shape))
+    _cells_of(like, "device_empty")
+    return _settings.DeviceArray._holding(numpy.empty(like.shape, like.dtype))
+
+
 def copy_into(cells, a):
     """DeviceArray.copy_from under the python backend: a's cells into the
     device array's, which keep their memory; a has their shape and dtype,

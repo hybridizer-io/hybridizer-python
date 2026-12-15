@@ -22,9 +22,10 @@ __global__ void matmul (int n , hybpython::thing a , hybpython::thing b , hybpyt
 	int row = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.y , blockDim.y ) , ty );
 	int col = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , tx );
 	double acc = 0.0;
+	hybpython::pylong k;
 	for ( hybpython::pylong  t = hybpython::cast <hybpython::pylong,hybpython::pylong>::from(0) ; t < hybpython::cast <hybpython::pylong,hybpython::pylong>::from ( hybpython::binary_op <hybpython::binaryops::floordiv <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::sub <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::add <int,hybpython::pylong,hybpython::pylong>>::eval <> ( n , hybpython::pylong (16LL) ) , hybpython::pylong (1LL) ) , hybpython::pylong (16LL) ) ) ; ++ t )
 	{
-	hybpython::pylong k = hybpython::binary_op <hybpython::binaryops::add <hybpython::pylong,int,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( t , hybpython::pylong (16LL) ) , tx );
+	k = hybpython::binary_op <hybpython::binaryops::add <hybpython::pylong,int,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( t , hybpython::pylong (16LL) ) , tx );
 	if ((hybpython::compare_op<hybpython::compareops::lt<int , int>>::compare <int , int> ( row , n )) && (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( k , n ))) {
 	hybpython::index_helper<hybpython::nparray<double>, hybpython::pylong, double>::set(ta, hybpython::binary_op <hybpython::binaryops::add <hybpython::pylong,int,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,hybpython::pylong,hybpython::pylong>>::eval <> ( ty , hybpython::pylong (16LL) ) , tx ), hybpython::indexn_helper<hybpython::nparray<double>, double, int, hybpython::pylong>::get(a, row , k));
 	}

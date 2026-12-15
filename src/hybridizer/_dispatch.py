@@ -17,8 +17,8 @@ in __init__.py.
     compile, launch  the python backend's own while it is in use; under a GPU
                      backend, a kernel only the python backend can run is
                      refused by name, and so is a device array it made.
-    device_array     the python backend's own while it is in use: the host's
-                     memory, in a hybridizer.python.DeviceArray.
+    device_array,    the python backend's own while it is in use: the host's
+    device_empty     memory, in a hybridizer.python.DeviceArray.
 
 hybridizer.DeviceArray, the extension's type, is not wrapped: its methods
 belong to the backend that made the array, and only launch hands one to
@@ -249,3 +249,12 @@ def device_array(*args, **kwargs):
         _initialise_python("device_array")
         return _interpreter.device_array(*args, **kwargs)
     return _from_the_extension(_native.device_array, *args, **kwargs)
+
+
+@_wraps(_native.device_empty, "Under the python backend the device is the host: the array is a "
+                              "hybridizer.python.DeviceArray, with the same attributes and methods.")
+def device_empty(*args, **kwargs):
+    if python_in_use():
+        _initialise_python("device_empty")
+        return _interpreter.device_empty(*args, **kwargs)
+    return _from_the_extension(_native.device_empty, *args, **kwargs)

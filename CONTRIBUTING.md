@@ -91,10 +91,18 @@ of `native/`, PEP 8 in the Python. The runtime headers in
 `src/hybridizer/include` keep their line endings (`.gitattributes`); do not
 let an editor convert them.
 
-Commit subjects are a sentence saying what the change does for its user, in
+## How a pull request is merged
+
+A pull request is squash merged: its commits become one commit on `main`,
+whose subject is the pull request's title and whose body is its description.
+You need not tidy the history of your branch -- fix-ups and merges from
+`main` are fine -- but write the title and the description as that commit's
+message. The title is a sentence saying what the change does for its user, in
 the imperative ("Keep an array on the device across launches, so a kernel run
-many times stops paying for its transfers"), and the body says why. One
-logical change per commit.
+many times stops paying for its transfers"), and the description says why.
+
+One logical change per pull request: two unrelated changes go in two pull
+requests. A pull request needs the CI checks green before it can be merged.
 
 ## License
 

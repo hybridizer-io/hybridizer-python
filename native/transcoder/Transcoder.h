@@ -194,6 +194,31 @@ struct Transcoder
 	/// for a string under a dialect with a stringType.
 	std::string LocalTypeName(HybType* type);
 
+	// How many if, for and while bodies the statement being expressed sits
+	// in, below the top level of its function; see BindLocal.
+	int _blockDepth = 0;
+	// The declarations BindLocal moved out of the top-level statement being
+	// expressed, for the writer to put ahead of it; taken, and cleared, by
+	// HybridPython_TakeHoistedDeclarations.
+	std::vector<std::string> _hoisted;
+
+	struct NestedBlock
+	{
+		Transcoder* _t;
+		explicit NestedBlock(Transcoder* t) : _t(t) { ++_t->_blockDepth; }
+		~NestedBlock() { --_t->_blockDepth; }
+	};
+
+	/// Binds the local `name`, of C++ type `type`, for the first time, to
+	/// `value` -- or declares it alone when `value` is empty. At the top of a
+	/// function that is a declaration where the statement stands. A Python
+	/// local bound inside an if, for or while body lives on past it -- into
+	/// the else branch, after the loop -- and a C++ declaration there would
+	/// not, so it goes ahead of the top-level statement instead, and the
+	/// binding is an assignment.
+	void BindLocal(const std::string& type, const std::string& name,
+		const std::string& value, LinePrinterCallback cb);
+
 	/// The declaration of a view called `name` in the thread's arena.
 	std::string ArenaView(const std::string& name);
 

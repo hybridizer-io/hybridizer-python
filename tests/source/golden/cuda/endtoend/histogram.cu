@@ -12,8 +12,9 @@ __global__ void histogram (hybpython::thing n , hybpython::thing values , hybpyt
 {
 	typedef void return_t ;
 	int k = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , blockIdx.x ) );
+	hybpython::pylong b;
 	if (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( k , n )) {
-	hybpython::pylong b = hybpython::builtin_int ( hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(values, k) ) ;
+	b = hybpython::builtin_int ( hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(values, k) ) ;
 	hybpython::atomic_add ( totals , b , 1.0 )  ;
 	hybpython::atomic_add ( counts , b , 1.0 )  ;
 	}

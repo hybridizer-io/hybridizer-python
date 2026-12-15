@@ -1711,6 +1711,32 @@ def run_device_arrays():
     if not numpy.array_equal(d.to_host(), numpy.arange(float(n)) + 1.0):
         raise AssertionError("one device array passed twice: %s" % (d.to_host()[:4],))
 
+    # device_empty copies nothing: what a kernel writes into it is what comes
+    # back, and it has the shape and dtype asked for, float64 unless said.
+    empty = counted("device_empty", (0, 0), lambda: hybridizer.device_empty(n))
+    got = (empty.shape, str(empty.dtype), empty.ndim, empty.nbytes, empty.backend)
+    if got != ((n,), "float64", 1, size, BACKEND):
+        raise AssertionError("device_empty: shape, dtype, ndim, nbytes, backend: %r" % (got,))
+    k_both = hybridkernel(plus_one_both_ways)
+    counted("launch into device_empty", (0, 0), lambda: k_both.launch(grid, (256, 1), n, dx, empty))
+    if not numpy.array_equal(empty.to_host(), numpy.arange(float(n)) + 1.0):
+        raise AssertionError("a kernel into device_empty: %s" % (empty.to_host()[:4],))
+    for dtype in (numpy.float32, "int16", numpy.bool_):
+        t = hybridizer.device_empty((2, 3, 4), dtype=dtype)
+        a = (numpy.arange(24) % 5).astype(dtype).reshape(2, 3, 4)
+        t.copy_from(a)
+        if (t.shape, t.dtype) != ((2, 3, 4), a.dtype) or not numpy.array_equal(t.to_host(), a):
+            raise AssertionError("device_empty of %s: %r %s" % (a.dtype, t.shape, t.dtype))
+    for what, said, action, error in (
+            ("an empty axis", "every axis of shape must have at least one cell, not (0, 3)",
+             lambda: hybridizer.device_empty((0, 3)), ValueError),
+            ("float16", "A numpy argument has a dtype no kernel can hold: 'e'",
+             lambda: hybridizer.device_empty(3, numpy.float16), Exception),
+            ("no axis", "A numpy argument has an unsupported number of axes",
+             lambda: hybridizer.device_empty(()), Exception),
+            ("a negative axis", "", lambda: hybridizer.device_empty((-1,)), ValueError)):
+        refused_with("device_empty, " + what, said, action, error)
+
     # copy_from writes it again, from any layout of the same shape and dtype.
     wide = numpy.arange(2.0 * n)
     counted("copy_from", (size, 0), lambda: d.copy_from(wide[::-2]))

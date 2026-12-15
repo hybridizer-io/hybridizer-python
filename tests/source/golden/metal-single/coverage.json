@@ -91,6 +91,39 @@
   "argtypes": [
    "hybpython::thing"
   ],
+  "kernelname": "k_if_binds",
+  "label": "a local first bound in every branch of an if, read after it",
+  "precision": "single",
+  "raises": [],
+  "slug": "a-local-first-bound-in-every-branch-of-an-if-read-after-it",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_loop_binds",
+  "label": "a local first bound in a loop, read after it",
+  "precision": "single",
+  "raises": [],
+  "slug": "a-local-first-bound-in-a-loop-read-after-it",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_branch_binds_forms",
+  "label": "tuple-unpacked and annotated locals first bound in a branch",
+  "precision": "single",
+  "raises": [],
+  "slug": "tuple-unpacked-and-annotated-locals-first-bound-in-a-branch",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
   "kernelname": "k_for",
   "label": "for over range(n)",
   "precision": "single",
@@ -199,7 +232,7 @@
     "",
     "k_assert",
     "coverage.py",
-    381
+    419
    ]
   ],
   "slug": "assert",
@@ -277,7 +310,7 @@
     "",
     "k_raise",
     "coverage.py",
-    448
+    486
    ]
   ],
   "slug": "raise-on-a-path-that-is-not-taken",
@@ -2148,6 +2181,28 @@
   "precision": "single",
   "raises": [],
   "slug": "abs-of-an-untyped-value-an-array-s-cell-a-device-function-s",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_bool_chain",
+  "label": "and / or over more than two operands: every operand is tested",
+  "precision": "single",
+  "raises": [],
+  "slug": "and-or-over-more-than-two-operands-every-operand-is-tested",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "hybpython::thing"
+  ],
+  "kernelname": "k_long_statements",
+  "label": "statements whose generated code is longer than 1024 characters",
+  "precision": "single",
+  "raises": [],
+  "slug": "statements-whose-generated-code-is-longer-than-1024-characte",
   "target": "metal"
  },
  {

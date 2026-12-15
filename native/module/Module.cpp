@@ -336,6 +336,9 @@ static PyMethodDef HybridizerMethods[] = {
 		"device_array(a, arrays=\"copy\"): a numpy array's cells copied once to device memory, "
 		"where they stay across launches; launch takes it where it takes a numpy array, and moves "
 		"nothing. to_host() reads it back, copy_from(a) writes it again, free() releases it." },
+	{"device_empty", (PyCFunction)(void(*)(void))hybridizer_device_empty, METH_VARARGS | METH_KEYWORDS,
+		"device_empty(shape, dtype=float): a device array of that shape and dtype with nothing "
+		"copied into it; its contents are undefined until a kernel or copy_from writes them." },
 	{"_disassemble", hybridizer_disassemble, METH_VARARGS, "INTERNAL USE ONLY." },
 	{"_inspect", hybridizer_inspect, METH_VARARGS, "INTERNAL USE ONLY." },
 	{"_memory_info", hybridizer_memory_info, METH_NOARGS, "INTERNAL USE ONLY: (free, total) device bytes." },

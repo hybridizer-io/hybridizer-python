@@ -17,8 +17,9 @@ kernel void claim_a_slot (hyb_global const uchar* __hybargs [[buffer(0)]] , hyb_
 	hybpython::thing slots = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 2) ;
 	typedef void return_t ;
 	int k = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , blockIdx.x ) );
+	hybpython::pylong s;
 	if (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( k , n )) {
-	hybpython::pylong s = hybpython::builtin_int ( hybpython::atomic_add ( counter , hybpython::pylong (0LL) , as_type<float>(0x3F800000U) )  ) ;
+	s = hybpython::builtin_int ( hybpython::atomic_add ( counter , hybpython::pylong (0LL) , as_type<float>(0x3F800000U) )  ) ;
 	hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::thing>::set(slots, s, hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,double,hybpython::thing>>::eval <> ( hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::thing>::get(slots, s) , as_type<float>(0x3F800000U) ));
 	}
 }

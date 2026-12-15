@@ -414,6 +414,12 @@ result = buf.to_host()                  # a new numpy array with what is there n
   refuses what `launch` refuses in the same words -- an empty axis, a dtype
   no kernel can hold, a byte order that is not native. A view that is not
   contiguous (`a[::2]`, a column) is stored as its own cells, in C order.
+- `device_empty(shape, dtype=float)` allocates the same object and copies
+  nothing into it: for an array a kernel writes before anything reads it. Its
+  cells are undefined until then, as `numpy.empty`'s are. The shape and dtype
+  are read off a zero-stride numpy view of one cell, so the host allocates
+  nothing either, and a dtype or rank no kernel can hold is refused as
+  `device_array` refuses it.
 - It is a snapshot: `a` and the device array are independent from then on, on
   every backend. On Metal, whose memory is unified, the copy is a `memcpy`;
   one semantics everywhere was preferred to a zero-copy view on one backend.
@@ -1064,6 +1070,7 @@ headers.
 | `native/transcoder/ReservedNames.*` | The names a function binds that the target reserves, renamed `__hyb_<name>` before it is transcoded, and spelled back in messages |
 | `native/transcoder/TranscoderApi.*` | The C entry points through which `KernelWriter` drives the `Transcoder` |
 | `native/transcoder/HybType.*` | The transcoder's model of C++ types |
+| `native/transcoder/StringBuffer.h` | `stringbuffer`, the text every statement, expression and module is formatted into; it grows to what it holds |
 | `native/core/` | What every part shares: `Python.h` and the CPython and MSVC compatibility shims, `Errors.h` (the error codes and the error stack) and `TargetDialect.h` |
 | `native/ast/HybAst.*`, `src/hybridizer_ast.py` | The Python AST, from `ast` through JSON to C++ |
 | `src/hybridizer/__init__.py` | The package; points the loader at NVRTC (pip's or a toolkit's) before loading the binary |

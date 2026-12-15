@@ -40,6 +40,12 @@ extern "C" __declspec(dllexport) void _cdecl HybridPython_DestroyHybridizer(Tran
 extern "C" __declspec(dllexport) HybridPythonResult _cdecl HybridPython_ExpressStatement(
 	Transcoder* hyb, stmt_ty statement);
 
+/// The declarations of the locals the statement just expressed binds inside
+/// an if, for or while body, which go ahead of its lines (see
+/// Transcoder::BindLocal); cleared as they are taken.
+extern "C" __declspec(dllexport) std::vector<std::string> _cdecl HybridPython_TakeHoistedDeclarations(
+	Transcoder* hyb);
+
 extern "C" __declspec(dllexport) stmt_ty _cdecl HybridPython_GetStatement(mod_ty mod, int k);
 
 /// Expresses one expression as C++ and reports the type it came out as.

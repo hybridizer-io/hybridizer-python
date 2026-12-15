@@ -17,8 +17,9 @@ kernel void histogram (hyb_global const uchar* __hybargs [[buffer(0)]] , hyb_glo
 	hybpython::thing totals = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 3) ;
 	typedef void return_t ;
 	int k = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , blockIdx.x ) );
+	hybpython::pylong b;
 	if (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( k , n )) {
-	hybpython::pylong b = hybpython::builtin_int ( hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(values, k) ) ;
+	b = hybpython::builtin_int ( hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(values, k) ) ;
 	hybpython::atomic_add ( totals , b , hyb_double::from_bits(0x3FF0000000000000UL) )  ;
 	hybpython::atomic_add ( counts , b , hyb_double::from_bits(0x3FF0000000000000UL) )  ;
 	}
