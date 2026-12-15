@@ -190,4 +190,10 @@ jobs:
           pattern: dist-*
           merge-multiple: true
           path: dist
+      # A tag moved after a publish -- history squashed, a release redone --
+      # runs this again over files PyPI already holds, and PyPI refuses a
+      # filename twice. Skip those files instead of failing; a file PyPI does
+      # not have is still uploaded.
       - uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          skip-existing: true
