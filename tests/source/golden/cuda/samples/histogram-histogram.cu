@@ -8,18 +8,23 @@
 
 // declare global function 
 extern "C" 
-__global__ void histogram (hybpython::thing n , hybpython::thing values , hybpython::thing bins , hybpython::thing total) 
+__global__ void histogram (int n , int batches , hybpython::thing values , hybpython::thing bins , hybpython::thing total) 
 {
 	typedef void return_t ;
-	int i = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
-	double acc = 0.0;
+	hybpython::pylong batch = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	int stride = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
+	double acc;
 	hybpython::thing v;
-	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( i , n )) {
-	v = hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(values, i);
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( batch , batches )) {
+	acc = 0.0;
+	for ( hybpython::pylong i = batch ; i < hybpython::cast <hybpython::pylong,int>::from (n) ; i += hybpython::cast <hybpython::pylong,int>::from (batches) ) 
+	{
+	v = hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::thing>::get(values, i);
 	hybpython::atomic_add ( bins , hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::mul <hybpython::thing,double,hybpython::thing>>::eval <> ( v , 256.0 ) )  , 1.0 )  ;
 	hybpython::assign_op<hybpython::assignops::add<double, hybpython::thing, hybpython::thing>>::eval<double, hybpython::thing>(acc, v);
-	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(i, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , gridDim.x ));
 	}
 	hybpython::atomic_add ( total , hybpython::pylong (0LL) , acc )  ;
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(batch, stride);
+	}
 }
 

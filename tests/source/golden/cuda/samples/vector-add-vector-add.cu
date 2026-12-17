@@ -8,13 +8,14 @@
 
 // declare global function 
 extern "C" 
-__global__ void vector_add (hybpython::thing n , hybpython::thing a , hybpython::thing b , hybpython::thing c) 
+__global__ void vector_add (int n , hybpython::thing a , hybpython::thing b , hybpython::thing c) 
 {
 	typedef void return_t ;
-	int i = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
-	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( i , n )) {
-	hybpython::index_helper<hybpython::thing, int, hybpython::thing>::set(c, i, hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(a, i) , hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(b, i) ));
-	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(i, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , gridDim.x ));
+	hybpython::pylong i = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	int stride = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( i , n )) {
+	hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::thing>::set(c, i, hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::thing>::get(a, i) , hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::thing>::get(b, i) ));
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(i, stride);
 	}
 }
 

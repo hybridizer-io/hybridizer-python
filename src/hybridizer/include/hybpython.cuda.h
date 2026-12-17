@@ -107,6 +107,8 @@ typedef unsigned char uint8_t;
 // pointers, and a thing that keeps its hand-written copy (Metal needs it
 // trivially copyable).
 #define HYBPY_HAS_TRAP 1
+// A single-precision square root, never the emulated double one.
+#define HYBPY_SQRTF(x) sqrtf(x)
 #define HYBPY_HAS_LONG_LONG 1
 #define HYBPY_HAS_ATOMIC64 1
 #define HYBPY_HAS_FUNCTION_POINTERS 1

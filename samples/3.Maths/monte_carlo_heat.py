@@ -23,9 +23,9 @@ import numpy
 from numpy.typing import NDArray
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import CpuPool, Kernel, cpu_count, init, report, show_source, tune  # noqa: E402
+from common import CpuPool, cpu_count, init, report, show_source, tune  # noqa: E402
 
-from hybridizer import blockDim, blockIdx, threadIdx  # noqa: E402
+from hybridizer import parallel  # noqa: E402
 
 
 SIDE = 16
@@ -61,9 +61,9 @@ def walk_batch(batch, walks):
     return total
 
 
+@parallel
 def monte_carlo_heat(batches: int, walks: int, partial: NDArray[numpy.int64]):
-    batch = threadIdx.x + blockIdx.x * blockDim.x
-    if batch < batches:
+    for batch in range(batches):
         partial[batch] = walk_batch(batch, walks)
 
 
@@ -111,8 +111,7 @@ def run_numpy(pool, size, walks):
 
 def run_cpu(walks, partial):
     start = time.perf_counter()
-    for batch in range(len(partial)):
-        partial[batch] = walk_batch(batch, walks)
+    monte_carlo_heat.__wrapped__(len(partial), walks, partial)
     return time.perf_counter() - start
 
 
@@ -152,15 +151,11 @@ def main():
     output = numpy.zeros_like(cpu)
 
     start = time.perf_counter()
-    kernel = Kernel(monte_carlo_heat)
+    monte_carlo_heat.prepare()
     compile_seconds = time.perf_counter() - start
 
-    threads = 128
-    grid = ((batches + threads - 1) // threads, 1)
-    block = (threads, 1)
-    launch_args = (batches, walks, output)
     if not emulated:
-        kernel.launch(grid, block, launch_args)  # warm up the GPU
+        monte_carlo_heat(batches, walks, output)  # warm up the GPU
 
     cpu_times = [run_cpu(walks, cpu) for _ in range(repeats)]
     cpu_ms = 1000 * statistics.median(cpu_times)
@@ -168,16 +163,16 @@ def main():
     same = True
     parallel_ms = None
     if cpython_workers > 1:
-        parallel = numpy.empty_like(cpu)
+        cpu_parallel = numpy.empty_like(cpu)
         # Keep several chunks in flight per worker: walks from the centre
         # of the grid take longer on average than walks near an edge.
         chunksize = max(1, batches // (16 * cpython_workers))
         parallel_times = []
         with ProcessPoolExecutor(max_workers=cpython_workers, mp_context=get_context("spawn")) as pool:
-            first_run = run_cpu_parallel(walks, parallel, pool, chunksize)
+            first_run = run_cpu_parallel(walks, cpu_parallel, pool, chunksize)
             for _ in range(repeats):
-                parallel_times.append(run_cpu_parallel(walks, parallel, pool, chunksize))
-                same &= numpy.array_equal(cpu, parallel)
+                parallel_times.append(run_cpu_parallel(walks, cpu_parallel, pool, chunksize))
+                same &= numpy.array_equal(cpu, cpu_parallel)
         parallel_ms = 1000 * statistics.median(parallel_times)
         timing += (f", CPython ({cpython_workers} processes) {parallel_ms:.2f} ms "
                    f"({cpu_ms / parallel_ms:.1f}x, first run incl. startup {first_run * 1000:.1f} ms)")
@@ -202,7 +197,9 @@ def main():
     kernel_times = []
     for _ in range(repeats):
         output.fill(-1)
-        kernel_times.append(kernel.launch(grid, block, launch_args))
+        start = time.perf_counter()
+        monte_carlo_heat(batches, walks, output)
+        kernel_times.append(time.perf_counter() - start)
         same &= numpy.array_equal(cpu, output)
 
     walks_per_point = BATCHES_PER_POINT * walks
@@ -225,7 +222,7 @@ def main():
            f"{batches * walks:,} walks, {timing} (median of {repeats}, "
            f"compile {compile_seconds * 1000:.1f} ms), {match}, "
            f"max temperature error {error:.4f} (limit {tolerance:.4f})")
-    show_source(kernel)
+    show_source(monte_carlo_heat)
 
 
 if __name__ == "__main__":

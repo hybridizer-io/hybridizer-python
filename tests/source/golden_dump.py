@@ -11,7 +11,7 @@ Every kernel the tests and samples transcode goes through processfunction:
   coverage   each case registered in tests/gpu/coverage.py
   endtoend   each module-level function tests/gpu/gpu_endtoend.py hands to
              hybridkernel() or processfunction()
-  samples    each module-level function a sample hands to Kernel()
+  samples    each module-level function decorated with @parallel or passed to Kernel()
   reserved   each case of tests/fixtures/_reserved_kernels.py: Python names
              the targets reserve, renamed in the generated code
 
@@ -214,6 +214,13 @@ def kernels():
             stem = filename[:-3]
             module = load(path, "_golden_sample_" + re.sub(r"\W", "_", folder + "_" + stem))
             found, missed = module_functions(module, called_with(path, ("Kernel",)))
+            # Each separate prange loop or nest contributes one kernel.
+            for name, fn in sorted(vars(module).items()):
+                if getattr(fn, "__module__", None) == module.__name__ and hasattr(fn, "lowered"):
+                    if isinstance(fn.lowered, tuple):
+                        found.extend((loop.__name__, loop) for loop in fn.lowered)
+                    else:
+                        found.append((name, fn.lowered))
             out += [("samples", "%s/%s" % (stem, name), fn) for name, fn in found]
             skipped += ["%s/%s:%s" % (folder, filename, name) for name in missed]
 

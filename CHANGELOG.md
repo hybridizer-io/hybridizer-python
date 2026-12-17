@@ -4,6 +4,19 @@
 
 ### Added
 
+- `@hybridizer.parallel` distributes an independent outer `for i in range(n)`
+  across the selected backend. Call the decorated function directly.
+  `collapse=2` distributes two perfectly nested loops. The decorator caches
+  the compiled kernel and accepts NumPy arrays and device arrays.
+  Eleven samples use it, including the scenario cube and heat diffusion.
+- `hybridizer.prange` marks one or more loops inside an `@parallel` function.
+  Successive loops run in order, as in the softmax sample. Two or three
+  perfectly nested loops run as one kernel. The box blur sample distributes
+  both axes this way.
+- Inner `prange` bounds can depend on outer parallel indices. The covariance
+  sample uses a triangular loop to compute each pair of assets once. A 2D
+  domain whose inner step is 1 or -1 launches one thread per point, with
+  none outside it; other dependent domains run on an enclosing grid.
 - `processfunction(f, target="metal", precision="single")`: Python floats as
   native binary32 on Apple GPUs instead of the default software binary64,
   in the kernel and the device functions it calls. Such a kernel takes

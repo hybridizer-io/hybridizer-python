@@ -1,36 +1,36 @@
 # (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Price a book of European calls and puts with the Black-Scholes formula.
 
-One thread per option. Shows Python's math module on the device (log, sqrt,
-exp and erf map to the GPU's own functions, or to the software double's on
-Metal), a device function
-returning a float, and scalar parameters annotated `r: float` so they are
-passed as plain doubles rather than boxed values.
+Python allocates the two result arrays once per call. prange distributes
+the options across the GPU, then Python returns both arrays. The device
+code uses math.log, sqrt, exp and erf and calls the helper norm_cdf.
 """
 
 import math
 import os
 import sys
+import time
 
 import numpy
 from numpy.typing import NDArray
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, report, show_source  # noqa: E402
+from common import report, show_source  # noqa: E402
 
-from hybridizer import blockDim, blockIdx, gridDim, threadIdx  # noqa: E402
+from hybridizer import parallel, prange  # noqa: E402
 
 
 def norm_cdf(x):
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
+@parallel
 def black_scholes(n: int, r: float, sigma: float,
                   spot: NDArray[numpy.float64], strike: NDArray[numpy.float64],
-                  maturity: NDArray[numpy.float64],
-                  call: NDArray[numpy.float64], put: NDArray[numpy.float64]):
-    i = threadIdx.x + blockIdx.x * blockDim.x
-    while i < n:
+                  maturity: NDArray[numpy.float64]):
+    call: NDArray[numpy.float64] = numpy.empty(n)
+    put: NDArray[numpy.float64] = numpy.empty(n)
+    for i in prange(n):
         s = spot[i]
         k = strike[i]
         t = maturity[i]
@@ -40,7 +40,7 @@ def black_scholes(n: int, r: float, sigma: float,
         discount = k * math.exp(-r * t)
         call[i] = s * norm_cdf(d1) - discount * norm_cdf(d2)
         put[i] = discount * norm_cdf(-d2) - s * norm_cdf(-d1)
-        i += blockDim.x * gridDim.x
+    return call, put
 
 
 def reference(r, sigma, spot, strike, maturity):
@@ -64,12 +64,11 @@ def main():
     spot = rng.uniform(50.0, 150.0, n)
     strike = rng.uniform(50.0, 150.0, n)
     maturity = rng.uniform(0.1, 5.0, n)
-    call = numpy.zeros(n)
-    put = numpy.zeros(n)
 
-    k = Kernel(black_scholes)
-    seconds = k.launch(grid=(256, 1), block=(256, 1),
-                       args=(n, r, sigma, spot, strike, maturity, call, put))
+    black_scholes.prepare()
+    start = time.perf_counter()
+    call, put = black_scholes(n, r, sigma, spot, strike, maturity)
+    seconds = time.perf_counter() - start
 
     ref_call, ref_put = reference(r, sigma, spot, strike, maturity)
     err = max(float(numpy.max(numpy.abs(call - ref_call))),
@@ -77,8 +76,9 @@ def main():
     # Put-call parity holds whatever the model: C - P = S - K e^(-rT).
     parity = float(numpy.max(numpy.abs(call - put - (spot - strike * numpy.exp(-r * maturity)))))
     report("black_scholes", err < 1e-9 and parity < 1e-9,
-           "%d options, max |err| %.2g, put-call parity %.2g, %.1f ms" % (n, err, parity, seconds * 1e3))
-    show_source(k)
+           f"{n} options, max |err| {err:.2g}, put-call parity {parity:.2g}, "
+           f"{seconds * 1e3:.1f} ms incl. allocation")
+    show_source(black_scholes)
 
 
 if __name__ == "__main__":

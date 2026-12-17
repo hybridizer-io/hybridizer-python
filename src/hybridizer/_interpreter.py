@@ -756,7 +756,7 @@ def _module_of(value):
     return (getattr(value, "__module__", None) or "").split(".")[0]
 
 
-def may_reach_barrier(function):
+def may_reach_barrier(function, *, include_shared=False):
     """Whether calling `function` may call syncthreads(), directly, through a
     device function, or in any way the code does not rule out.
 
@@ -764,7 +764,8 @@ def may_reach_barrier(function):
     a yes, and so is a callable whose code cannot be looked into. A no is
     what lets a kernel run in a loop rather than on threads, and a wrong no
     would make every barrier in it a refusal, so when unsure the answer is
-    yes.
+    yes. @parallel also rules out block-local shared memory, using the
+    same walk through helpers and aliases.
     """
     barrier = _intrinsics.syncthreads
     seen = set()
@@ -775,7 +776,7 @@ def may_reach_barrier(function):
         if id(value) in seen:
             continue
         seen.add(id(value))
-        if value is barrier:
+        if value is barrier or (include_shared and value is _intrinsics.shared):
             return True
         if isinstance(value, _intrinsics._Intrinsic):
             pending.append(value._func)

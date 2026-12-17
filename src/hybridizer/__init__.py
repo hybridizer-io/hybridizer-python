@@ -2,11 +2,14 @@
 """Run ordinary Python functions on a GPU.
 
     import hybridizer
-    from hybridizer import threadIdx
+    @hybridizer.parallel
+    def double(n: int, x, out):
+        for i in range(n):
+            out[i] = 2.0 * x[i]
 
-    hybridizer.init()                              # optional: the first usable GPU
-    hc = hybridizer.compile(hybridizer.processfunction(kernel))
-    hybridizer.launch(hc, 1, 1, 1, 256, 1, 1, 0, 0, out)
+    double(len(x), x, out)
+
+Use an explicit kernel for operations that need block-wide cooperation.
 
 The intrinsics a kernel is written against -- threadIdx, syncthreads, shared,
 atomic_add... -- are importable from here (they live in
@@ -159,6 +162,8 @@ __all__ += ["cuda", "intrinsics", "python"]
 # not listed: the names they replace came from the walk above.
 from ._dispatch import (backends, compile, device_array, device_empty,   # noqa: E402
                         devices, init, launch, processfunction)
+from ._parallel import parallel, prange                                 # noqa: E402
+__all__ += ["parallel", "prange"]
 __all__.sort()
 
 del _name

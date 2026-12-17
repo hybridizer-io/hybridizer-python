@@ -60,6 +60,67 @@ live in one header, the same for the three backends.
 So a kernel is as fast as its annotations allow, and a kernel with none still
 runs.
 
+## Parallel loops
+
+[`@parallel`](../src/hybridizer/_parallel.py) runs the same pipeline as the
+explicit example above. It reads a function's source, checks the shape of
+its outer loop, and replaces that loop in the Python AST with a grid-stride
+loop. With `collapse=2` it does this twice. The inner index runs along x,
+so adjacent threads visit adjacent columns of a C-contiguous array. All
+other loops stay sequential. Independence is a promise from the caller.
+Hybridizer cannot detect overlapping writes through array views.
+
+With [`prange`](../src/hybridizer/_prange.py), the decorator groups up to
+three directly nested loops into one kernel. The innermost parallel index
+runs along x, the next along y and the outermost of three along z. Each
+axis has its own grid stride. A stepped range maps an iteration number
+`k` to `start + k * step`. The body sees the original indices.
+
+The host evaluates independent ranges from the outside in, stopping at
+the first empty range. Inner starts and stops may be affine expressions
+of the enclosing indices. For example, `prange(i + 1)` gives row `i`
+the columns from zero through `i`. The step must stay independent of the
+parallel indices.
+
+A 2D nest whose inner step is 1 or -1 launches one thread per point.
+Row `r` of the nonempty rows then holds `A + B * r` points, an affine
+length, so the points before it number `S(r) = A * r + B * r * (r - 1) / 2`.
+The host computes `A`, `B` and the nonempty rows. The kernel runs a
+single axis over the point numbers `k`. Two runtime functions,
+`triangle_row` and `triangle_offset` in `hybpython.core.h`, recover the
+row and column. The row comes from a float square root, then integer
+steps make `S(row) <= k < S(row + 1)` exact. Float and 32-bit integers are
+native on every target, whereas double is emulated on Metal and slow on
+consumer cards. So each launch keeps its number of rows times its longest
+row below 2\*\*31, and a larger domain runs as consecutive launches of
+whole rows. No list of coordinates is needed.
+
+Other dependent ranges, in 3D or with a different step, use a rectangular
+grid sized from the extremes of the enclosing ranges. This takes at most
+four corners per axis in 3D. A thread reconstructs its indices and checks
+the exact bounds before executing the loop body. The grid may include
+unused positions, especially when the outer indices are correlated, and
+the whole domain runs in one launch.
+
+The decorator replaces each separate loop or group of nested loops with
+a synchronous call, preserving Python branches, enclosing loops and
+returns. Each call passes only the parameters and locals its kernel needs.
+
+For a single kernel, `f.lowered` is the transformed function. For several
+it is a tuple of functions in source order. Each has a source entry for
+`inspect.getsource` and retains the array annotations the transcoder reads.
+The original function remains available as `f.__wrapped__`. The decorated
+call binds arguments and defaults against that original signature, computes
+the grid from the loop bounds, and passes the arguments positionally to
+`launch`. An empty range skips both compilation and execution.
+
+Each kernel compiles on its first non-empty execution. A branch that is
+skipped costs no compilation. `f.prepare()` compiles all kernels without
+running host code. `f.source` displays the generated sources in order.
+`f.with_options(arrays="copy")` shares the compiled kernels and changes
+only the transfer policy. See the
+[sample guide](../samples/README.md#parallel-loops) for usage and limits.
+
 ## The pipeline
 
 ```

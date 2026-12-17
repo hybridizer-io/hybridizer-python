@@ -195,5 +195,7 @@ def show_source(kernel):
     """Print the source generated for this GPU -- CUDA, HIP or Metal -- when
     the sample is run with --source."""
     if "--source" in sys.argv:
-        print("\n----- %s source generated for %s -----" % (init(), kernel.name))
+        name = kernel.name if isinstance(kernel, Kernel) else kernel.__name__
+        backend = _backend or next(row[0] for row in hybridizer.devices() if row[5])
+        print("\n----- %s source generated for %s -----" % (backend, name))
         print(kernel.source)

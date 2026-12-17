@@ -197,3 +197,27 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           skip-existing: true
+
+  # docs.hybridizer.io/python/ is built from docs/site as it is at the newest
+  # release tag (repository hybridizer-io.github.io, its Deploy workflow).
+  # Tell that repository a release is out, so that the site follows PyPI.
+  # One-time setup outside this file: secret DOCS_DISPATCH_TOKEN, a
+  # fine-grained token with Contents: read and write on
+  # hybridizer-io/hybridizer-io.github.io and nothing else -- what
+  # repository_dispatch requires. Without it the release still goes out, and
+  # the site's Deploy workflow is to be run by hand.
+  docs:
+    needs: [version, pypi]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tell the documentation site
+        env:
+          GH_TOKEN: ${{ secrets.DOCS_DISPATCH_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::no DOCS_DISPATCH_TOKEN: docs.hybridizer.io does not know about $TAG yet; run Deploy in hybridizer-io.github.io by hand"
+            exit 0
+          fi
+          gh api repos/hybridizer-io/hybridizer-io.github.io/dispatches \
+            -f event_type=python-release -f "client_payload[ref]=$TAG"

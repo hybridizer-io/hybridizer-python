@@ -1,7 +1,8 @@
 [
  {
   "argtypes": [
-   "hybpython::thing",
+   "int",
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing"
@@ -27,8 +28,41 @@
   "target": "hip"
  },
  {
+  "argdirections": [
+   "in",
+   "inout",
+   "inout",
+   "inout"
+  ],
   "argtypes": [
-   "hybpython::thing",
+   "hybpython::nparray<double>",
+   "int",
+   "hybpython::nparray<double>",
+   "double"
+  ],
+  "kernelname": "softmax_prange_1",
+  "label": "softmax/softmax_prange_1",
+  "raises": [],
+  "slug": "softmax-softmax-prange-1",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>",
+   "double"
+  ],
+  "kernelname": "softmax_prange_2",
+  "label": "softmax/softmax_prange_2",
+  "raises": [],
+  "slug": "softmax-softmax-prange-2",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing"
@@ -42,8 +76,8 @@
  },
  {
   "argtypes": [
-   "hybpython::thing",
-   "hybpython::thing",
+   "int",
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing"
@@ -57,8 +91,8 @@
  },
  {
   "argtypes": [
-   "hybpython::thing",
-   "hybpython::thing",
+   "int",
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing",
@@ -173,6 +207,34 @@
   "label": "black_scholes/black_scholes",
   "raises": [],
   "slug": "black-scholes-black-scholes",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "out",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "int",
+   "int",
+   "int",
+   "int",
+   "int"
+  ],
+  "kernelname": "covariance",
+  "label": "covariance/covariance",
+  "raises": [],
+  "slug": "covariance-covariance",
   "source": "same as cuda",
   "target": "hip"
  },
