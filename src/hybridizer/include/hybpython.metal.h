@@ -164,6 +164,8 @@ inline float hypot(float x, float y)
 #define hyb_local thread
 #define hyb_literal constant
 #define HYBPY_HAS_TRAP 0
+// A single-precision square root, never the emulated double one.
+#define HYBPY_SQRTF(x) metal::sqrt(x)
 #define HYBPY_HAS_LONG_LONG 0
 #define HYBPY_HAS_ATOMIC64 0
 #define HYBPY_HAS_FUNCTION_POINTERS 0

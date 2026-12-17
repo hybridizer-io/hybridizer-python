@@ -17,8 +17,8 @@ in __init__.py.
     compile, launch  the python backend's own while it is in use; under a GPU
                      backend, a kernel only the python backend can run is
                      refused by name, and so is a device array it made.
-    device_array     the python backend's own while it is in use: the host's
-                     memory, in a hybridizer.python.DeviceArray.
+    device_array,    the python backend's own while it is in use: the host's
+    device_empty     memory, in a hybridizer.python.DeviceArray.
 
 hybridizer.DeviceArray, the extension's type, is not wrapped: its methods
 belong to the backend that made the array, and only launch hands one to
@@ -38,7 +38,7 @@ from . import _hybridizer as _native
 from . import _interpreter
 from . import python as _settings
 
-# "python" or "gpu" once init() has chosen; None before.
+# The backend and requested device once init() has chosen; None before.
 _chosen = None
 # Whether the python backend has been initialised, by init() or by the first
 # entry point that ran under it: what devices() marks as in use.
@@ -49,11 +49,16 @@ _HINT = ("\n  python: hybridizer.init(\"python\") runs kernels on this machine's
          "so it is never chosen for you")
 
 
+def backend_key():
+    """Cache key for @parallel, without enumerating devices on each call."""
+    if _chosen is not None:
+        return _chosen
+    return os.environ.get("HYBRIDIZER_BACKEND"), os.environ.get("HYBRIDIZER_DEVICE")
+
+
 def python_in_use():
     """Whether the entry points are the python backend's."""
-    if _chosen is not None:
-        return _chosen == "python"
-    return os.environ.get("HYBRIDIZER_BACKEND") == "python"
+    return backend_key()[0] == "python"
 
 
 def _device_index(device, where):
@@ -136,10 +141,10 @@ def init(*args, **kwargs):
     if backend == "python":
         _device_index(device, "init")
         _python_initialised = True
-        _chosen = "python"
+        _chosen = ("python", 0)
         return "python"
     name = _from_the_extension(_native.init, *args, **kwargs)
-    _chosen = "gpu"
+    _chosen = (name, device if device is not None else os.environ.get("HYBRIDIZER_DEVICE"))
     return name
 
 
@@ -249,3 +254,12 @@ def device_array(*args, **kwargs):
         _initialise_python("device_array")
         return _interpreter.device_array(*args, **kwargs)
     return _from_the_extension(_native.device_array, *args, **kwargs)
+
+
+@_wraps(_native.device_empty, "Under the python backend the device is the host: the array is a "
+                              "hybridizer.python.DeviceArray, with the same attributes and methods.")
+def device_empty(*args, **kwargs):
+    if python_in_use():
+        _initialise_python("device_empty")
+        return _interpreter.device_empty(*args, **kwargs)
+    return _from_the_extension(_native.device_empty, *args, **kwargs)

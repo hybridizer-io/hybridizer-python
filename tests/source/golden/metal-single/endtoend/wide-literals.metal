@@ -17,9 +17,10 @@ kernel void wide_literals (hyb_global const uchar* __hybargs [[buffer(0)]] , hyb
 	hybpython::thing flags = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 2) ;
 	typedef void return_t ;
 	int i = threadIdx.x;
+	hybpython::pylong j;
 	if (hybpython::compare_op<hybpython::compareops::eq<int , hybpython::pylong>>::compare <int , hybpython::pylong> ( i , hybpython::pylong (0LL) )) {
 	hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::pylong>::set(out, hybpython::pylong (0LL), hybpython::binary_op <hybpython::binaryops::mul <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::pylong (100000LL) , hybpython::pylong (100000LL) ));
-	hybpython::pylong j = hybpython::pylong (2000000000LL);
+	j = hybpython::pylong (2000000000LL);
 	j = hybpython::binary_op <hybpython::binaryops::add <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( j , j );
 	hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::pylong>::set(out, hybpython::pylong (1LL), j);
 	hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::thing>::set(out, hybpython::pylong (2LL), hybpython::binary_op <hybpython::binaryops::mul <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( n , n ));

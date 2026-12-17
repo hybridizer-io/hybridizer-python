@@ -3,6 +3,7 @@
 
 #include "core/Python.h"
 #include "transcoder/Transcoder.h"
+#include "transcoder/StringBuffer.h"
 
 void nullPrinterCallback(void* handle, const char* line) {}
 
@@ -60,6 +61,21 @@ std::string Transcoder::LocalTypeName(HybType* type)
 	return type->_name;
 }
 
+void Transcoder::BindLocal(const std::string& type, const std::string& name,
+	const std::string& value, LinePrinterCallback cb)
+{
+	if (_blockDepth == 0)
+	{
+		const std::string line = value.empty() ? type + " " + name + ";"
+			: type + " " + name + " = " + value + ";";
+		cb(_handle, line.c_str());
+		return;
+	}
+	_hoisted.push_back(type + " " + name + ";");
+	if (!value.empty())
+		cb(_handle, (name + " = " + value + ";").c_str());
+}
+
 std::string Transcoder::GetCallSymbolMapping(std::string symbol)
 {
 	ThrowIfRefused(symbol);
@@ -107,16 +123,14 @@ bool Transcoder::IsBuiltinFunc(std::string symbol)
 // Not static: Disassembler.cpp uses it as well.
 std::string UNICODE_TO_STRING(PyObject* o)
 {
-	char buffer[1024];
 	switch (PyUnicode_KIND(o))
 	{
 
 	case PyUnicode_Kind::PyUnicode_1BYTE_KIND:
 	{
-		::memcpy(buffer, (const char*)PyUnicode_1BYTE_DATA(o), (size_t)PyUnicode_GET_LENGTH(o));
-		buffer[(size_t)PyUnicode_GET_LENGTH(o)] = 0;
-		std::string symbol(buffer);
-		return symbol;
+		// Copied by its length: a name has no limit, and a fixed buffer here
+		// was overrun by a long one.
+		return std::string((const char*)PyUnicode_1BYTE_DATA(o), (size_t)PyUnicode_GET_LENGTH(o));
 	}
 	default:
 		ThrowNotImplemented();
@@ -287,7 +301,7 @@ template <> TypedExpression Transcoder::Express<_expr_kind::Num_kind>(expr_ty ex
 
 TypedExpression Transcoder::ExpressNumericObject(PyObject* o)
 {
-	char buffer[1024];
+	stringbuffer buffer;
 
 	if (o == nullptr)
 		ThrowNotImplemented("a number with no value");
@@ -320,8 +334,8 @@ TypedExpression Transcoder::ExpressNumericObject(PyObject* o)
 				"are not");
 		TypedExpression res;
 		res._type = HybType::builtin<int64_t>();
-		::snprintf(buffer, 1024, "hybpython::pylong (%lldLL)", value);
-		res._value = std::string(buffer) ;
+		buffer.format("hybpython::pylong (%lldLL)", value);
+		res._value = buffer.c_str() ;
 		return res;
 		/*
 			PyLongObject
@@ -386,8 +400,8 @@ TypedExpression Transcoder::ExpressNumericObject(PyObject* o)
 			}
 			else
 				::memcpy(&bits, &value, sizeof(bits));
-			::snprintf(buffer, 1024, _dialect->realFromBits, bits);
-			res._value = std::string(buffer);
+			buffer.format(_dialect->realFromBits, bits);
+			res._value = buffer.c_str();
 			return res;
 		}
 
@@ -1001,7 +1015,7 @@ bool Transcoder::IsSharedAllocation(expr_ty call)
 TypedExpression Transcoder::ExpressSharedBinding(const std::string& name,
 	expr_ty call, LinePrinterCallback cb)
 {
-	char buffer[2048];
+	stringbuffer buffer;
 
 	asdl_seq* args = call->v.Call.args;
 	const int argcount = (args == nullptr) ? 0 : (int)(args->size);
@@ -1058,26 +1072,26 @@ TypedExpression Transcoder::ExpressSharedBinding(const std::string& name,
 		// In the block's arena, where every thread of the block finds the
 		// same cells; the view over them is each thread's own.
 		const unsigned at = TakeArena(_groupArena, (unsigned)(cell->itemsize * cells));
-		::snprintf(buffer, 2048, "hyb_global %s* %s = &hybpy_group_slot<%s>(%s, %u) ;",
+		buffer.format("hyb_global %s* %s = &hybpy_group_slot<%s>(%s, %u) ;",
 			cell->cppname, cellsname.c_str(), cell->cppname, _dialect->contextArgument, at);
-		cb(_handle, buffer);
+		cb(_handle, buffer.c_str());
 		cb(_handle, ArenaView(viewname).c_str());
-		::snprintf(buffer, 2048,
+		buffer.format(
 			"%s = hybpython::npview1d::of_storage( (hyb_global char*)(%s) , %d , %lld , %s ) ;",
 			viewname.c_str(), cellsname.c_str(), cell->itemsize, cells, cell->code);
-		cb(_handle, buffer);
+		cb(_handle, buffer.c_str());
 	}
 	else
 	{
-		::snprintf(buffer, 2048, "%s %s %s [ %lld ] ;",
+		buffer.format("%s %s %s [ %lld ] ;",
 			_dialect->sharedQualifier, cell->cppname, cellsname.c_str(), cells);
-		cb(_handle, buffer);
+		cb(_handle, buffer.c_str());
 
-		::snprintf(buffer, 2048,
+		buffer.format(
 			"hybpython::npview1d %s = hybpython::npview1d::of_storage"
 			"( (char*)(%s) , %d , %lld , %s ) ;",
 			viewname.c_str(), cellsname.c_str(), cell->itemsize, cells, cell->code);
-		cb(_handle, buffer);
+		cb(_handle, buffer.c_str());
 	}
 
 	// Typed, since the element type is written right there in the call: a
@@ -1327,7 +1341,7 @@ template <> TypedExpression Transcoder::Express < _expr_kind::Call_kind >(expr_t
 
 	TypedExpression func;
 	{
-		char buffer[1024];
+		stringbuffer buffer;
 		auto tmp = expr->v.Call.func;
 		if (tmp->kind == _expr_kind::Name_kind) {
 			std::string funcName = GetNameAsString(tmp);
@@ -1379,9 +1393,9 @@ template <> TypedExpression Transcoder::Express < _expr_kind::Call_kind >(expr_t
 
 			std::string attributeType = GetAttributeType(value._type, attribute)->_name;
 
-			::snprintf(buffer, 1024, "%s.%s", value._value.c_str(), attribute.c_str());
+			buffer.format("%s.%s", value._value.c_str(), attribute.c_str());
 
-			func = TypedExpression::Build(HybType::forge(attributeType), buffer);
+			func = TypedExpression::Build(HybType::forge(attributeType), buffer.c_str());
 			returnType = func._type->_name;
 			expectedArgTypes = paramTypes;
 		}
@@ -1494,7 +1508,7 @@ HybType* Transcoder::GetAttributeSetterType(HybType* type, std::string attribute
 
 template <> TypedExpression Transcoder::Express < _expr_kind::Attribute_kind >(expr_ty expr)
 {
-	char buffer[1024];
+	stringbuffer buffer;
 
 	// math.pi and the rest of the constants, before the value is expressed:
 	// `math` is not a symbol, so Express on its Name throws before the
@@ -1527,59 +1541,69 @@ template <> TypedExpression Transcoder::Express < _expr_kind::Attribute_kind >(e
 	// The declared C++ name, not the Python one: they only coincide for
 	// threadIdx and its siblings.
 	if (intrin == Transcoder::IntrinsicKind::INTRINSIC_TYPE)
-		::snprintf(buffer, 1024, "%s.%s", intrinsicName.c_str(), attribute.c_str());
+		buffer.format("%s.%s", intrinsicName.c_str(), attribute.c_str());
 	else
-		::snprintf(buffer, 1024, "%s.get_attribute<%s>(\"%s\")", value._value.c_str(), attributeType.c_str(), attribute.c_str());
+		buffer.format("%s.get_attribute<%s>(\"%s\")", value._value.c_str(), attributeType.c_str(), attribute.c_str());
 
 
-	return TypedExpression::Build(HybType::forge(attributeType), buffer);
+	return TypedExpression::Build(HybType::forge(attributeType), buffer.c_str());
 }
 
 template <> TypedExpression Transcoder::Express < _expr_kind::BoolOp_kind >(expr_ty expr)
 {
-	char buffer[1024];
-	auto op = expr->v.BoolOp.op;
-	assert(expr->v.BoolOp.values->size == 2);
-	switch (op) 
+	// a and b and c is one BoolOp with three values, not two nested ones.
+	// Only the first two used to be read -- an assert said there were no
+	// more, and a release build has no asserts -- so the rest of the chain
+	// was dropped without a word: `0 < x and x < w and 0 < y and y < h`
+	// tested x alone. && and || short-circuit left to right, as Python does.
+	const char* op = nullptr;
+	switch (expr->v.BoolOp.op)
 	{
-		case boolop_ty::And:
-			::sprintf(buffer, "(%s) && (%s)", Express((expr_ty) (expr->v.BoolOp.values->elements[0]))._value.c_str(), Express((expr_ty)(expr->v.BoolOp.values->elements[1]))._value.c_str());
-			break;
-		case boolop_ty::Or:
-			::sprintf(buffer, "(%s) || (%s)", Express((expr_ty)(expr->v.BoolOp.values->elements[0]))._value.c_str(), Express((expr_ty)(expr->v.BoolOp.values->elements[1]))._value.c_str());
-			break;
+		case boolop_ty::And: op = " && "; break;
+		case boolop_ty::Or: op = " || "; break;
 	}
-	return TypedExpression::Build(HybType::builtin<bool>(), buffer);
+	asdl_seq* values = expr->v.BoolOp.values;
+	if ((op == nullptr) || (values == nullptr) || (values->size < 1))
+		ThrowNotImplemented("a boolean operation that is neither and nor or");
+
+	stringbuffer buffer;
+	for (int k = 0; k < values->size; ++k)
+	{
+		if (k > 0)
+			buffer.write(op);
+		buffer.printf("(%s)", Express((expr_ty)(values->elements[k]))._value.c_str());
+	}
+	return TypedExpression::Build(HybType::builtin<bool>(), buffer.c_str());
 }
 
 template <> TypedExpression Transcoder::Express < _expr_kind::IfExp_kind >(expr_ty expr)
 {
-	char buffer[1024];
+	stringbuffer buffer;
 
 	TypedExpression body = Express(expr->v.IfExp.body);
 	expr_ty func = expr->v.IfExp.test;
 	if (expr->v.IfExp.orelse == nullptr)
 	{
-		::snprintf(buffer, 1024, "(%s) ? (%s) : hybridpython::buildnone()", Express(func)._value.c_str(), body._value.c_str());
-		return TypedExpression::Build(HybType::getthing(), buffer);
+		buffer.format("(%s) ? (%s) : hybridpython::buildnone()", Express(func)._value.c_str(), body._value.c_str());
+		return TypedExpression::Build(HybType::getthing(), buffer.c_str());
 	}
 	else {
 		TypedExpression orelse = Express(expr->v.IfExp.orelse);
 		HybType* inferred = InferType(InferenceKind::ENCLOSING, body._type, orelse._type);
 		// get cast
-		int offset = ::snprintf(buffer, 1024, "hybpython::ternary <%s> (%s , ", inferred->_name.c_str(), Express(func)._value.c_str());
+		buffer.format("hybpython::ternary <%s> (%s , ", inferred->_name.c_str(), Express(func)._value.c_str());
 		if (body._type != inferred)
-			offset += ::snprintf(buffer + offset, 1024 - offset, "hybpython::cast <%s,%s>::from (%s)", inferred->_name.c_str(), body._type->_name.c_str(), body._value.c_str());
+			buffer.printf("hybpython::cast <%s,%s>::from (%s)", inferred->_name.c_str(), body._type->_name.c_str(), body._value.c_str());
 		else
-			offset += ::snprintf(buffer + offset, 1024 - offset, "%s", body._value.c_str());
-		offset += ::snprintf(buffer + offset, 1024 - offset, " , ");
+			buffer.printf("%s", body._value.c_str());
+		buffer.write(" , ");
 		if (orelse._type != inferred)
-			offset += ::snprintf(buffer + offset, 1024 - offset, "hybpython::cast <%s,%s>::from (%s)", inferred->_name.c_str(), orelse._type->_name.c_str(), orelse._value.c_str());
+			buffer.printf("hybpython::cast <%s,%s>::from (%s)", inferred->_name.c_str(), orelse._type->_name.c_str(), orelse._value.c_str());
 		else
-			offset += ::snprintf(buffer + offset, 1024 - offset, "%s", orelse._value.c_str());
-		offset += ::snprintf(buffer + offset, 1024 - offset, ")");
+			buffer.printf("%s", orelse._value.c_str());
+		buffer.write(")");
 
-		return TypedExpression::Build(inferred, buffer);
+		return TypedExpression::Build(inferred, buffer.c_str());
 	}
 }
 
@@ -1616,7 +1640,7 @@ static bool IsSafeToRepeat(expr_ty e)
 
 template <> TypedExpression Transcoder::Express < _expr_kind::Compare_kind >(expr_ty expr)
 {
-	char buffer[1024];
+	stringbuffer buffer;
 
 	expr_ty left = expr->v.Compare.left;
 	asdl_int_seq* ops = expr->v.Compare.ops;
@@ -1651,7 +1675,7 @@ template <> TypedExpression Transcoder::Express < _expr_kind::Compare_kind >(exp
 		TypedExpression rhs = Express((expr_ty)(comparators->elements[k]));
 		std::string functor = ExpressCompareOpFunctor((cmpop_ty)((*ops).elements[k]));
 
-		::snprintf(buffer, 1024,
+		buffer.format(
 			"hybpython::compare_op<%s<%s , %s>>::compare <%s , %s> ( %s , %s )",
 			functor.c_str(),
 			lhs._type->_name.c_str(), rhs._type->_name.c_str(),
@@ -1660,7 +1684,7 @@ template <> TypedExpression Transcoder::Express < _expr_kind::Compare_kind >(exp
 
 		if (k != 0)
 			result += " && ";
-		result += buffer;
+		result += buffer.c_str();
 
 		lhs = rhs;
 	}
@@ -1822,7 +1846,7 @@ static void JoinAxes(const std::vector<TypedExpression>& axes,
 
 template <> TypedExpression Transcoder::Express < _expr_kind::Subscript_kind >(expr_ty expr)
 {
-	char buffer[1024];
+	stringbuffer buffer;
 
 	slice_ty slice = expr->v.Subscript.slice;
 
@@ -1843,11 +1867,11 @@ template <> TypedExpression Transcoder::Express < _expr_kind::Subscript_kind >(e
 			// The callback reads neither of its arguments and hands back thing,
 			// so there is nothing better to pass and nothing worse either.
 			const char* indexType = IndexedTypeName(value, idx[0]);
-			::snprintf(buffer, 1024,
+			buffer.format(
 				"hybpython::indexn_helper<%s, %s, %s>::get(%s, %s)",
 				value._type->_name.c_str(), indexType, itypes.c_str(),
 				value._value.c_str(), ivalues.c_str());
-			return TypedExpression::Build(HybType::forge(indexType), buffer);
+			return TypedExpression::Build(HybType::forge(indexType), buffer.c_str());
 		}
 
 		TypedExpression index = Express(slice->v.Index.value);
@@ -1863,10 +1887,10 @@ template <> TypedExpression Transcoder::Express < _expr_kind::Subscript_kind >(e
 		{
 			TypedExpression value = ExpressIndexed(expr->v.Subscript.value);
 			const char* indexType = IndexedTypeName(value, index);
-			::snprintf(buffer, 1024, "hybpython::index_helper<%s, %s, %s>::get(%s, %s)",
+			buffer.format("hybpython::index_helper<%s, %s, %s>::get(%s, %s)",
 				value._type->_name.c_str(), index._type->_name.c_str(), indexType, 
 				value._value.c_str(), index._value.c_str());
-			return TypedExpression::Build(HybType::forge(indexType), buffer);
+			return TypedExpression::Build(HybType::forge(indexType), buffer.c_str());
 		}
 		else if (index._type->IsString())
 		{
@@ -1874,8 +1898,8 @@ template <> TypedExpression Transcoder::Express < _expr_kind::Subscript_kind >(e
 			std::string attrname = index._value;
 			attrname = attrname.substr(1, attrname.length() - 2);
 			HybType* attrtype = GetAttributeType(value._type, attrname);
-			::snprintf(buffer, 1024, "%s . get_attribute < %s > ( \"%s\" )", value._value.c_str(), attrtype->_name.c_str(), attrname.c_str());
-			return TypedExpression::Build(attrtype, buffer);
+			buffer.format("%s . get_attribute < %s > ( \"%s\" )", value._value.c_str(), attrtype->_name.c_str(), attrname.c_str());
+			return TypedExpression::Build(attrtype, buffer.c_str());
 		}
 		else
 			ThrowNotImplemented(std::string("subscript index of type ") + index._type->_name);
@@ -1974,7 +1998,7 @@ static const char* BinaryFunctorFor(operator_ty op, const char* which)
 
 template <> TypedExpression Transcoder::Express < _expr_kind::BinOp_kind >(expr_ty expr)
 {
-	char buffer[1024];
+	stringbuffer buffer;
 
 	TypedExpression left = Express(expr->v.BinOp.left);
 	TypedExpression right = Express(expr->v.BinOp.right);
@@ -1986,8 +2010,8 @@ template <> TypedExpression Transcoder::Express < _expr_kind::BinOp_kind >(expr_
 
 	std::string st = "<" + left._type->_name + "," + right._type->_name + "," + inferred->_name + ">" ;
 
-	::snprintf(buffer, 1024, "hybpython::binary_op <%s %s>::eval <> ( %s , %s )", S_BINARY_OPERATOR_FUNCTORS[expr->v.BinOp.op], st.c_str(), left._value.c_str(), right._value.c_str());
-	return TypedExpression::Build(inferred, buffer);
+	buffer.format("hybpython::binary_op <%s %s>::eval <> ( %s , %s )", S_BINARY_OPERATOR_FUNCTORS[expr->v.BinOp.op], st.c_str(), left._value.c_str(), right._value.c_str());
+	return TypedExpression::Build(inferred, buffer.c_str());
 }
 
 
@@ -2001,23 +2025,23 @@ template <> TypedExpression Transcoder::Express < _expr_kind::UnaryOp_kind >(exp
 		case unaryop_ty::USub:
 			{
 				TypedExpression arg = Express(operand);
-				char buffer[1024];
-				::snprintf(buffer, 1024, "hybpython::unary_op < hybpython::unaryops::minus < %s > >::eval <> ( %s )", arg._type->_name.c_str(), arg._value.c_str());
-				return TypedExpression::Build(arg._type, buffer);
+				stringbuffer buffer;
+				buffer.format("hybpython::unary_op < hybpython::unaryops::minus < %s > >::eval <> ( %s )", arg._type->_name.c_str(), arg._value.c_str());
+				return TypedExpression::Build(arg._type, buffer.c_str());
 			}
 		case unaryop_ty::Invert:
 			{
 				TypedExpression arg = Express(operand);
-				char buffer[1024];
-				::snprintf(buffer, 1024, "hybpython::unary_op < hybpython::unaryops::invert < %s > >::eval <> ( %s )", arg._type->_name.c_str(), arg._value.c_str());
-				return TypedExpression::Build(arg._type, buffer);
+				stringbuffer buffer;
+				buffer.format("hybpython::unary_op < hybpython::unaryops::invert < %s > >::eval <> ( %s )", arg._type->_name.c_str(), arg._value.c_str());
+				return TypedExpression::Build(arg._type, buffer.c_str());
 			}
 		case unaryop_ty::Not:
 			{
 				TypedExpression arg = Express(operand);
-				char buffer[1024];
-				::snprintf(buffer, 1024, "hybpython::unary_op < hybpython::unaryops::not_op < %s > >::eval <> ( %s )", arg._type->_name.c_str(), arg._value.c_str());
-				return TypedExpression::Build(HybType::builtin<bool>(), buffer);
+				stringbuffer buffer;
+				buffer.format("hybpython::unary_op < hybpython::unaryops::not_op < %s > >::eval <> ( %s )", arg._type->_name.c_str(), arg._value.c_str());
+				return TypedExpression::Build(HybType::builtin<bool>(), buffer.c_str());
 			}
 		default:
 			ThrowNotImplemented();
@@ -2034,7 +2058,7 @@ template <> TypedExpression Transcoder::Express < _expr_kind::UnaryOp_kind >(exp
 // call site uses for an argument.
 TypedExpression Transcoder::ExpressSequenceLiteral(expr_ty expr, LinePrinterCallback cb)
 {
-	char buffer[1024];
+	stringbuffer buffer;
 
 	const bool istuple = (expr->kind == _expr_kind::Tuple_kind);
 	asdl_seq* elts = istuple ? expr->v.Tuple.elts : expr->v.List.elts;
@@ -2053,13 +2077,13 @@ TypedExpression Transcoder::ExpressSequenceLiteral(expr_ty expr, LinePrinterCall
 		// In the thread's arena: a thing points at device memory only. The
 		// cells, then the pylist view over them (pylist_literal's layout).
 		const unsigned at = TakeArena(_threadArena, (unsigned)(24 * n + 16));
-		::snprintf(buffer, 1024, "hyb_global hybpython::pylist_literal<%d>& %s = "
+		buffer.format("hyb_global hybpython::pylist_literal<%d>& %s = "
 			"hybpy_thread_slot<hybpython::pylist_literal<%d>>(%s, %u); %s.init();",
 			n, name, n, _dialect->contextArgument, at, name);
 	}
 	else
-		::snprintf(buffer, 1024, "hybpython::pylist_literal<%d> %s;", n, name);
-	cb(_handle, buffer);
+		buffer.format("hybpython::pylist_literal<%d> %s;", n, name);
+	cb(_handle, buffer.c_str());
 
 	HybType* thingtype = HybType::getthing();
 	for (int k = 0; k < n; ++k)
@@ -2069,12 +2093,12 @@ TypedExpression Transcoder::ExpressSequenceLiteral(expr_ty expr, LinePrinterCall
 		if (e._type->_name != thingtype->_name)
 			value = "hybpython::cast<" + thingtype->_name + "," + e._type->_name +
 				">::from (" + value + ")";
-		::snprintf(buffer, 1024, "%s.put(%d, %s);", name, k, value.c_str());
-		cb(_handle, buffer);
+		buffer.format("%s.put(%d, %s);", name, k, value.c_str());
+		cb(_handle, buffer.c_str());
 	}
 
-	::snprintf(buffer, 1024, "%s.%s()", name, istuple ? "as_tuple" : "as_list");
-	return TypedExpression::Build(thingtype, buffer);
+	buffer.format("%s.%s()", name, istuple ? "as_tuple" : "as_list");
+	return TypedExpression::Build(thingtype, buffer.c_str());
 }
 
 // Both of these exist to say where a literal is allowed, rather than to let the
@@ -2101,7 +2125,7 @@ template <> TypedExpression Transcoder::Express<_expr_kind::Tuple_kind>(expr_ty 
 // of them in generated code where nobody would find them again.
 TypedExpression Transcoder::ExpressSliceBinding(expr_ty expr, LinePrinterCallback cb)
 {
-	char buffer[2048];
+	stringbuffer buffer;
 
 	slice_ty slice = expr->v.Subscript.slice;
 	TypedExpression ar = Express(expr->v.Subscript.value);
@@ -2133,15 +2157,15 @@ TypedExpression Transcoder::ExpressSliceBinding(expr_ty expr, LinePrinterCallbac
 		cb(_handle, ArenaView(name).c_str());
 		declared = name;
 	}
-	::snprintf(buffer, 2048, "%s = hybpython::npview1d::of_slice(%s, %s, %s, %s, %s, %s);",
+	buffer.format("%s = hybpython::npview1d::of_slice(%s, %s, %s, %s, %s, %s);",
 		declared.c_str(), ar._value.c_str(),
 		bounds[0].c_str(), (slice->v.Slice.lower != nullptr) ? "true" : "false",
 		bounds[1].c_str(), (slice->v.Slice.upper != nullptr) ? "true" : "false",
 		bounds[2].c_str());
-	cb(_handle, buffer);
+	cb(_handle, buffer.c_str());
 
-	::snprintf(buffer, 2048, "%s.as_thing()", name);
-	return TypedExpression::Build(HybType::getthing(), buffer);
+	buffer.format("%s.as_thing()", name);
+	return TypedExpression::Build(HybType::getthing(), buffer.c_str());
 }
 
 // f = lambda v: v * 2.0, inside a kernel.
@@ -2277,7 +2301,7 @@ TypedExpression Transcoder::Express(slice_ty slice)
 
 HybridPythonResult Transcoder::ExpressForIterator(expr_ty target, expr_ty iter)
 {
-	static char buffer[1024];
+	stringbuffer buffer;
 
 	if (target->kind != _expr_kind::Name_kind)
 	{
@@ -2333,11 +2357,11 @@ HybridPythonResult Transcoder::ExpressForIterator(expr_ty target, expr_ty iter)
 	if (args->size == 1)
 	{
 		TypedExpression size = Express((expr_ty)(iter->v.Call.args->elements[0]));
-		::snprintf(buffer, 1024, "for ( %s  %s = hybpython::cast <%s,hybpython::pylong>::from(0) ; %s < hybpython::cast <%s,%s>::from ( %s ) ; ++ %s )", iterType->_name.c_str(), itname, iterType->_name.c_str(), itname, iterType->_name.c_str(), size._type->_name.c_str(), size._value.c_str(), itname);
+		buffer.format("for ( %s  %s = hybpython::cast <%s,hybpython::pylong>::from(0) ; %s < hybpython::cast <%s,%s>::from ( %s ) ; ++ %s )", iterType->_name.c_str(), itname, iterType->_name.c_str(), itname, iterType->_name.c_str(), size._type->_name.c_str(), size._value.c_str(), itname);
 
 		DefineSymbol(itname, iterType);
 		
-		_kernelsPrinterCallback(_handle, buffer);
+		_kernelsPrinterCallback(_handle, buffer.c_str());
 
 		return HybridPythonResult::SUCCESS;
 	}
@@ -2350,20 +2374,20 @@ HybridPythonResult Transcoder::ExpressForIterator(expr_ty target, expr_ty iter)
 
 		DefineSymbol(itname, iterType);
 
-		int offset = ::snprintf(buffer, 1024, "for ( %s %s = ", iterType->_name.c_str(), itname);
+		buffer.format("for ( %s %s = ", iterType->_name.c_str(), itname);
 		if (start._type != iterType)
-			offset += ::snprintf(buffer + offset, 1024 - offset, "hybpython::cast <%s,%s>::from (%s)", iterType->_name.c_str(), start._type->_name.c_str(), start._value.c_str());
+			buffer.printf("hybpython::cast <%s,%s>::from (%s)", iterType->_name.c_str(), start._type->_name.c_str(), start._value.c_str());
 		else
-			offset += ::snprintf(buffer + offset, 1024 - offset, "%s", start._value.c_str());
-		offset += ::snprintf(buffer + offset, 1024 - offset, " ; %s < ", itname);
+			buffer.printf("%s", start._value.c_str());
+		buffer.printf(" ; %s < ", itname);
 		if (upper._type != iterType)
-			offset += ::snprintf(buffer + offset, 1024 - offset, "hybpython::cast <%s,%s>::from (%s)", iterType->_name.c_str(), upper._type->_name.c_str(), upper._value.c_str());
+			buffer.printf("hybpython::cast <%s,%s>::from (%s)", iterType->_name.c_str(), upper._type->_name.c_str(), upper._value.c_str());
 		else
-			offset += ::snprintf(buffer + offset, 1024 - offset, "(%s)", upper._value.c_str());
-		offset += ::snprintf(buffer + offset, 1024 - offset, " ; ++ %s ", itname);
-		offset += ::snprintf(buffer + offset, 1024 - offset, " ) ");
+			buffer.printf("(%s)", upper._value.c_str());
+		buffer.printf(" ; ++ %s ", itname);
+		buffer.write(" ) ");
 
-		_kernelsPrinterCallback(_handle, buffer);
+		_kernelsPrinterCallback(_handle, buffer.c_str());
 
 		return HybridPythonResult::SUCCESS;
 	}
@@ -2379,24 +2403,24 @@ HybridPythonResult Transcoder::ExpressForIterator(expr_ty target, expr_ty iter)
 
 		DefineSymbol(itname, iterType);
 
-		int offset = ::snprintf(buffer, 1024, "for ( %s %s = ", iterType->_name.c_str(), itname);
+		buffer.format("for ( %s %s = ", iterType->_name.c_str(), itname);
 		if (start._type != iterType)
-			offset += ::snprintf(buffer + offset, 1024 - offset, "hybpython::cast <%s,%s>::from (%s)", iterType->_name.c_str(), start._type->_name.c_str(), start._value.c_str());
+			buffer.printf("hybpython::cast <%s,%s>::from (%s)", iterType->_name.c_str(), start._type->_name.c_str(), start._value.c_str());
 		else
-			offset += ::snprintf(buffer + offset, 1024 - offset, "%s", start._value.c_str());
-		offset += ::snprintf(buffer + offset, 1024 - offset, " ; %s < ", itname);
+			buffer.printf("%s", start._value.c_str());
+		buffer.printf(" ; %s < ", itname);
 		if (upper._type != iterType)
-			offset += ::snprintf(buffer + offset, 1024 - offset, "hybpython::cast <%s,%s>::from (%s)", iterType->_name.c_str(), upper._type->_name.c_str(), upper._value.c_str());
+			buffer.printf("hybpython::cast <%s,%s>::from (%s)", iterType->_name.c_str(), upper._type->_name.c_str(), upper._value.c_str());
 		else
-			offset += ::snprintf(buffer + offset, 1024 - offset, "(%s)", upper._value.c_str());
-		offset += ::snprintf(buffer + offset, 1024 - offset, " ; %s += ", itname);
+			buffer.printf("(%s)", upper._value.c_str());
+		buffer.printf(" ; %s += ", itname);
 		if (step._type != iterType)
-			offset += ::snprintf(buffer + offset, 1024 - offset, "hybpython::cast <%s,%s>::from (%s)", iterType->_name.c_str(), step._type->_name.c_str(), step._value.c_str());
+			buffer.printf("hybpython::cast <%s,%s>::from (%s)", iterType->_name.c_str(), step._type->_name.c_str(), step._value.c_str());
 		else
-			offset += ::snprintf(buffer + offset, 1024 - offset, "(%s)", step._value.c_str());
-		offset += ::snprintf(buffer + offset, 1024 - offset, " ) ");
+			buffer.printf("(%s)", step._value.c_str());
+		buffer.write(" ) ");
 
-		_kernelsPrinterCallback(_handle, buffer);
+		_kernelsPrinterCallback(_handle, buffer.c_str());
 
 		return HybridPythonResult::SUCCESS;
 	}
@@ -2408,7 +2432,7 @@ HybridPythonResult Transcoder::ExpressForIterator(expr_ty target, expr_ty iter)
 
 HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb)
 {
-	char buffer[1024];
+	stringbuffer buffer;
 	try
 	{
 		switch (statement->kind)
@@ -2418,15 +2442,15 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 				auto value = statement->v.Return.value;
 				if (value != nullptr) {
 					TypedExpression te = Express(statement->v.Return.value);
-					::snprintf(buffer, 1024, "return hybpython::cast <return_t,%s>::from (%s) ;", te._type->_name.c_str(), te._value.c_str());
+					buffer.format("return hybpython::cast <return_t,%s>::from (%s) ;", te._type->_name.c_str(), te._value.c_str());
 					if (_returnStatementCallback != nullptr)
 						_returnStatementCallback(_handle, te._type->_name.c_str());
 				}
 				else {
-					::snprintf(buffer, 1024, "return;");
+					buffer.assign("return;");
 				}
 
-				cb(_handle, buffer);
+				cb(_handle, buffer.c_str());
 				
 				// NEED TO STORE THE RETURN TYPE !
 				// auto fdef = statement->v.FunctionDef;
@@ -2437,9 +2461,9 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 			{
 				TypedExpression te = Express(statement->v.Expr.value);
 
-				::snprintf(buffer, 1024, "%s ;", te._value.c_str());
+				buffer.format("%s ;", te._value.c_str());
 
-				cb(_handle, buffer);
+				cb(_handle, buffer.c_str());
 			}
 			return HybridPythonResult::SUCCESS;
 		case _stmt_kind::Assign_kind:
@@ -2476,6 +2500,9 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 					// only assignment form where that store and the variable it
 					// is bound to end up in the same scope.
 					TypedExpression rht;
+					// Those three declare their store beside the variable,
+					// so the variable is declared where it stands, with it.
+					bool withstore = true;
 					if (IsSharedAllocation(source))
 						// __shared__ is a declaration, so this is the only
 						// place it can be written at all.
@@ -2488,7 +2515,10 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 						(source->v.Subscript.slice->kind == _slice_kind::Slice_kind))
 						rht = ExpressSliceBinding(source, cb);
 					else
+					{
 						rht = Express(source);
+						withstore = false;
+					}
 					// A typed array is declared under that type and held in a
 					// thing; see HybType::typedarray. Only shared() answers one.
 					HybType* declaredtype = rht._type;
@@ -2516,8 +2546,13 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 					{
 						// define symbol
 						DefineSymbol(assignTarget, declaredtype);
-						::snprintf(buffer, 1024, "%s %s = %s;", LocalTypeName(rht._type).c_str(), assignTarget.c_str(), rht._value.c_str());
-						cb(_handle, buffer);
+						if (withstore)
+						{
+							buffer.format("%s %s = %s;", LocalTypeName(rht._type).c_str(), assignTarget.c_str(), rht._value.c_str());
+							cb(_handle, buffer.c_str());
+						}
+						else
+							BindLocal(LocalTypeName(rht._type), assignTarget, rht._value, cb);
 					}
 					else {
 						// Python rebinds a name; C++ assigns into a variable whose
@@ -2538,8 +2573,8 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 						if ((targettype != nullptr) && (targettype->_name != rht._type->_name))
 							rht._value = "hybpython::cast<" + targettype->_name + "," +
 								rht._type->_name + ">::from (" + rht._value + ")";
-						::snprintf(buffer, 1024, "%s = %s;", assignTarget.c_str(), rht._value.c_str());
-						cb(_handle, buffer);
+						buffer.format("%s = %s;", assignTarget.c_str(), rht._value.c_str());
+						cb(_handle, buffer.c_str());
 					}
 
 					return HybridPythonResult::SUCCESS;
@@ -2552,8 +2587,8 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 
 					HybType* attributeSetterType = GetAttributeSetterType(value._type, attribute, rht._type);
 
-					::snprintf(buffer, 1024, "%s.set_attribute<%s>(\"%s\", %s);", value._value.c_str(), attributeSetterType->_name.c_str(), attribute.c_str(), rht._value.c_str());
-					cb(_handle, buffer);
+					buffer.format("%s.set_attribute<%s>(\"%s\", %s);", value._value.c_str(), attributeSetterType->_name.c_str(), attribute.c_str(), rht._value.c_str());
+					cb(_handle, buffer.c_str());
 
 					return HybridPythonResult::SUCCESS;
 				}
@@ -2593,9 +2628,9 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 						TypedExpression rhs = Express((expr_ty)(values_t->elements[k]));
 						char tmpname[128];
 						::snprintf(tmpname, 128, "__hyb_unpack_%d_%d", statement->lineno, k);
-						::snprintf(buffer, 1024, "%s %s = %s;",
+						buffer.format("%s %s = %s;",
 							LocalTypeName(rhs._type).c_str(), tmpname, rhs._value.c_str());
-						cb(_handle, buffer);
+						cb(_handle, buffer.c_str());
 						temps.push_back(tmpname);
 						types.push_back(rhs._type);
 					}
@@ -2609,14 +2644,15 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 						{
 							DefineSymbol(name, types[k]);
 							if (!found)
-								::snprintf(buffer, 1024, "%s %s = %s;",
-									LocalTypeName(types[k]).c_str(), name.c_str(), temps[k].c_str());
-							else
-								::snprintf(buffer, 1024, "%s = %s;", name.c_str(), temps[k].c_str());
+							{
+								BindLocal(LocalTypeName(types[k]), name, temps[k], cb);
+								continue;
+							}
+							buffer.format("%s = %s;", name.c_str(), temps[k].c_str());
 						}
 						else
-							::snprintf(buffer, 1024, "%s = %s;", name.c_str(), temps[k].c_str());
-						cb(_handle, buffer);
+							buffer.format("%s = %s;", name.c_str(), temps[k].c_str());
+						cb(_handle, buffer.c_str());
 					}
 
 					return HybridPythonResult::SUCCESS;
@@ -2635,12 +2671,12 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 						JoinAxes(idx, &itypes, &ivalues);
 						TypedExpression rht = Express(statement->v.Assign.value);
 
-						::snprintf(buffer, 1024,
+						buffer.format(
 							"hybpython::indexn_helper<%s, %s, %s>::set(%s, %s, %s);",
 							ar._type->_name.c_str(), rht._type->_name.c_str(),
 							itypes.c_str(),
 							ar._value.c_str(), rht._value.c_str(), ivalues.c_str());
-						cb(_handle, buffer);
+						cb(_handle, buffer.c_str());
 
 						return HybridPythonResult::SUCCESS;
 					}
@@ -2659,10 +2695,10 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 					CheckIndexType(slice);
 					TypedExpression rht = Express(statement->v.Assign.value);
 
-					::snprintf(buffer, 1024, "hybpython::index_helper<%s, %s, %s>::set(%s, %s, %s);",
+					buffer.format("hybpython::index_helper<%s, %s, %s>::set(%s, %s, %s);",
 						ar._type->_name.c_str(), slice._type->_name.c_str(), rht._type->_name.c_str(),
 						ar._value.c_str(), slice._value.c_str(), rht._value.c_str());
-					cb(_handle, buffer);
+					cb(_handle, buffer.c_str());
 
 					return HybridPythonResult::SUCCESS;
 				}
@@ -2692,8 +2728,8 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 
 						HybType* addType = InferType((InferenceKind)((int)(InferenceKind::OPERATOR_TY_OFFSET) + op), lht._type, rht._type);
 						std::string op_template = "<" + lht._type->_name + ", " + rht._type->_name + ", " + addType->_name + ">";
-						::snprintf(buffer, 1024, "%s.set_attribute<%s>(\"%s\", hybpython::binary_op <%s%s>::eval <> (%s , %s));", value._value.c_str(), attributeSetterType->_name.c_str(), attribute.c_str(), st_op.c_str(), op_template.c_str(), lht._value.c_str(), rht._value.c_str());
-						cb(_handle, buffer);
+						buffer.format("%s.set_attribute<%s>(\"%s\", hybpython::binary_op <%s%s>::eval <> (%s , %s));", value._value.c_str(), attributeSetterType->_name.c_str(), attribute.c_str(), st_op.c_str(), op_template.c_str(), lht._value.c_str(), rht._value.c_str());
+						cb(_handle, buffer.c_str());
 						return HybridPythonResult::SUCCESS;
 					}
 					case _expr_kind::Name_kind:
@@ -2714,8 +2750,8 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 						std::string st_op = functor;
 						st_op += "<" + lht._type->_name + ", " + rht._type->_name +
 							", " + inferred->_name + ">";
-						::snprintf(buffer, 1024, "hybpython::assign_op<%s>::eval<%s, %s>(%s, %s);", st_op.c_str(), lht._type->_name.c_str(), rht._type->_name.c_str(), lht._value.c_str(), rht._value.c_str());
-						cb(_handle, buffer);
+						buffer.format("hybpython::assign_op<%s>::eval<%s, %s>(%s, %s);", st_op.c_str(), lht._type->_name.c_str(), rht._type->_name.c_str(), lht._value.c_str(), rht._value.c_str());
+						cb(_handle, buffer.c_str());
 						return HybridPythonResult::SUCCESS;
 					}
 					case _expr_kind::Subscript_kind:
@@ -2734,11 +2770,11 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 						// expect a thing.
 						HybType* elementtype = GetElementType(ar._type);
 
-						::snprintf(buffer, 1024, "hybpython::index_helper<%s, %s, %s>::get( %s , %s )",
+						buffer.format("hybpython::index_helper<%s, %s, %s>::get( %s , %s )",
 							ar._type->_name.c_str(), slice._type->_name.c_str(), elementtype->_name.c_str(),
 							ar._value.c_str(), slice._value.c_str());
 
-						TypedExpression getindex = TypedExpression::Build(elementtype, buffer);
+						TypedExpression getindex = TypedExpression::Build(elementtype, buffer.c_str());
 
 						HybType* inferred = InferType((InferenceKind)((int)(InferenceKind::OPERATOR_TY_OFFSET) + op), getindex._type, rht._type);
 
@@ -2750,13 +2786,13 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 						// inferred type -- not of the right-hand side's. With
 						// rht's type here, out[0] += 3.0 declared the cell a
 						// double and handed it the thing that add returns.
-						::snprintf(buffer, 1024, "hybpython::index_helper < %s , %s , %s >::set ( %s , %s , hybpython::binary_op <%s %s>::eval <> (%s , %s) ) ;",
+						buffer.format("hybpython::index_helper < %s , %s , %s >::set ( %s , %s , hybpython::binary_op <%s %s>::eval <> (%s , %s) ) ;",
 							ar._type->_name.c_str(), slice._type->_name.c_str(), inferred->_name.c_str(),
 							ar._value.c_str(), slice._value.c_str(),
 
 							functor, st.c_str(),
 							getindex._value.c_str(), rht._value.c_str());
-						cb(_handle, buffer);
+						cb(_handle, buffer.c_str());
 
 						return HybridPythonResult::SUCCESS;
 					}
@@ -2770,8 +2806,9 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 				asdl_seq* body = statement->v.If.body;
                 asdl_seq* orelse = statement->v.If.orelse;
 				//asdl_seq* orelse = statement->v.If.orelse; // TODO: else if
-				::snprintf(buffer, 1024, "if (%s) {", Express(test)._value.c_str());
-				cb(_handle, buffer);
+				buffer.format("if (%s) {", Express(test)._value.c_str());
+				cb(_handle, buffer.c_str());
+				NestedBlock nested(this);
 				for (int k = 0; k < body->size; ++k) {
 					Express((stmt_ty)body->elements[k], cb);
 				}
@@ -2803,6 +2840,7 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 				ExpressForIterator(target, iter);
 				cb(_handle, "{");
 
+				NestedBlock nested(this);
 				for (int k = 0; k < statement->v.For.body->size; ++k)
 				{
 					Express((stmt_ty)(statement->v.For.body->elements[k]), cb);
@@ -2824,9 +2862,10 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 					return HybridPythonResult::NOT_IMPLEMENTED;
 
 				TypedExpression ttest = Express(test);
-				::snprintf(buffer, 1024, "while (%s) {", ttest._value.c_str());
-				cb(_handle, buffer);
+				buffer.format("while (%s) {", ttest._value.c_str());
+				cb(_handle, buffer.c_str());
 
+				NestedBlock nested(this);
 				for (int k = 0; k < body->size; ++k)
 				{
 					Express((stmt_ty)(body->elements[k]), cb);
@@ -2867,20 +2906,22 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 					DefineSymbol(argName.c_str(), argType);
 				}
 
-				int offset = ::snprintf(buffer, 1024, "hyb_device %s %s (", returnTypeName.c_str(), name.c_str());
+				buffer.format("hyb_device %s %s (", returnTypeName.c_str(), name.c_str());
 
 				for (int k = 0; k < argcount; ++k)
 				{
-					offset += ::snprintf(buffer + offset, 1024 - offset, "%s %s", argTypes[k], argNames[k].c_str());
+					buffer.printf("%s %s", argTypes[k], argNames[k].c_str());
 					if (k < argcount - 1)
-						offset += ::snprintf(buffer + offset, 1024 - offset, ", ");
+						buffer.write(", ");
 				}
-				offset += ::snprintf(buffer + offset, 1024 - offset, ")");
+				buffer.write(")");
 
-				::snprintf(buffer + offset, 1024 - offset, ";");
-				_funcDeclPrinterCallback(_handle, buffer);
-				::snprintf(buffer + offset, 1024 - offset, " { ");
-				_funcBodyPrinterCallback(_handle, buffer);
+				const size_t signature = buffer.size();
+				buffer.write(";");
+				_funcDeclPrinterCallback(_handle, buffer.c_str());
+				buffer.truncate(signature);
+				buffer.write(" { ");
+				_funcBodyPrinterCallback(_handle, buffer.c_str());
 
 				_defineFunctionReturnCallback(_handle, name.c_str(), argcount, argcount > 0 ? &(argTypes[0]) : nullptr, returnTypeName.c_str());
 
@@ -2899,8 +2940,7 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 				expr_ty test = statement->v.Assert.test;
 				TypedExpression te = Express(statement->v.Assert.test);
 				// An AssertionError like any other raise, with the assert's
-				// own message when it is a string literal. Built as a string:
-				// the test can be longer than the 1024-byte buffer.
+				// own message when it is a string literal.
 				std::string message;
 				expr_ty msg = statement->v.Assert.msg;
 				if ((msg != nullptr) && (msg->kind == _expr_kind::Str_kind))
@@ -2980,25 +3020,20 @@ HybridPythonResult Transcoder::Express(stmt_ty statement, LinePrinterCallback cb
 
 				DefineSymbol(name, declared);
 
+				// A bare `x: int` binds nothing in Python -- it only records the
+				// annotation -- but the declaration is what C++ needs, and the
+				// symbol is now in scope for the assignment that follows.
 				if (value == nullptr)
-				{
-					// A bare `x: int` binds nothing in Python -- it only records
-					// the annotation -- but the declaration is what C++ needs, and
-					// the symbol is now in scope for the assignment that follows.
-					::snprintf(buffer, 1024, "%s %s;", declared->_name.c_str(), name.c_str());
-				}
+					BindLocal(declared->_name, name, "", cb);
 				else
 				{
 					TypedExpression rht = Express(value);
 					if (rht._type->_name == declared->_name)
-						::snprintf(buffer, 1024, "%s %s = %s;",
-							LocalTypeName(declared).c_str(), name.c_str(), rht._value.c_str());
+						BindLocal(LocalTypeName(declared), name, rht._value, cb);
 					else
-						::snprintf(buffer, 1024, "%s %s = hybpython::cast <%s,%s>::from (%s);",
-							declared->_name.c_str(), name.c_str(),
-							declared->_name.c_str(), rht._type->_name.c_str(), rht._value.c_str());
+						BindLocal(declared->_name, name, "hybpython::cast <" + declared->_name +
+							"," + rht._type->_name + ">::from (" + rht._value + ")", cb);
 				}
-				cb(_handle, buffer);
 			}
 			return HybridPythonResult::SUCCESS;
 		default:

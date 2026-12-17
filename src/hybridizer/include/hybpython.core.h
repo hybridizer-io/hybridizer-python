@@ -1931,6 +1931,44 @@ namespace hybridizer
 				numpyndarraydtype(ar._type), cast<double, value_t>::from(v));
 		}
 
+		// A prange triangle numbered point by point: row r holds
+		// first + growth * r points and has before(r) points ahead of it.
+		// @parallel sizes each launch so that rows times the longest row is
+		// below 2**31, so every product here fits an int, which is native on
+		// every target where 64-bit integers and doubles may not be.
+		hyb_inline hyb_hd int triangle_before(int first, int growth, int row)
+		{
+			// growth * (row - 1) * row is even, so the division is exact.
+			return row * first + growth * (row - 1) * row / 2;
+		}
+
+		// The row of a point: a float root of the quadratic, then exact
+		// integer steps to before(row) <= point < before(row + 1).
+		template <typename point_t>
+		hyb_inline hyb_hd int triangle_row(int first, int growth, point_t point, int rows)
+		{
+			const int k = (int)cast<pylong, point_t>::from(point);
+			const float twice = 2.0f * (float)first - (float)growth;
+			float square = twice * twice + 8.0f * (float)growth * (float)k;
+			if (!(square > 0.0f)) square = 0.0f;
+			const float root = HYBPY_SQRTF(square);
+			// twice <= 0 only when growth >= 2 * first > 0.
+			const float estimate = (twice > 0.0f) ? 4.0f * (float)k / (twice + root)
+				: (root - twice) / (2.0f * (float)growth);
+			int row = (estimate < (float)rows) ? (int)estimate : rows - 1;
+			int before = triangle_before(first, growth, row);
+			while (before > k) { --row; before -= first + growth * row; }
+			int length = first + growth * row;
+			while (k - before >= length) { before += length; ++row; length = first + growth * row; }
+			return row;
+		}
+
+		template <typename point_t>
+		hyb_inline hyb_hd int triangle_offset(int first, int growth, point_t point, int row)
+		{
+			return (int)cast<pylong, point_t>::from(point) - triangle_before(first, growth, row);
+		}
+
 		#pragma endregion
 
 		template <typename array_t, typename index_t, typename value_t>

@@ -45,6 +45,7 @@ PYTHONPATH=src HYBRIDIZER_BACKEND=python python tests/python/python_backend.py
 PYTHONPATH=src HYBRIDIZER_BACKEND=python python tests/gpu/coverage.py
 PYTHONPATH=src HYBRIDIZER_BACKEND=python python tests/gpu/gpu_endtoend.py
 PYTHONPATH=src HYBRIDIZER_BACKEND=python python samples/run_all.py
+PYTHONPATH=src HYBRIDIZER_BACKEND=python python tests/docs/docs_check.py
 ```
 
 The tests that need a GPU run on the maintainers' machines, not on pull
@@ -84,6 +85,25 @@ python samples/run_all.py                                # any GPU
 - **User-visible changes go in [CHANGELOG.md](CHANGELOG.md)**, under
   *Unreleased*.
 
+## Documentation
+
+The user documentation is in [docs/site](docs/site), one Markdown page per
+topic, and is published on
+[docs.hybridizer.io/python](https://docs.hybridizer.io/python/overview) as it
+is at the newest release tag: what the site shows is what PyPI installs. A
+change that users see updates its page in the same pull request; it goes
+online with the next release, not before.
+
+- Keep each page's front matter: `id` is the file name (it makes the URL),
+  `sidebar_position` its place in the menu.
+- Link to another page of docs/site as `./backends#metal-and-precision`, to a
+  page of the C# documentation as `/platforms/metal`.
+- A python block that imports hybridizer and elides nothing (`...`) is run as
+  a program by `tests/docs/docs_check.py`, under the python backend: keep
+  such examples complete, or elide on purpose.
+
+`docs/architecture.md` is for contributors and is not published.
+
 ## Style
 
 No formatter is enforced. Follow the code around the change: tabs in the C++
@@ -91,10 +111,18 @@ of `native/`, PEP 8 in the Python. The runtime headers in
 `src/hybridizer/include` keep their line endings (`.gitattributes`); do not
 let an editor convert them.
 
-Commit subjects are a sentence saying what the change does for its user, in
+## How a pull request is merged
+
+A pull request is squash merged: its commits become one commit on `main`,
+whose subject is the pull request's title and whose body is its description.
+You need not tidy the history of your branch -- fix-ups and merges from
+`main` are fine -- but write the title and the description as that commit's
+message. The title is a sentence saying what the change does for its user, in
 the imperative ("Keep an array on the device across launches, so a kernel run
-many times stops paying for its transfers"), and the body says why. One
-logical change per commit.
+many times stops paying for its transfers"), and the description says why.
+
+One logical change per pull request: two unrelated changes go in two pull
+requests. A pull request needs the CI checks green before it can be merged.
 
 ## License
 

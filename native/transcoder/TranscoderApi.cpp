@@ -47,7 +47,17 @@ extern "C" __declspec(dllexport) void _cdecl HybridPython_DestroyHybridizer(
 extern "C" __declspec(dllexport) HybridPythonResult _cdecl HybridPython_ExpressStatement(
 	Transcoder* hyb, stmt_ty statement)
 {
+	hyb->_hoisted.clear();
+	hyb->_blockDepth = 0;
 	return hyb->Express(statement, hyb->_kernelsPrinterCallback);
+}
+
+extern "C" __declspec(dllexport) std::vector<std::string> _cdecl HybridPython_TakeHoistedDeclarations(
+	Transcoder* hyb)
+{
+	std::vector<std::string> hoisted;
+	hoisted.swap(hyb->_hoisted);
+	return hoisted;
 }
 
 extern "C" __declspec(dllexport) std::string _cdecl HybridPython_ExpressExpression(

@@ -1,27 +1,27 @@
 # (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Blur a greyscale image with a (2r+1) x (2r+1) box filter.
 
-A stencil: every output pixel reads a neighbourhood of input pixels. Shows a
-2D grid over a 2D array, nested loops with range() over negative offsets,
-bounds handled by clamping, and min()/max() on the device.
+The two nested prange loops distribute the pixels in a single 2D launch.
+Each pixel visits its neighbours in order with range, clamping coordinates
+at the image boundary with min and max.
 """
 
 import os
 import sys
+import time
 
 import numpy
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, report, show_source  # noqa: E402
+from common import report, show_source  # noqa: E402
 
-from hybridizer import blockDim, blockIdx, gridDim, threadIdx  # noqa: E402
+from hybridizer import parallel, prange  # noqa: E402
 
 
-def box_blur(width, height, radius, src, dst):
-    y = threadIdx.y + blockIdx.y * blockDim.y
-    while y < height:
-        x = threadIdx.x + blockIdx.x * blockDim.x
-        while x < width:
+@parallel
+def box_blur(width: int, height: int, radius, src, dst):
+    for y in prange(height):
+        for x in prange(width):
             acc = 0.0
             for dy in range(-radius, radius + 1):
                 # Clamp to the edge: pixels outside the image repeat the border.
@@ -31,8 +31,6 @@ def box_blur(width, height, radius, src, dst):
                     acc += src[yy, xx]
             side = 2 * radius + 1
             dst[y, x] = acc / (side * side)
-            x += blockDim.x * gridDim.x
-        y += blockDim.y * gridDim.y
 
 
 def reference(src, radius):
@@ -50,14 +48,15 @@ def main():
     src = numpy.random.default_rng(4).random((height, width))
     dst = numpy.zeros_like(src)
 
-    k = Kernel(box_blur)
-    seconds = k.launch(grid=(64, 64), block=(16, 16),
-                       args=(width, height, radius, src, dst))
+    box_blur.prepare()
+    start = time.perf_counter()
+    box_blur(width, height, radius, src, dst)
+    seconds = time.perf_counter() - start
 
     err = float(numpy.max(numpy.abs(dst - reference(src, radius))))
     report("box_blur", err < 1e-12, "%dx%d, radius %d, max |err| %.2g, %.1f ms"
            % (width, height, radius, err, seconds * 1e3))
-    show_source(k)
+    show_source(box_blur)
 
 
 if __name__ == "__main__":

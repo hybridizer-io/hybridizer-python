@@ -11,16 +11,14 @@ import os
 import statistics
 import sys
 import time
-from concurrent.futures import ProcessPoolExecutor
-from multiprocessing import get_context
 
 import numpy
 from numpy.typing import NDArray
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, init, report, show_source  # noqa: E402
+from common import CpuPool, init, report, show_source, tune  # noqa: E402
 
-from hybridizer import In, Out, blockDim, blockIdx, gridDim, threadIdx  # noqa: E402
+from hybridizer import In, Out, parallel  # noqa: E402
 
 
 STEPS = 512
@@ -44,11 +42,10 @@ def path_seeds(paths):
     return state
 
 
+@parallel
 def asian_monte_carlo(paths: int, seeds: In[NDArray[numpy.uint32]],
                      payoffs: Out[NDArray[numpy.float64]]):
-    path = int(blockIdx.x * blockDim.x + threadIdx.x)
-    stride = gridDim.x * blockDim.x
-    while path < paths:
+    for path in range(paths):
         state = int(seeds[path])
         spot = SPOT
         total = 0.0
@@ -60,7 +57,6 @@ def asian_monte_carlo(paths: int, seeds: In[NDArray[numpy.uint32]],
             spot *= UP if state < THRESHOLD else DOWN
             total += spot
         payoffs[path] = max(total / STEPS - STRIKE, 0.0)
-        path += stride
 
 
 def cpu_payoffs(seeds):
@@ -75,6 +71,17 @@ def cpu_payoffs(seeds):
         spot *= numpy.where(state < THRESHOLD, UP, DOWN)
         total += spot
     return numpy.maximum(total / STEPS - STRIKE, 0.0)
+
+
+def cpu_slice(arrays, part):
+    seeds, payoffs = arrays
+    payoffs[part] = cpu_payoffs(seeds[part])
+
+
+def cpu_parallel(pool, size):
+    """cpu_payoffs on slices of the paths, in the pool's processes."""
+    pool.map(cpu_slice, len(pool.arrays[0]), size)
+    return pool.arrays[1]
 
 
 def benchmark(calculate, repeats):
@@ -102,7 +109,8 @@ def main():
     parser.add_argument("--repeats", type=positive_int,
                         help="timed runs per implementation (default: 3 on GPU, 1 in the Python backend)")
     parser.add_argument("--cpu-workers", type=positive_int,
-                        help="NumPy worker processes (default: up to 8, or 1 in the Python backend)")
+                        help="NumPy worker processes (default: the fastest number measured, "
+                             "1 in the Python backend)")
     parser.add_argument("--source", action="store_true", help="print the generated kernel source")
     args = parser.parse_args()
     if args.paths is not None and not 2 <= args.paths <= 2**31 - 1:
@@ -112,35 +120,39 @@ def main():
     emulated = backend == "python"
     paths = args.paths or (1024 if emulated else 262144)
     repeats = args.repeats or (1 if emulated else 3)
-    available = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-    workers = min(paths, args.cpu_workers or (1 if emulated else min(8, available)))
     seeds = path_seeds(paths)
     output = numpy.empty(paths, dtype=numpy.float64)
 
     start = time.perf_counter()
-    kernel = Kernel(asian_monte_carlo)
+    asian_monte_carlo.prepare()
     compile_ms = 1000 * (time.perf_counter() - start)
-    threads = 128
-    grid = (min(256, (paths + threads - 1) // threads), 1)
 
     def gpu_payoffs():
-        kernel.launch(grid, (threads, 1), (paths, seeds, output))
+        asian_monte_carlo(paths, seeds, output)
         return output
 
     reference, cpu_price, cpu_stderr, cpu_ms = benchmark(lambda: cpu_payoffs(seeds), repeats)
     timing = f"NumPy (1 process) {cpu_ms:.2f} ms"
-    best_cpu_ms = cpu_ms
-    parallel_error = 0.0
-    if workers > 1:
-        chunks = numpy.array_split(seeds, workers)
-        with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
-            def parallel_payoffs():
-                return numpy.concatenate(list(pool.map(cpu_payoffs, chunks)))
+    def open_pool(n):
+        pool = CpuPool(n, (paths, "uint32"), (paths, "float64"))
+        pool.arrays[0][:] = seeds
+        return pool
 
-            parallel_payoffs()  # start the workers outside the timed runs
-            parallel, _, _, parallel_ms = benchmark(parallel_payoffs, repeats)
-        parallel_error = numpy.max(numpy.abs(reference - parallel))
-        best_cpu_ms = min(cpu_ms, parallel_ms)
+    def measure(pool, size):
+        start = time.perf_counter()
+        cpu_parallel(pool, size)
+        return (time.perf_counter() - start,)
+
+    workers, (size,) = tune(open_pool, measure, paths,
+                            (4096, 8192, 16384, 32768, 65536, 131072),
+                            args.cpu_workers or (1 if emulated else None))
+    with open_pool(workers) as pool:
+        cpu_parallel(pool, size)        # start the processes outside the timed runs
+        cpu_result, _, _, parallel_ms = benchmark(lambda: cpu_parallel(pool, size), repeats)
+        parallel_error = numpy.max(numpy.abs(reference - cpu_result))
+        del cpu_result                  # a view of the pool's memory
+    best_cpu_ms = min(cpu_ms, parallel_ms)
+    if workers > 1:
         timing += f", NumPy ({workers} processes) {parallel_ms:.2f} ms"
 
     if not emulated:
@@ -160,7 +172,7 @@ def main():
            f"{paths:,} paths × {STEPS} steps, price {price:.6f} ± {stderr:.6f} (SE), "
            f"max payoff error {max_error:.2g}, {timing} "
            f"(median of {repeats}, compile {compile_ms:.1f} ms)")
-    show_source(kernel)
+    show_source(asian_monte_carlo)
 
 
 if __name__ == "__main__":

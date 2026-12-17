@@ -18,17 +18,20 @@ struct __devicefunction_0_walk_batch
 	hybpython::pylong start_y = hybpython::binary_op <hybpython::binaryops::add <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::floordiv <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( point , hybpython::binary_op <hybpython::binaryops::sub <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::pylong (16LL) , hybpython::pylong (1LL) ) ) , hybpython::pylong (1LL) );
 	hybpython::pylong state = hybpython::binary_op <hybpython::binaryops::bitAnd <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::add <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( batch_index , hybpython::pylong (1LL) ) , hybpython::pylong (2654435761LL) ) , hybpython::pylong (4294967295LL) );
 	hybpython::pylong total = hybpython::pylong (0LL);
+	hybpython::pylong x;
+	hybpython::pylong y;
+	hybpython::pylong direction;
 	for ( hybpython::pylong  _ = hybpython::cast <hybpython::pylong,hybpython::pylong>::from(0) ; _ < hybpython::cast <hybpython::pylong,hybpython::pylong>::from ( hybpython::builtin_int ( walks )  ) ; ++ _ )
 	{
 	hybpython::pylong __hyb_unpack_10_0 = start_x;
 	hybpython::pylong __hyb_unpack_10_1 = start_y;
-	hybpython::pylong x = __hyb_unpack_10_0;
-	hybpython::pylong y = __hyb_unpack_10_1;
+	x = __hyb_unpack_10_0;
+	y = __hyb_unpack_10_1;
 	while ((( hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , hybpython::pylong>>::compare <hybpython::pylong , hybpython::pylong> ( hybpython::pylong (0LL) , x ) && hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , hybpython::pylong>>::compare <hybpython::pylong , hybpython::pylong> ( x , hybpython::pylong (16LL) ) )) && (( hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , hybpython::pylong>>::compare <hybpython::pylong , hybpython::pylong> ( hybpython::pylong (0LL) , y ) && hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , hybpython::pylong>>::compare <hybpython::pylong , hybpython::pylong> ( y , hybpython::pylong (16LL) ) ))) {
 	hybpython::assign_op<hybpython::assignops::bitXor<hybpython::pylong, hybpython::pylong, hybpython::pylong>>::eval<hybpython::pylong, hybpython::pylong>(state, hybpython::binary_op <hybpython::binaryops::bitAnd <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::lshift <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( state , hybpython::pylong (13LL) ) , hybpython::pylong (4294967295LL) ));
 	hybpython::assign_op<hybpython::assignops::bitXor<hybpython::pylong, hybpython::pylong, hybpython::pylong>>::eval<hybpython::pylong, hybpython::pylong>(state, hybpython::binary_op <hybpython::binaryops::rshift <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( state , hybpython::pylong (17LL) ));
 	hybpython::assign_op<hybpython::assignops::bitXor<hybpython::pylong, hybpython::pylong, hybpython::pylong>>::eval<hybpython::pylong, hybpython::pylong>(state, hybpython::binary_op <hybpython::binaryops::bitAnd <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::lshift <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( state , hybpython::pylong (5LL) ) , hybpython::pylong (4294967295LL) ));
-	hybpython::pylong direction = hybpython::binary_op <hybpython::binaryops::bitAnd <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( state , hybpython::pylong (3LL) );
+	direction = hybpython::binary_op <hybpython::binaryops::bitAnd <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( state , hybpython::pylong (3LL) );
 	if (hybpython::compare_op<hybpython::compareops::eq<hybpython::pylong , hybpython::pylong>>::compare <hybpython::pylong , hybpython::pylong> ( direction , hybpython::pylong (0LL) )) {
 	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, hybpython::pylong, hybpython::pylong>>::eval<hybpython::pylong, hybpython::pylong>(x, hybpython::pylong (1LL));
 	}
@@ -61,9 +64,11 @@ kernel void monte_carlo_heat (hyb_global const uchar* __hybargs [[buffer(0)]] , 
 	int walks = *(hyb_global const int*)(__hybargs + sizeof(hybpython::thing) * 1) ;
 	hybpython::thing partial = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 2) ;
 	typedef void return_t ;
-	int batch = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
-	if (hybpython::compare_op<hybpython::compareops::lt<int , int>>::compare <int , int> ( batch , batches )) {
-	hybpython::index_helper<hybpython::nparray<int64_t>, int, __devicefunction_0_walk_batch::return_t>::set(partial, batch, __devicefunction_0_walk_batch::call ( __hyb , hybpython::cast<hybpython::thing,int>::from (batch) , hybpython::cast<hybpython::thing,int>::from (walks) ) );
+	hybpython::pylong batch = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	int stride = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( batch , batches )) {
+	hybpython::index_helper<hybpython::nparray<int64_t>, hybpython::pylong, __devicefunction_0_walk_batch::return_t>::set(partial, batch, __devicefunction_0_walk_batch::call ( __hyb , hybpython::cast<hybpython::thing,hybpython::pylong>::from (batch) , hybpython::cast<hybpython::thing,int>::from (walks) ) );
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(batch, stride);
 	}
 }
 

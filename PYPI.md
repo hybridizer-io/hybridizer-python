@@ -1,29 +1,33 @@
 # hybridizer
 
-Write a GPU kernel as an ordinary Python function; hybridizer transcodes it to
-C++, compiles it at run time for the GPU in your machine -- NVIDIA through
-CUDA, AMD through HIP, Apple Silicon through Metal -- and launches it on numpy
-arrays.
+Distribute independent iterations of a Python loop across an NVIDIA, AMD
+or Apple GPU. Save the example in a Python file so Hybridizer can read
+the function's source.
 
 ```python
 import numpy
-import hybridizer
-from hybridizer import blockDim, blockIdx, gridDim, threadIdx
+from hybridizer import parallel
 
+@parallel
 def vector_add(n: int, a, b, c):
-    i = threadIdx.x + blockIdx.x * blockDim.x
-    while i < n:
+    for i in range(n):
         c[i] = a[i] + b[i]
-        i += blockDim.x * gridDim.x
-
-hybridizer.init()
-hc = hybridizer.compile(hybridizer.processfunction(vector_add))
 
 n = 1 << 20
 a, b, c = numpy.random.rand(n), numpy.random.rand(n), numpy.zeros(n)
-hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, a, b, c)
+vector_add(n, a, b, c)
 assert numpy.allclose(c, a + b)
 ```
+
+The first non-empty call compiles the loop for the selected GPU.
+To run Python code between parallel loops, import `prange` from
+`hybridizer` and mark each loop with `for i in prange(n)` inside an
+`@parallel` function. Nest two or three `prange` loops directly to
+distribute a rectangular or triangular grid in a single launch. For
+example, `for j in prange(i + 1)` visits columns 0 through `i` of row
+`i`. Python resumes once the computation finishes.
+For algorithms that need shared memory or thread barriers, use the
+explicit kernel API.
 
 ## Install
 

@@ -30,21 +30,25 @@ kernel void mandelbrot (hyb_global const uchar* __hybargs [[buffer(0)]] , hyb_gl
 {
 	// hybridizer launch: arguments 6 thread-arena 0 group-arena 0
 	const hyb_thread __hyb = hyb_thread_of(__hyb_tid, __hyb_bid, __hyb_bdim, __hyb_gdim, __hybarena, 0u, 0u) ;
-	hybpython::thing width = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 0) ;
-	hybpython::thing height = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 1) ;
+	int width = *(hyb_global const int*)(__hybargs + sizeof(hybpython::thing) * 0) ;
+	int height = *(hyb_global const int*)(__hybargs + sizeof(hybpython::thing) * 1) ;
 	hybpython::thing x0 = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 2) ;
 	hybpython::thing y0 = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 3) ;
 	hybpython::thing step = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 4) ;
 	hybpython::thing img = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 5) ;
 	typedef void return_t ;
-	int y = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.y , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.y , blockDim.y ) );
-	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( y , height )) {
-	int x = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
-	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( x , width )) {
-	hybpython::indexn_helper<hybpython::thing, __devicefunction_0_escape_time::return_t, int, int>::set(img, __devicefunction_0_escape_time::call ( __hyb , hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( x0 , hybpython::binary_op <hybpython::binaryops::mul <int,hybpython::thing,hybpython::thing>>::eval <> ( x , step ) ) , hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( y0 , hybpython::binary_op <hybpython::binaryops::mul <int,hybpython::thing,hybpython::thing>>::eval <> ( y , step ) ) ) , y , x);
-	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(x, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , gridDim.x ));
+	hybpython::pylong y = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.y , blockDim.y ) , threadIdx.y ) ) ;
+	int stride_y = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.y , blockDim.y );
+	hybpython::pylong x;
+	int stride_x;
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( y , height )) {
+	x = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	stride_x = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( x , width )) {
+	hybpython::indexn_helper<hybpython::thing, __devicefunction_0_escape_time::return_t, hybpython::pylong, hybpython::pylong>::set(img, __devicefunction_0_escape_time::call ( __hyb , hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( x0 , hybpython::binary_op <hybpython::binaryops::mul <hybpython::pylong,hybpython::thing,hybpython::thing>>::eval <> ( x , step ) ) , hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( y0 , hybpython::binary_op <hybpython::binaryops::mul <hybpython::pylong,hybpython::thing,hybpython::thing>>::eval <> ( y , step ) ) ) , y , x);
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(x, stride_x);
 	}
-	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(y, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.y , gridDim.y ));
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(y, stride_y);
 	}
 }
 

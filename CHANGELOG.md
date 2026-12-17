@@ -4,6 +4,19 @@
 
 ### Added
 
+- `@hybridizer.parallel` distributes an independent outer `for i in range(n)`
+  across the selected backend. Call the decorated function directly.
+  `collapse=2` distributes two perfectly nested loops. The decorator caches
+  the compiled kernel and accepts NumPy arrays and device arrays.
+  Eleven samples use it, including the scenario cube and heat diffusion.
+- `hybridizer.prange` marks one or more loops inside an `@parallel` function.
+  Successive loops run in order, as in the softmax sample. Two or three
+  perfectly nested loops run as one kernel. The box blur sample distributes
+  both axes this way.
+- Inner `prange` bounds can depend on outer parallel indices. The covariance
+  sample uses a triangular loop to compute each pair of assets once. A 2D
+  domain whose inner step is 1 or -1 launches one thread per point, with
+  none outside it; other dependent domains run on an enclosing grid.
 - `processfunction(f, target="metal", precision="single")`: Python floats as
   native binary32 on Apple GPUs instead of the default software binary64,
   in the kernel and the device functions it calls. Such a kernel takes
@@ -48,6 +61,8 @@
   under another backend or context than the one it was allocated in (on
   CUDA, after the next `init()`). `_transfer_info()` counts its copies with
   `launch`'s.
+- `device_empty(shape, dtype=float)` makes a `DeviceArray` with nothing copied
+  into it, as `numpy.empty` makes an array: for one a kernel writes first.
 - A fourth backend, `python`, which runs a kernel with no GPU: the kernel's
   Python function is called once per GPU thread, in the interpreter, with
   `threadIdx` and its siblings, `syncthreads()`, `shared()` and
@@ -91,6 +106,19 @@
 - `tests/gpu/reserved_names.py`, run in CI under the python backend and in
   the GPU workflow, and a golden group, `reserved`, of the source generated
   for its kernels.
+- `samples/3.Maths/heat_diffusion.py`: heat diffusing across a plate for
+  2,000 explicit steps, timed three ways: numpy arrays mapped, numpy arrays
+  copied, and `device_array`s kept on the GPU, which a second kernel reads
+  every 100 steps. The three must agree to the bit, and the sine mode the
+  plate starts as has an exact answer to check. It then animates hot discs
+  cooling on a plate kept in GPU memory, 48 frames read back at chosen
+  steps, into `heat_diffusion.png`, an animated PNG written with the
+  standard library. The samples' `Kernel.launch` takes
+  `arrays=`.
+- A CPU reference on all cores in `heat_diffusion`, `monte_carlo_heat`,
+  `asian_monte_carlo` and `scenario_cube`: NumPy in processes on shared
+  memory, on threads for the stencil, its setup chosen by measuring on the
+  machine. The samples' tables now give each GPU against it.
 
 ### Removed
 
@@ -151,6 +179,27 @@
 
 ### Fixed
 
+- A local first bound inside an `if`, `for` or `while` body was declared in
+  the C++ block of that binding, though a Python local lives until its
+  function returns: `if c: v = 1.0` then `else: v = 2.0`, or a value set in
+  a loop and read after it, did not compile, the target compiler naming an
+  undeclared identifier. Such a local is now declared ahead of the
+  top-level statement it is bound in, and bound where it was; plain,
+  tuple-unpacking and annotated assignments alike. A local bound to
+  `shared()`, a list or tuple literal or a slice is still declared where it
+  is bound, with the memory it refers to.
+- `a and b and c` tested `a and b` only: a boolean operation with more than
+  two operands kept its first two and dropped the rest without a word, in
+  every target. `0 < x and x < w and 0 < y and y < h` bounded x alone, and
+  a kernel guarded that way wrote outside its array. Every operand is now
+  tested, left to right, short-circuiting as in Python.
+- A statement or an expression whose generated code was longer than 1023
+  characters -- two dozen arithmetic operations do it -- was cut short, and
+  the target compiler refused the unbalanced text; a long `x if c else y`,
+  `for` header or device-function signature wrote past the end of a stack
+  buffer, and a long `and`/`or` or name overran one. Generated code is now
+  built in a buffer that grows to what it holds; the source of every kernel
+  that was not affected is unchanged, byte for byte.
 - A Python name the target reserves no longer breaks the generated code. A
   kernel called `kernel` or `template`, a parameter `double` or `this`, a
   local `new`, `half` or `min` failed to compile; on Metal a local named

@@ -8,28 +8,36 @@
 
 // declare global function 
 extern "C" 
-__global__ void box_blur (hybpython::thing width , hybpython::thing height , hybpython::thing radius , hybpython::thing src , hybpython::thing dst) 
+__global__ void box_blur (int width , int height , hybpython::thing radius , hybpython::thing src , hybpython::thing dst) 
 {
 	typedef void return_t ;
-	int y = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.y , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.y , blockDim.y ) );
-	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( y , height )) {
-	int x = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
-	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( x , width )) {
-	double acc = 0.0;
+	hybpython::pylong y = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.y , blockDim.y ) , threadIdx.y ) ) ;
+	int stride_y = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.y , blockDim.y );
+	hybpython::pylong x;
+	int stride_x;
+	double acc;
+	hybpython::pylong yy;
+	hybpython::pylong xx;
+	hybpython::thing side;
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( y , height )) {
+	x = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	stride_x = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( x , width )) {
+	acc = 0.0;
 	for ( hybpython::pylong dy = hybpython::cast <hybpython::pylong,hybpython::thing>::from (hybpython::unary_op < hybpython::unaryops::minus < hybpython::thing > >::eval <> ( radius )) ; dy < hybpython::cast <hybpython::pylong,hybpython::thing>::from (hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::pylong,hybpython::thing>>::eval <> ( radius , hybpython::pylong (1LL) )) ; ++ dy  ) 
 	{
-	hybpython::thing yy = hybpython::builtin_min ( hybpython::cast<hybpython::thing,hybpython::pylong>::from (hybpython::builtin_max ( hybpython::binary_op <hybpython::binaryops::add <int,hybpython::pylong,hybpython::pylong>>::eval <> ( y , dy ) , hybpython::pylong (0LL) ) ) , hybpython::binary_op <hybpython::binaryops::sub <hybpython::thing,hybpython::pylong,hybpython::thing>>::eval <> ( height , hybpython::pylong (1LL) ) ) ;
+	yy = hybpython::builtin_min ( hybpython::builtin_max ( hybpython::binary_op <hybpython::binaryops::add <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( y , dy ) , hybpython::pylong (0LL) )  , hybpython::binary_op <hybpython::binaryops::sub <int,hybpython::pylong,hybpython::pylong>>::eval <> ( height , hybpython::pylong (1LL) ) ) ;
 	for ( hybpython::pylong dx = hybpython::cast <hybpython::pylong,hybpython::thing>::from (hybpython::unary_op < hybpython::unaryops::minus < hybpython::thing > >::eval <> ( radius )) ; dx < hybpython::cast <hybpython::pylong,hybpython::thing>::from (hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::pylong,hybpython::thing>>::eval <> ( radius , hybpython::pylong (1LL) )) ; ++ dx  ) 
 	{
-	hybpython::thing xx = hybpython::builtin_min ( hybpython::cast<hybpython::thing,hybpython::pylong>::from (hybpython::builtin_max ( hybpython::binary_op <hybpython::binaryops::add <int,hybpython::pylong,hybpython::pylong>>::eval <> ( x , dx ) , hybpython::pylong (0LL) ) ) , hybpython::binary_op <hybpython::binaryops::sub <hybpython::thing,hybpython::pylong,hybpython::thing>>::eval <> ( width , hybpython::pylong (1LL) ) ) ;
-	hybpython::assign_op<hybpython::assignops::add<double, hybpython::thing, hybpython::thing>>::eval<double, hybpython::thing>(acc, hybpython::indexn_helper<hybpython::thing, hybpython::thing, hybpython::thing, hybpython::thing>::get(src, yy , xx));
+	xx = hybpython::builtin_min ( hybpython::builtin_max ( hybpython::binary_op <hybpython::binaryops::add <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( x , dx ) , hybpython::pylong (0LL) )  , hybpython::binary_op <hybpython::binaryops::sub <int,hybpython::pylong,hybpython::pylong>>::eval <> ( width , hybpython::pylong (1LL) ) ) ;
+	hybpython::assign_op<hybpython::assignops::add<double, hybpython::thing, hybpython::thing>>::eval<double, hybpython::thing>(acc, hybpython::indexn_helper<hybpython::thing, hybpython::thing, hybpython::pylong, hybpython::pylong>::get(src, yy , xx));
 	}
 	}
-	hybpython::thing side = hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::pylong,hybpython::thing>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <hybpython::pylong,hybpython::thing,hybpython::thing>>::eval <> ( hybpython::pylong (2LL) , radius ) , hybpython::pylong (1LL) );
-	hybpython::indexn_helper<hybpython::thing, hybpython::thing, int, int>::set(dst, hybpython::binary_op <hybpython::binaryops::div <double,hybpython::thing,hybpython::thing>>::eval <> ( acc , hybpython::binary_op <hybpython::binaryops::mul <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( side , side ) ), y , x);
-	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(x, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , gridDim.x ));
+	side = hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::pylong,hybpython::thing>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <hybpython::pylong,hybpython::thing,hybpython::thing>>::eval <> ( hybpython::pylong (2LL) , radius ) , hybpython::pylong (1LL) );
+	hybpython::indexn_helper<hybpython::thing, hybpython::thing, hybpython::pylong, hybpython::pylong>::set(dst, hybpython::binary_op <hybpython::binaryops::div <double,hybpython::thing,hybpython::thing>>::eval <> ( acc , hybpython::binary_op <hybpython::binaryops::mul <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( side , side ) ), y , x);
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(x, stride_x);
 	}
-	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(y, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.y , gridDim.y ));
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(y, stride_y);
 	}
 }
 

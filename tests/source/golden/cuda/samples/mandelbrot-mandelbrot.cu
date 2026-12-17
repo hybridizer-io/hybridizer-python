@@ -27,17 +27,21 @@ __device__  hybpython::pylong  __devicefunction_0_escape_time::call (hybpython::
 
 // declare global function 
 extern "C" 
-__global__ void mandelbrot (hybpython::thing width , hybpython::thing height , hybpython::thing x0 , hybpython::thing y0 , hybpython::thing step , hybpython::thing img) 
+__global__ void mandelbrot (int width , int height , hybpython::thing x0 , hybpython::thing y0 , hybpython::thing step , hybpython::thing img) 
 {
 	typedef void return_t ;
-	int y = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.y , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.y , blockDim.y ) );
-	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( y , height )) {
-	int x = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
-	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( x , width )) {
-	hybpython::indexn_helper<hybpython::thing, __devicefunction_0_escape_time::return_t, int, int>::set(img, __devicefunction_0_escape_time::call ( hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( x0 , hybpython::binary_op <hybpython::binaryops::mul <int,hybpython::thing,hybpython::thing>>::eval <> ( x , step ) ) , hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( y0 , hybpython::binary_op <hybpython::binaryops::mul <int,hybpython::thing,hybpython::thing>>::eval <> ( y , step ) ) ) , y , x);
-	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(x, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , gridDim.x ));
+	hybpython::pylong y = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.y , blockDim.y ) , threadIdx.y ) ) ;
+	int stride_y = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.y , blockDim.y );
+	hybpython::pylong x;
+	int stride_x;
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( y , height )) {
+	x = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	stride_x = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( x , width )) {
+	hybpython::indexn_helper<hybpython::thing, __devicefunction_0_escape_time::return_t, hybpython::pylong, hybpython::pylong>::set(img, __devicefunction_0_escape_time::call ( hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( x0 , hybpython::binary_op <hybpython::binaryops::mul <hybpython::pylong,hybpython::thing,hybpython::thing>>::eval <> ( x , step ) ) , hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( y0 , hybpython::binary_op <hybpython::binaryops::mul <hybpython::pylong,hybpython::thing,hybpython::thing>>::eval <> ( y , step ) ) ) , y , x);
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(x, stride_x);
 	}
-	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(y, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.y , gridDim.y ));
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(y, stride_y);
 	}
 }
 

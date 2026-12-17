@@ -31,8 +31,9 @@ __global__ void mandelbrot (hybpython::thing maxiter , hybpython::thing sizex , 
 {
 	typedef void return_t ;
 	int y = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.y , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.y , blockIdx.y ) );
+	int x;
 	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( y , sizey )) {
-	int x = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , blockIdx.x ) );
+	x = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , blockIdx.x ) );
 	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( x , sizex )) {
 	hybpython::index_helper<hybpython::thing, hybpython::thing, __devicefunction_0_niter::return_t>::set(pixels, hybpython::binary_op <hybpython::binaryops::add <int,hybpython::thing,hybpython::thing>>::eval <> ( x , hybpython::binary_op <hybpython::binaryops::mul <int,hybpython::thing,hybpython::thing>>::eval <> ( y , sizex ) ), __devicefunction_0_niter::call ( maxiter , hybpython::cast<hybpython::thing,int>::from (x) , hybpython::cast<hybpython::thing,int>::from (y) ) );
 	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(x, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , gridDim.x ));

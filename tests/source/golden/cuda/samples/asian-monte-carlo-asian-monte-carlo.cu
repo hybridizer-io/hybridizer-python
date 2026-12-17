@@ -13,10 +13,13 @@ __global__ void asian_monte_carlo (int paths , hybpython::thing seeds , hybpytho
 	typedef void return_t ;
 	hybpython::pylong path = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
 	int stride = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
+	hybpython::pylong state;
+	double spot;
+	double total;
 	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( path , paths )) {
-	hybpython::pylong state = hybpython::builtin_int ( hybpython::index_helper<hybpython::nparray<uint32_t>, hybpython::pylong, hybpython::pylong>::get(seeds, path) ) ;
-	double spot = 100.0;
-	double total = 0.0;
+	state = hybpython::builtin_int ( hybpython::index_helper<hybpython::nparray<uint32_t>, hybpython::pylong, hybpython::pylong>::get(seeds, path) ) ;
+	spot = 100.0;
+	total = 0.0;
 	for ( hybpython::pylong  _ = hybpython::cast <hybpython::pylong,hybpython::pylong>::from(0) ; _ < hybpython::cast <hybpython::pylong,hybpython::pylong>::from ( hybpython::pylong (512LL) ) ; ++ _ )
 	{
 	hybpython::assign_op<hybpython::assignops::bitXor<hybpython::pylong, hybpython::pylong, hybpython::pylong>>::eval<hybpython::pylong, hybpython::pylong>(state, hybpython::binary_op <hybpython::binaryops::bitAnd <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( hybpython::binary_op <hybpython::binaryops::lshift <hybpython::pylong,hybpython::pylong,hybpython::pylong>>::eval <> ( state , hybpython::pylong (13LL) ) , hybpython::pylong (4294967295LL) ));

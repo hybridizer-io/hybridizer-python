@@ -111,4 +111,14 @@ __host__ __device__ double touch_atomic_cells(char *cell, double v)
     return s;
 }
 
+// The point-to-row mapping of a 2D prange triangle, with the point as the
+// grid-stride index (a pylong) and as an int: host and device, because it is
+// float and int arithmetic whose overloads differ between the two.
+__host__ __device__ int touch_triangle(int first, int growth, int rows, hybpython::pylong point)
+{
+    int row = hybpython::triangle_row<hybpython::pylong>(first, growth, point, rows);
+    row += hybpython::triangle_row<int>(first, growth, (int)point, rows);
+    return row + hybpython::triangle_offset<hybpython::pylong>(first, growth, point, row);
+}
+
 int main() { return 0; }

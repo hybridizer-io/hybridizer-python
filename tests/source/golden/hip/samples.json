@@ -1,7 +1,8 @@
 [
  {
   "argtypes": [
-   "hybpython::thing",
+   "int",
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing"
@@ -27,8 +28,41 @@
   "target": "hip"
  },
  {
+  "argdirections": [
+   "in",
+   "inout",
+   "inout",
+   "inout"
+  ],
   "argtypes": [
-   "hybpython::thing",
+   "hybpython::nparray<double>",
+   "int",
+   "hybpython::nparray<double>",
+   "double"
+  ],
+  "kernelname": "softmax_prange_1",
+  "label": "softmax/softmax_prange_1",
+  "raises": [],
+  "slug": "softmax-softmax-prange-1",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>",
+   "double"
+  ],
+  "kernelname": "softmax_prange_2",
+  "label": "softmax/softmax_prange_2",
+  "raises": [],
+  "slug": "softmax-softmax-prange-2",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argtypes": [
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing"
@@ -42,8 +76,8 @@
  },
  {
   "argtypes": [
-   "hybpython::thing",
-   "hybpython::thing",
+   "int",
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing"
@@ -57,8 +91,8 @@
  },
  {
   "argtypes": [
-   "hybpython::thing",
-   "hybpython::thing",
+   "int",
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing",
@@ -68,6 +102,48 @@
   "label": "mandelbrot/mandelbrot",
   "raises": [],
   "slug": "mandelbrot-mandelbrot",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "column_peaks",
+  "label": "heat_diffusion/column_peaks",
+  "raises": [],
+  "slug": "heat-diffusion-column-peaks",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "in",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "double",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "diffuse",
+  "label": "heat_diffusion/diffuse",
+  "raises": [],
+  "slug": "heat-diffusion-diffuse",
   "source": "same as cuda",
   "target": "hip"
  },
@@ -131,6 +207,86 @@
   "label": "black_scholes/black_scholes",
   "raises": [],
   "slug": "black-scholes-black-scholes",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "out",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "int",
+   "int",
+   "int",
+   "int",
+   "int"
+  ],
+  "kernelname": "covariance",
+  "label": "covariance/covariance",
+  "raises": [],
+  "slug": "covariance-covariance",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "int",
+   "double",
+   "double",
+   "double",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "price",
+  "label": "scenario_cube/price",
+  "raises": [],
+  "slug": "scenario-cube-price",
+  "source": "same as cuda",
+  "target": "hip"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "double",
+   "double",
+   "hybpython::nparray<uint32_t>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "simulate",
+  "label": "scenario_cube/simulate",
+  "raises": [],
+  "slug": "scenario-cube-simulate",
   "source": "same as cuda",
   "target": "hip"
  }

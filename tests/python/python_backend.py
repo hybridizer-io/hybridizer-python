@@ -1025,6 +1025,18 @@ def check_device_arrays():
     if hybridizer._hybridizer._transfer_info() != moved:
         raise AssertionError("the extension copied something for the python backend")
     count = refused("DeviceArray()", "cannot create", lambda: hp.DeviceArray(), TypeError)
+    e = hybridizer.device_empty((2, 2), numpy.int32)
+    if type(e) is not hp.DeviceArray or (e.shape, str(e.dtype), e.nbytes) != ((2, 2), "int32", 16):
+        raise AssertionError("device_empty made %r" % (e,))
+    if hybridizer.device_empty(3).dtype != numpy.float64:
+        raise AssertionError("device_empty's default dtype")
+    count += refused("device_empty, an empty axis",
+                     "every axis of shape must have at least one cell, not (0, 3)",
+                     lambda: hybridizer.device_empty((0, 3)), ValueError)
+    count += refused("device_empty, float16", "a dtype no kernel can hold",
+                     lambda: hybridizer.device_empty(3, numpy.float16), RuntimeError)
+    if hybridizer._hybridizer._transfer_info() != moved:
+        raise AssertionError("device_empty copied something")
     d.free()
     d.free()
     for what, action in (("to_host", d.to_host), ("copy_from", lambda: d.copy_from(numpy.zeros(4))),
