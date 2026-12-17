@@ -10,22 +10,28 @@
 // declare global function 
 kernel void histogram (hyb_global const uchar* __hybargs [[buffer(0)]] , hyb_global uchar* __hybarena [[buffer(1)]] , uint3 __hyb_tid [[thread_position_in_threadgroup]] , uint3 __hyb_bid [[threadgroup_position_in_grid]] , uint3 __hyb_bdim [[threads_per_threadgroup]] , uint3 __hyb_gdim [[threadgroups_per_grid]]) 
 {
-	// hybridizer launch: arguments 4 thread-arena 0 group-arena 0
+	// hybridizer launch: arguments 5 thread-arena 0 group-arena 0
 	const hyb_thread __hyb = hyb_thread_of(__hyb_tid, __hyb_bid, __hyb_bdim, __hyb_gdim, __hybarena, 0u, 0u) ;
-	hybpython::thing n = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 0) ;
-	hybpython::thing values = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 1) ;
-	hybpython::thing bins = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 2) ;
-	hybpython::thing total = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 3) ;
+	int n = *(hyb_global const int*)(__hybargs + sizeof(hybpython::thing) * 0) ;
+	int batches = *(hyb_global const int*)(__hybargs + sizeof(hybpython::thing) * 1) ;
+	hybpython::thing values = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 2) ;
+	hybpython::thing bins = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 3) ;
+	hybpython::thing total = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 4) ;
 	typedef void return_t ;
-	int i = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
-	double acc = as_type<float>(0x00000000U);
+	hybpython::pylong batch = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	int stride = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
+	double acc;
 	hybpython::thing v;
-	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( i , n )) {
-	v = hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(values, i);
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( batch , batches )) {
+	acc = as_type<float>(0x00000000U);
+	for ( hybpython::pylong i = batch ; i < hybpython::cast <hybpython::pylong,int>::from (n) ; i += hybpython::cast <hybpython::pylong,int>::from (batches) ) 
+	{
+	v = hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::thing>::get(values, i);
 	hybpython::atomic_add ( bins , hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::mul <hybpython::thing,double,hybpython::thing>>::eval <> ( v , as_type<float>(0x43800000U) ) )  , as_type<float>(0x3F800000U) )  ;
 	hybpython::assign_op<hybpython::assignops::add<double, hybpython::thing, hybpython::thing>>::eval<double, hybpython::thing>(acc, v);
-	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(i, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , gridDim.x ));
 	}
 	hybpython::atomic_add ( total , hybpython::pylong (0LL) , acc )  ;
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(batch, stride);
+	}
 }
 

@@ -30,14 +30,22 @@ that cannot be fixed from Python. Its `To fix:` line says what to do, and its
   Each prints one line, `<name> ok <details>` or `<name> FAILED <details>`,
   and exits non-zero on failure, or `<name> skipped <why>` (exit 77) where the
   GPU cannot run it. `--source` also prints the source generated for the GPU.
-- `common.py` -- `Kernel(func)` compiles a function once;
-  `.launch(grid, block, args)` runs it and returns the elapsed seconds.
+- Use `@parallel` for one independent outer `for i in range(n)` or
+  `@parallel(collapse=2)` for two independent nested loops. Pass each
+  bound as a parameter. For host setup or a return value, use `@parallel`
+  and mark each independent loop with `prange`. Nest two or three
+  `prange` loops directly for rectangular or triangular grids. Inner
+  bounds can be affine expressions of outer indices. Pass results between
+  successive loops in arrays. Call the function directly. Use
+  `.prepare()` before a benchmark to exclude compilation.
+- `common.py` supplies `Kernel(func)` for the two samples that need shared
+  memory and barriers. Its `.launch(grid, block, args)` returns elapsed seconds.
 - `run_all.py` runs every sample, each in its own process.
 - `doctor.py` checks the machine.
 
 ## Writing a kernel
 
-Follow `README.md`, sections "Writing your own kernel" and "Things worth
+Follow `README.md`, sections "Parallel loops", "Writing your own kernel" and "Things worth
 knowing". The rules that matter most:
 
 - Import `threadIdx` and everything else a kernel uses at the top of the

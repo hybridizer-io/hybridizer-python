@@ -1,22 +1,21 @@
 # (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Render the Mandelbrot set into a 2D numpy array and save it as an image.
 
-Shows a 2D grid (threadIdx.y / blockIdx.y), a device function called from
-the kernel, Python's complex numbers on the device, and a 2D array indexed
-img[y, x]. The image is written as mandelbrot.pgm next to the working
-directory -- a plain greyscale format any viewer opens, so no imaging library
-is needed.
+Shows two parallel loops over pixels, a device function using Python's
+complex numbers, and a 2D array indexed as img[y, x]. The sample writes
+mandelbrot.pgm in the working directory using a plain greyscale format.
 """
 
 import os
 import sys
+import time
 
 import numpy
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, report, show_source  # noqa: E402
+from common import report, show_source  # noqa: E402
 
-from hybridizer import blockDim, blockIdx, gridDim, threadIdx  # noqa: E402
+from hybridizer import parallel  # noqa: E402
 
 MAXITER = 200
 
@@ -31,14 +30,11 @@ def escape_time(cx, cy):
     return MAXITER
 
 
-def mandelbrot(width, height, x0, y0, step, img):
-    y = threadIdx.y + blockIdx.y * blockDim.y
-    while y < height:
-        x = threadIdx.x + blockIdx.x * blockDim.x
-        while x < width:
+@parallel(collapse=2)
+def mandelbrot(width: int, height: int, x0, y0, step, img):
+    for y in range(height):
+        for x in range(width):
             img[y, x] = escape_time(x0 + x * step, y0 + y * step)
-            x += blockDim.x * gridDim.x
-        y += blockDim.y * gridDim.y
 
 
 def reference(width, height, x0, y0, step):
@@ -70,16 +66,17 @@ def main():
     x0, y0 = -2.1, -height * step / 2
     img = numpy.zeros((height, width), dtype=numpy.int32)
 
-    k = Kernel(mandelbrot)
-    seconds = k.launch(grid=(32, 32), block=(16, 16),
-                       args=(width, height, x0, y0, step, img))
+    mandelbrot.prepare()
+    start = time.perf_counter()
+    mandelbrot(width, height, x0, y0, step, img)
+    seconds = time.perf_counter() - start
 
     expected = reference(width, height, x0, y0, step)
     wrong = int(numpy.count_nonzero(img != expected))
     save_pgm("mandelbrot.pgm", img)
     report("mandelbrot", wrong == 0, "%dx%d, %d pixels differ from numpy, %.1f ms -> mandelbrot.pgm"
            % (width, height, wrong, seconds * 1e3))
-    show_source(k)
+    show_source(mandelbrot)
 
 
 if __name__ == "__main__":

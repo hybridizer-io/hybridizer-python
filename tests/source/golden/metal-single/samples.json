@@ -1,7 +1,8 @@
 [
  {
   "argtypes": [
-   "hybpython::thing",
+   "int",
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing"
@@ -19,8 +20,18 @@
   "slug": "reduction-block-sums"
  },
  {
+  "label": "softmax/softmax_prange_1",
+  "refused": "processfunction: not implemented: the annotation of 'x': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "softmax-softmax-prange-1"
+ },
+ {
+  "label": "softmax/softmax_prange_2",
+  "refused": "processfunction: not implemented: the annotation of 'weights': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "softmax-softmax-prange-2"
+ },
+ {
   "argtypes": [
-   "hybpython::thing",
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing"
@@ -34,8 +45,8 @@
  },
  {
   "argtypes": [
-   "hybpython::thing",
-   "hybpython::thing",
+   "int",
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing"
@@ -49,8 +60,8 @@
  },
  {
   "argtypes": [
-   "hybpython::thing",
-   "hybpython::thing",
+   "int",
+   "int",
    "hybpython::thing",
    "hybpython::thing",
    "hybpython::thing",
@@ -100,6 +111,11 @@
   "label": "black_scholes/black_scholes",
   "refused": "processfunction: not implemented: the annotation of 'spot': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
   "slug": "black-scholes-black-scholes"
+ },
+ {
+  "label": "covariance/covariance",
+  "refused": "processfunction: not implemented: the annotation of 'centered': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "covariance-covariance"
  },
  {
   "label": "scenario_cube/price",

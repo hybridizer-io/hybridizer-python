@@ -16,15 +16,17 @@ kernel void column_peaks (hyb_global const uchar* __hybargs [[buffer(0)]] , hyb_
 	hybpython::thing u = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 2) ;
 	hybpython::thing peaks = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 3) ;
 	typedef void return_t ;
-	int x = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
+	hybpython::pylong x = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	int stride = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
 	double peak;
-	if (hybpython::compare_op<hybpython::compareops::lt<int , int>>::compare <int , int> ( x , w )) {
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( x , w )) {
 	peak = hyb_double::from_bits(0x0000000000000000UL);
 	for ( hybpython::pylong  y = hybpython::cast <hybpython::pylong,hybpython::pylong>::from(0) ; y < hybpython::cast <hybpython::pylong,int>::from ( h ) ; ++ y )
 	{
-	peak = hybpython::builtin_max ( peak , hybpython::indexn_helper<hybpython::nparray<double>, double, hybpython::pylong, int>::get(u, y , x) ) ;
+	peak = hybpython::builtin_max ( peak , hybpython::indexn_helper<hybpython::nparray<double>, double, hybpython::pylong, hybpython::pylong>::get(u, y , x) ) ;
 	}
-	hybpython::index_helper<hybpython::nparray<double>, int, double>::set(peaks, x, peak);
+	hybpython::index_helper<hybpython::nparray<double>, hybpython::pylong, double>::set(peaks, x, peak);
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(x, stride);
 	}
 }
 

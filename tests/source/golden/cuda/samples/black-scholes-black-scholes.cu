@@ -21,7 +21,8 @@ extern "C"
 __global__ void black_scholes (int n , double r , double sigma , hybpython::thing spot , hybpython::thing strike , hybpython::thing maturity , hybpython::thing call , hybpython::thing put) 
 {
 	typedef void return_t ;
-	int i = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
+	hybpython::pylong i = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	int stride = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
 	double s;
 	double k;
 	double t;
@@ -29,17 +30,17 @@ __global__ void black_scholes (int n , double r , double sigma , hybpython::thin
 	double d1;
 	double d2;
 	double discount;
-	while (hybpython::compare_op<hybpython::compareops::lt<int , int>>::compare <int , int> ( i , n )) {
-	s = hybpython::index_helper<hybpython::nparray<double>, int, double>::get(spot, i);
-	k = hybpython::index_helper<hybpython::nparray<double>, int, double>::get(strike, i);
-	t = hybpython::index_helper<hybpython::nparray<double>, int, double>::get(maturity, i);
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( i , n )) {
+	s = hybpython::index_helper<hybpython::nparray<double>, hybpython::pylong, double>::get(spot, i);
+	k = hybpython::index_helper<hybpython::nparray<double>, hybpython::pylong, double>::get(strike, i);
+	t = hybpython::index_helper<hybpython::nparray<double>, hybpython::pylong, double>::get(maturity, i);
 	vol_sqrt_t = hybpython::binary_op <hybpython::binaryops::mul <double,double,double>>::eval <> ( sigma , hybpython::pymath::sqrt < double > ( t )  );
 	d1 = hybpython::binary_op <hybpython::binaryops::div <double,double,double>>::eval <> ( hybpython::binary_op <hybpython::binaryops::add <double,double,double>>::eval <> ( hybpython::pymath::log < double > ( hybpython::binary_op <hybpython::binaryops::div <double,double,double>>::eval <> ( s , k ) )  , hybpython::binary_op <hybpython::binaryops::mul <double,double,double>>::eval <> ( hybpython::binary_op <hybpython::binaryops::add <double,double,double>>::eval <> ( r , hybpython::binary_op <hybpython::binaryops::mul <double,double,double>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <double,double,double>>::eval <> ( 0.5 , sigma ) , sigma ) ) , t ) ) , vol_sqrt_t );
 	d2 = hybpython::binary_op <hybpython::binaryops::sub <double,double,double>>::eval <> ( d1 , vol_sqrt_t );
 	discount = hybpython::binary_op <hybpython::binaryops::mul <double,double,double>>::eval <> ( k , hybpython::pymath::exp < double > ( hybpython::binary_op <hybpython::binaryops::mul <double,double,double>>::eval <> ( hybpython::unary_op < hybpython::unaryops::minus < double > >::eval <> ( r ) , t ) )  );
-	hybpython::index_helper<hybpython::nparray<double>, int, hybpython::thing>::set(call, i, hybpython::binary_op <hybpython::binaryops::sub <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <double,__devicefunction_0_norm_cdf::return_t,hybpython::thing>>::eval <> ( s , __devicefunction_0_norm_cdf::call ( hybpython::cast<hybpython::thing,double>::from (d1) )  ) , hybpython::binary_op <hybpython::binaryops::mul <double,__devicefunction_0_norm_cdf::return_t,hybpython::thing>>::eval <> ( discount , __devicefunction_0_norm_cdf::call ( hybpython::cast<hybpython::thing,double>::from (d2) )  ) ));
-	hybpython::index_helper<hybpython::nparray<double>, int, hybpython::thing>::set(put, i, hybpython::binary_op <hybpython::binaryops::sub <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <double,__devicefunction_0_norm_cdf::return_t,hybpython::thing>>::eval <> ( discount , __devicefunction_0_norm_cdf::call ( hybpython::cast<hybpython::thing,double>::from (hybpython::unary_op < hybpython::unaryops::minus < double > >::eval <> ( d2 )) )  ) , hybpython::binary_op <hybpython::binaryops::mul <double,__devicefunction_0_norm_cdf::return_t,hybpython::thing>>::eval <> ( s , __devicefunction_0_norm_cdf::call ( hybpython::cast<hybpython::thing,double>::from (hybpython::unary_op < hybpython::unaryops::minus < double > >::eval <> ( d1 )) )  ) ));
-	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(i, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , gridDim.x ));
+	hybpython::index_helper<hybpython::nparray<double>, hybpython::pylong, hybpython::thing>::set(call, i, hybpython::binary_op <hybpython::binaryops::sub <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <double,__devicefunction_0_norm_cdf::return_t,hybpython::thing>>::eval <> ( s , __devicefunction_0_norm_cdf::call ( hybpython::cast<hybpython::thing,double>::from (d1) )  ) , hybpython::binary_op <hybpython::binaryops::mul <double,__devicefunction_0_norm_cdf::return_t,hybpython::thing>>::eval <> ( discount , __devicefunction_0_norm_cdf::call ( hybpython::cast<hybpython::thing,double>::from (d2) )  ) ));
+	hybpython::index_helper<hybpython::nparray<double>, hybpython::pylong, hybpython::thing>::set(put, i, hybpython::binary_op <hybpython::binaryops::sub <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <double,__devicefunction_0_norm_cdf::return_t,hybpython::thing>>::eval <> ( discount , __devicefunction_0_norm_cdf::call ( hybpython::cast<hybpython::thing,double>::from (hybpython::unary_op < hybpython::unaryops::minus < double > >::eval <> ( d2 )) )  ) , hybpython::binary_op <hybpython::binaryops::mul <double,__devicefunction_0_norm_cdf::return_t,hybpython::thing>>::eval <> ( s , __devicefunction_0_norm_cdf::call ( hybpython::cast<hybpython::thing,double>::from (hybpython::unary_op < hybpython::unaryops::minus < double > >::eval <> ( d1 )) )  ) ));
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(i, stride);
 	}
 }
 

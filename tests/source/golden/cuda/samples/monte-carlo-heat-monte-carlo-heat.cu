@@ -60,9 +60,11 @@ extern "C"
 __global__ void monte_carlo_heat (int batches , int walks , hybpython::thing partial) 
 {
 	typedef void return_t ;
-	int batch = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
-	if (hybpython::compare_op<hybpython::compareops::lt<int , int>>::compare <int , int> ( batch , batches )) {
-	hybpython::index_helper<hybpython::nparray<int64_t>, int, __devicefunction_0_walk_batch::return_t>::set(partial, batch, __devicefunction_0_walk_batch::call ( hybpython::cast<hybpython::thing,int>::from (batch) , hybpython::cast<hybpython::thing,int>::from (walks) ) );
+	hybpython::pylong batch = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	int stride = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( batch , batches )) {
+	hybpython::index_helper<hybpython::nparray<int64_t>, hybpython::pylong, __devicefunction_0_walk_batch::return_t>::set(partial, batch, __devicefunction_0_walk_batch::call ( hybpython::cast<hybpython::thing,hybpython::pylong>::from (batch) , hybpython::cast<hybpython::thing,int>::from (walks) ) );
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(batch, stride);
 	}
 }
 

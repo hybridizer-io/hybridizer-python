@@ -172,7 +172,7 @@ setup(
     url="https://github.com/hybridizer-io/hybridizer-python",
     project_urls={
         "Samples": "https://github.com/hybridizer-io/hybridizer-python/tree/main/samples",
-        "Documentation": "https://docs.hybridizer.io/",
+        "Documentation": "https://docs.hybridizer.io/python/overview",
     },
     classifiers=[
         "Programming Language :: Python :: 3",

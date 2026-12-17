@@ -89,6 +89,10 @@ def check_import():
         fail("hybridizer", "installed, but would not load",
              "read the message below; it says which library is missing.\n\n"
              + str(exc))
+    if not all(hasattr(hybridizer, name) for name in ("parallel", "prange")):
+        fail("hybridizer", "these samples need both @parallel and prange",
+             "install the package matching these samples. From a development checkout "
+             "run python -m pip install . in the repository root.")
     ok("hybridizer", os.path.dirname(hybridizer.__file__))
     return hybridizer
 

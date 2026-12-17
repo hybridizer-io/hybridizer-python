@@ -11,15 +11,17 @@ extern "C"
 __global__ void column_peaks (int w , int h , hybpython::thing u , hybpython::thing peaks) 
 {
 	typedef void return_t ;
-	int x = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
+	hybpython::pylong x = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	int stride = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
 	double peak;
-	if (hybpython::compare_op<hybpython::compareops::lt<int , int>>::compare <int , int> ( x , w )) {
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( x , w )) {
 	peak = 0.0;
 	for ( hybpython::pylong  y = hybpython::cast <hybpython::pylong,hybpython::pylong>::from(0) ; y < hybpython::cast <hybpython::pylong,int>::from ( h ) ; ++ y )
 	{
-	peak = hybpython::builtin_max ( peak , hybpython::indexn_helper<hybpython::nparray<double>, double, hybpython::pylong, int>::get(u, y , x) ) ;
+	peak = hybpython::builtin_max ( peak , hybpython::indexn_helper<hybpython::nparray<double>, double, hybpython::pylong, hybpython::pylong>::get(u, y , x) ) ;
 	}
-	hybpython::index_helper<hybpython::nparray<double>, int, double>::set(peaks, x, peak);
+	hybpython::index_helper<hybpython::nparray<double>, hybpython::pylong, double>::set(peaks, x, peak);
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(x, stride);
 	}
 }
 

@@ -30,8 +30,9 @@ def main():
     pixels = np.random.default_rng(4).random((height, width), dtype=np.float32)
     ref64 = reference(pixels.astype(np.float64), 1)
     ref32 = reference(pixels, 1)
-    double = hybridizer.compile(hybridizer.processfunction(box_blur, target="metal"))
-    single = hybridizer.compile(hybridizer.processfunction(box_blur, target="metal", precision="single"))
+    double = hybridizer.compile(hybridizer.processfunction(box_blur.lowered, target="metal"))
+    single = hybridizer.compile(
+        hybridizer.processfunction(box_blur.lowered, target="metal", precision="single"))
     cases = [
         ("FP64 / float64", double, np.float64, ref64),
         ("FP64 / float32", double, np.float32, ref64.astype(np.float32)),

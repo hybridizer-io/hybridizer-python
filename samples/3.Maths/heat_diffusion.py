@@ -38,15 +38,14 @@ import numpy
 from numpy.typing import NDArray
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import Kernel, cpu_count, init, report, show_source  # noqa: E402
+from common import cpu_count, init, report, show_source  # noqa: E402
 
 import hybridizer  # noqa: E402
-from hybridizer import In, Out, blockDim, blockIdx, threadIdx  # noqa: E402
+from hybridizer import In, Out, parallel, prange  # noqa: E402
 
 
 ALPHA = 0.2      # diffusion number: the explicit scheme is stable up to 0.25
 MODE = 4         # half-waves of the initial sine across the plate, per axis
-BLOCK = 16
 
 IMAGE = "heat_diffusion.png"
 IMAGE_SIDE = 256                  # cells per side of the plate drawn
@@ -60,25 +59,28 @@ PALETTE = ((0.00, 0, 0, 0), (0.20, 40, 0, 110), (0.45, 180, 20, 110),
            (0.65, 240, 90, 10), (0.85, 255, 200, 40), (1.00, 255, 255, 230))
 
 
+@parallel(collapse=2)
 def diffuse(w: int, h: int, alpha: float,
             u: In[NDArray[numpy.float64]], v: NDArray[numpy.float64]):
-    x = threadIdx.x + blockIdx.x * blockDim.x
-    y = threadIdx.y + blockIdx.y * blockDim.y
-    # The edges are held at zero: they are never written, in either buffer.
-    if x > 0 and x < w - 1 and y > 0 and y < h - 1:
-        v[y, x] = u[y, x] + alpha * (u[y, x - 1] + u[y, x + 1]
-                                     + u[y - 1, x] + u[y + 1, x] - 4.0 * u[y, x])
+    # The edges stay at zero in both buffers.
+    for y in range(h):
+        for x in range(w):
+            if x > 0 and x < w - 1 and y > 0 and y < h - 1:
+                v[y, x] = u[y, x] + alpha * (u[y, x - 1] + u[y, x + 1]
+                                             + u[y - 1, x] + u[y + 1, x] - 4.0 * u[y, x])
 
 
+@parallel
 def column_peaks(w: int, h: int, u: In[NDArray[numpy.float64]],
                  peaks: Out[NDArray[numpy.float64]]):
-    # One thread per column: neighbouring threads read neighbouring cells.
-    x = threadIdx.x + blockIdx.x * blockDim.x
-    if x < w:
+    # diffuse distributes both axes. Here each column has a sequential scan.
+    for x in prange(w):
         peak = 0.0
         for y in range(h):
             peak = max(peak, u[y, x])
         peaks[x] = peak
+    # The host reads only the column peaks, even when the plate lives on the GPU.
+    return float(peaks.max())
 
 
 def initial_plate(side):
@@ -94,13 +96,13 @@ def decay(side):
     return 1.0 - 8.0 * ALPHA * math.sin(MODE * math.pi / (2 * (side - 1))) ** 2
 
 
-def simulate(step, check, plate, steps, every, resident, arrays="map"):
+def simulate(plate, steps, every, resident, arrays="map"):
     """Run `steps` steps from `plate`; answer the final grid, the peak
     temperature seen every `every` steps, and the elapsed seconds -- which,
     with resident=True, include the copy to the GPU and the one back."""
     side = plate.shape[0]
-    grid2d = ((side + BLOCK - 1) // BLOCK,) * 2
-    grid1d = ((side + 127) // 128, 1)
+    step = diffuse.with_options(arrays=arrays)
+    check = column_peaks.with_options(arrays=arrays)
     peaks = numpy.zeros(side)
     history = []
     start = time.perf_counter()
@@ -109,11 +111,10 @@ def simulate(step, check, plate, steps, every, resident, arrays="map"):
     else:
         u, v = plate.copy(), plate.copy()
     for n in range(1, steps + 1):
-        step.launch(grid2d, (BLOCK, BLOCK), (side, side, ALPHA, u, v), arrays=arrays)
+        step(side, side, ALPHA, u, v)
         u, v = v, u
         if n % every == 0:
-            check.launch(grid1d, (128, 1), (side, side, u, peaks), arrays=arrays)
-            history.append(float(peaks.max()))
+            history.append(check(side, side, u, peaks))
     final = u.to_host() if resident else u
     seconds = time.perf_counter() - start
     if resident:
@@ -176,17 +177,16 @@ def hot_discs(side):
     return plate
 
 
-def frames(step, plate, at):
+def frames(plate, at):
     """Diffuse `plate` and read it back at each step count in `at`. The grid
     stays in device memory from one frame to the next; only the frames come
     back."""
     side = plate.shape[0]
-    grid2d = ((side + BLOCK - 1) // BLOCK,) * 2
     u, v = hybridizer.device_array(plate), hybridizer.device_array(plate)
     shots, n = [], 0
     for target in at:
         while n < target:
-            step.launch(grid2d, (BLOCK, BLOCK), (side, side, ALPHA, u, v))
+            diffuse(side, side, ALPHA, u, v)
             u, v = v, u
             n += 1
         shots.append(u.to_host())
@@ -268,15 +268,16 @@ def main():
         parser.error("--side must be at least 3")
 
     plate = initial_plate(side)
-    step, check = Kernel(diffuse), Kernel(column_peaks)
+    diffuse.prepare()
+    column_peaks.prepare()
     if not emulated:
         # Load the modules and wake the GPU up, outside the timings.
         for resident, arrays in ((False, "map"), (False, "copy"), (True, "map")):
-            simulate(step, check, plate, 2, 1, resident, arrays)
+            simulate(plate, 2, 1, resident, arrays)
 
-    runs = [("numpy mapped", simulate(step, check, plate, steps, every, False, "map")),
-            ("numpy copied", simulate(step, check, plate, steps, every, False, "copy")),
-            ("device arrays", simulate(step, check, plate, steps, every, True))]
+    runs = [("numpy mapped", simulate(plate, steps, every, False, "map")),
+            ("numpy copied", simulate(plate, steps, every, False, "copy")),
+            ("device arrays", simulate(plate, steps, every, True))]
 
     final, history, _ = runs[-1][1]
     identical = all(numpy.array_equal(final, r[0]) and history == r[1] for _, r in runs)
@@ -301,7 +302,7 @@ def main():
     image_side = 32 if emulated else IMAGE_SIDE
     last = round(LAST_STEP * (image_side / IMAGE_SIDE) ** 2)
     at = [round(last * (k / (FRAME_COUNT - 1)) ** 2) for k in range(FRAME_COUNT)]
-    shots = frames(step, hot_discs(image_side), at)
+    shots = frames(hot_discs(image_side), at)
     save_apng(IMAGE, shots)
     # Heat only spreads: no cell gets hotter than the hottest before it, or
     # colder than the edges (the explicit scheme keeps this for alpha <= 1/4).
@@ -324,8 +325,8 @@ def main():
               peak0, history[-1] if history else peak0, max(error, peak_error),
               len(shots), at[-1], IMAGE,
               "" if bounded else " (A CELL WENT OUT OF BOUNDS)"))
-    show_source(step)
-    show_source(check)
+    show_source(diffuse)
+    show_source(column_peaks)
 
 
 if __name__ == "__main__":

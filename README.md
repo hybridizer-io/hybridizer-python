@@ -1,27 +1,55 @@
 # hybridizer-python
 
-Run ordinary Python functions on a GPU. You write a kernel as a Python
-function; the extension transcodes it to C++, compiles it at run time for the
-GPU in the machine, and launches it on numpy arrays.
+Run independent iterations of a Python loop on a GPU. Save this example in
+a Python file so Hybridizer can read its source.
 
 ```python
 import numpy
 import hybridizer
-from hybridizer import blockDim, blockIdx, gridDim, threadIdx
 
+@hybridizer.parallel
 def saxpy(n: int, a: float, x, y):
-    i = threadIdx.x + blockIdx.x * blockDim.x
-    while i < n:
+    for i in range(n):
         y[i] = a * x[i] + y[i]
-        i += blockDim.x * gridDim.x
-
-hybridizer.init()          # optional: picks the GPU, else the first call that needs one does
-hc = hybridizer.compile(hybridizer.processfunction(saxpy))
 
 n = 1 << 20
 x, y = numpy.random.rand(n), numpy.random.rand(n)
-hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
+expected = 2.0 * x + y
+saxpy(n, 2.0, x, y)
+numpy.testing.assert_allclose(y, expected)
 ```
+
+`@parallel` distributes the outer `range(n)` across the selected GPU.
+The first non-empty call compiles the loop. Later calls reuse it, even
+when `n` changes. Use `@hybridizer.parallel(collapse=2)` for two
+independent nested `range` loops.
+
+To mix Python and GPU work in the same function, mark each parallel loop
+with `hybridizer.prange`. Each parallel computation finishes before Python continues.
+Here NumPy sums the weights before the second loop normalizes them.
+
+```python
+@hybridizer.parallel
+def normalize(x):
+    weights = numpy.empty_like(x)
+    for i in hybridizer.prange(len(x)):
+        weights[i] = x[i] * x[i]
+    total = float(weights.sum())
+    if total > 0.0:
+        for i in hybridizer.prange(len(x)):
+            weights[i] = weights[i] / total
+    return weights
+
+numpy.testing.assert_allclose(normalize(x), x**2 / numpy.sum(x**2))
+```
+
+Two or three directly nested `prange` loops run in a single GPU launch.
+[Box blur](samples/2.Imaging/box_blur.py) visits a rectangular image.
+[Covariance](samples/4.Finance/covariance.py) uses `prange(i + 1)` to
+visit the lower triangle of a symmetric matrix, including its diagonal.
+
+[The samples](samples/README.md#parallel-loops) cover loop restrictions,
+array transfers, and when to use the explicit kernel API.
 
 Install it with `pip install hybridizer-python` (the name `hybridizer` on PyPI
 belongs to an unrelated project); import it as `hybridizer`.
@@ -63,10 +91,11 @@ by default. The FP64 implementations of `math` use fdlibm (within 1 ulp,
 64-bit cells.
 
 For a kernel that can tolerate single-precision rounding, select
-native FP32 when transcoding it:
+native FP32 when transcoding it. The decorated function exposes its
+grid-stride loop as `saxpy.lowered` for the low-level API.
 
 ```python
-hc = hybridizer.compile(hybridizer.processfunction(saxpy, target="metal", precision="single"))
+hc = hybridizer.compile(hybridizer.processfunction(saxpy.lowered, target="metal", precision="single"))
 x, y = x.astype(numpy.float32), y.astype(numpy.float32)
 hybridizer.launch(hc, 128, 1, 1, 256, 1, 1, 0, 0, n, 2.0, x, y)
 ```
@@ -124,6 +153,8 @@ To reproduce the 3×3 box blur comparison on an Apple GPU, run
 - [notebooks/api/api-description.ipynb](notebooks/api/api-description.ipynb)
   -- a guided tour of the API, to run cell by cell; the other notebooks walk
   through the Python language reference, intrinsics and marshalling.
+- [docs/site](docs/site) -- the user documentation, published on
+  [docs.hybridizer.io/python](https://docs.hybridizer.io/python/overview) at each release.
 - [docs/architecture.md](docs/architecture.md) -- how a Python function becomes a
   kernel: the pipeline, typing, marshalling, errors on the device, costs.
 - [samples/README.md](samples/README.md) -- runnable, self-checking samples,
@@ -161,6 +192,8 @@ missing, and the python backend runs kernels. To run kernels you need the driver
 | `python tests/verify.py --skip-gpu` | A CUDA toolkit |
 | `python tests/verify.py` | A CUDA toolkit and an NVIDIA GPU |
 | `python samples/run_all.py` | A GPU, or `HYBRIDIZER_BACKEND=python` |
+| `PYTHONPATH=src python tests/python/parallel.py` | The built extension. Defaults to the Python backend, or set `HYBRIDIZER_BACKEND` to test a GPU |
+| `python tests/docs/docs_check.py` | The built extension and a GPU, or `HYBRIDIZER_BACKEND=python`; checks the pages of `docs/site` and runs their complete examples |
 | `python tests/python/python_backend.py` | The built extension; no GPU |
 | `HYBRIDIZER_BACKEND=python python tests/gpu/coverage.py` (and `gpu_endtoend.py`, `auto_backend.py`) | The built extension; no GPU |
 | `python tests/gpu/reserved_names.py [--all-names]` | The built extension; a GPU or `HYBRIDIZER_BACKEND=python` to run the kernels. `--all-names` tries every reserved name on the device |

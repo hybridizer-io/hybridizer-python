@@ -1,13 +1,11 @@
 # (c) HYBRIDIZER -- SPDX-License-Identifier: MIT
 """Price a book of options on one cube of Monte Carlo scenarios kept on the GPU.
 
-One kernel simulates geometric Brownian motion: every path, every trading
-day of a year, written into a cube of spot prices. A second kernel prices
-one instrument of the book from that cube -- a European, an arithmetic
-Asian or an up-and-out call, at one strike -- and is launched once per
-instrument, each launch reading the whole cube again. That is how a risk
-engine works: scenarios generated once, every trade of the book priced on
-the same ones.
+Both functions distribute paths across the GPU and visit the days of
+each path in order. In simulate, @parallel selects the outer range.
+In price, prange marks the part to run on the GPU. Once the payoffs are
+ready, NumPy computes the price and its standard error on the host.
+Every instrument in the book uses the same scenarios.
 
 Given numpy arrays, launch makes the cube visible to the GPU for one launch
 and releases it after, so a cube of a hundred megabytes crosses between
@@ -36,10 +34,10 @@ import numpy
 from numpy.typing import NDArray
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-from common import CpuPool, Kernel, init, report, shared_memory_fits, show_source, tune  # noqa: E402
+from common import CpuPool, init, report, shared_memory_fits, show_source, tune  # noqa: E402
 
 import hybridizer  # noqa: E402
-from hybridizer import In, Out, blockDim, blockIdx, gridDim, threadIdx  # noqa: E402
+from hybridizer import In, Out, parallel, prange  # noqa: E402
 
 
 SPOT = 100.0
@@ -55,16 +53,13 @@ KINDS = {EUROPEAN: "European", ASIAN: "Asian", UP_AND_OUT: "up-and-out"}
 STRIKES = (80.0, 85.0, 90.0, 95.0, 100.0, 105.0, 110.0, 115.0, 120.0)
 BOOK = [(kind, strike) for kind in KINDS for strike in STRIKES]
 
-THREADS = 128
 
-
+@parallel
 def simulate(paths: int, steps: int, drift: float, shock: float,
              seeds: In[NDArray[numpy.uint32]], cube: Out[NDArray[numpy.float64]]):
     # cube[step, path]: neighbouring threads, neighbouring paths, write
     # neighbouring cells, as the pricing kernel reads them.
-    path = int(blockIdx.x * blockDim.x + threadIdx.x)
-    stride = gridDim.x * blockDim.x
-    while path < paths:
+    for path in range(paths):
         state = int(seeds[path])
         spot = SPOT
         cube[0, path] = spot
@@ -82,15 +77,13 @@ def simulate(paths: int, steps: int, drift: float, shock: float,
             z = math.sqrt(-2.0 * math.log(u1)) * math.cos(TWO_PI * u2)
             spot *= math.exp(drift + shock * z)
             cube[step, path] = spot
-        path += stride
 
 
+@parallel
 def price(paths: int, steps: int, kind: int, strike: float, barrier: float,
           discount: float, cube: In[NDArray[numpy.float64]],
           payoffs: Out[NDArray[numpy.float64]]):
-    path = int(blockIdx.x * blockDim.x + threadIdx.x)
-    stride = gridDim.x * blockDim.x
-    while path < paths:
+    for path in prange(paths):
         total = 0.0
         high = cube[0, path]
         for step in range(1, steps + 1):
@@ -105,7 +98,9 @@ def price(paths: int, steps: int, kind: int, strike: float, barrier: float,
         else:
             value = max(last - strike, 0.0)
         payoffs[path] = discount * value
-        path += stride
+
+    # All paths have finished. Only the payoffs are needed on the host.
+    return float(payoffs.mean()), float(payoffs.std(ddof=1)) / math.sqrt(paths)
 
 
 def path_seeds(paths):
@@ -127,7 +122,7 @@ def model(steps):
             math.exp(-RATE * MATURITY))
 
 
-def run_book(sim, pricer, seeds, steps, mode):
+def run_book(seeds, steps, mode):
     """Simulate the cube and price the book on it; answer the (price,
     standard error) of every instrument, the cube as numpy, and the elapsed
     seconds. mode is "map" or "copy", for a cube held in a numpy array and
@@ -135,22 +130,20 @@ def run_book(sim, pricer, seeds, steps, mode):
     seconds include allocating it."""
     paths = len(seeds)
     drift, shock, discount = model(steps)
-    grid, block = (min(256, (paths + THREADS - 1) // THREADS), 1), (THREADS, 1)
     payoffs = numpy.empty(paths)
     arrays = "map" if mode == "device" else mode
+    sim = simulate.with_options(arrays=arrays)
+    pricer = price.with_options(arrays=arrays)
     start = time.perf_counter()
     if mode == "device":
         # Nothing to copy: the simulation writes every cell.
         cube = hybridizer.device_empty((steps + 1, paths))
     else:
         cube = numpy.empty((steps + 1, paths))
-    sim.launch(grid, block, (paths, steps, drift, shock, seeds, cube), arrays=arrays)
+    sim(paths, steps, drift, shock, seeds, cube)
     prices = []
     for kind, strike in BOOK:
-        pricer.launch(grid, block, (paths, steps, kind, strike, BARRIER, discount,
-                                    cube, payoffs), arrays=arrays)
-        prices.append((float(payoffs.mean()),
-                       float(payoffs.std(ddof=1)) / math.sqrt(paths)))
+        prices.append(pricer(paths, steps, kind, strike, BARRIER, discount, cube, payoffs))
     seconds = time.perf_counter() - start
     if mode == "device":
         host = cube.to_host()       # for the checks, outside the timing
@@ -298,13 +291,14 @@ def main():
         parser.error("--paths must be at least 2")
     seeds = path_seeds(paths)
 
-    sim, pricer = Kernel(simulate), Kernel(price)
+    simulate.prepare()
+    price.prepare()
     if not emulated:
         # Load the modules and wake the GPU up, outside the timings.
         for mode in ("map", "copy", "device"):
-            run_book(sim, pricer, seeds[:THREADS], 2, mode)
+            run_book(seeds[:128], 2, mode)
 
-    runs = [(name, run_book(sim, pricer, seeds, steps, mode))
+    runs = [(name, run_book(seeds, steps, mode))
             for name, mode in (("numpy mapped", "map"), ("numpy copied", "copy"),
                                ("device array", "device"))]
 
@@ -359,8 +353,8 @@ def main():
            % (format(paths, ","), steps, cube.nbytes / 1e6, len(BOOK), timing, speedup,
               "results identical" if identical else "RESULTS DIFFER", ladder, sigmas,
               pricing_error, "" if bounded else " (A KNOCK-OUT PRICED ABOVE ITS EUROPEAN)"))
-    show_source(sim)
-    show_source(pricer)
+    show_source(simulate)
+    show_source(price)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,44 @@
+name: Python
+description: >-
+  actions/setup-python on GitHub's machines and on the self-hosted Linux
+  runners; a uv-managed interpreter on the self-hosted Mac and Windows
+  machines, where setup-python cannot work. Its macOS builds install into
+  /Users/runner/hostedtoolcache, a path fixed in them that only GitHub's
+  machines have, and its Windows builds run an installer that wants an
+  administrator. uv's (python-build-standalone, with headers and libraries)
+  go in a venv seeded with pip and put first on PATH, so the steps after
+  this one see `python` as anywhere else.
+
+inputs:
+  python-version:
+    description: The X.Y to set up.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux' || runner.environment == 'github-hosted'
+      uses: actions/setup-python@v6
+      with:
+        python-version: ${{ inputs.python-version }}
+    # The jobs' `shell: bash` steps, this one's included, need a bash on PATH:
+    # GitHub's Windows machines have one there, Git for Windows only puts its
+    # git there.
+    - if: runner.os == 'Windows' && runner.environment != 'github-hosted'
+      shell: powershell
+      run: |
+        $bash = Join-Path $env:ProgramFiles 'Git\bin'
+        if (-not (Test-Path (Join-Path $bash 'bash.exe'))) { throw "no Git for Windows bash in $bash" }
+        Add-Content -Path $env:GITHUB_PATH -Value $bash
+    - if: runner.os != 'Linux' && runner.environment != 'github-hosted'
+      uses: astral-sh/setup-uv@v6
+    - if: runner.os != 'Linux' && runner.environment != 'github-hosted'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.python-version }}
+      run: |
+        venv="$RUNNER_TEMP/python-$VERSION"
+        uv venv --seed --managed-python --python "$VERSION" "$venv"
+        if [ "$RUNNER_OS" = Windows ]; then bin="$venv/Scripts"; else bin="$venv/bin"; fi
+        echo "$bin" >> "$GITHUB_PATH"
+        "$bin/python" -V

@@ -1,22 +1,22 @@
 # Hybridizer Python samples
 
-Write a GPU kernel as an ordinary Python function, and run it on an NVIDIA,
-an AMD or an Apple GPU, unchanged.
-
-[hybridizer](https://pypi.org/project/hybridizer-python/), the Python side of
-[Hybridizer](https://docs.hybridizer.io/), transcodes the function to the
-GPU's language -- CUDA, HIP or Metal --, compiles it at run time for the GPU
-in your machine, and launches it on numpy arrays. These samples show how, from a vector add to a tiled matrix multiply.
-Each one checks its own result against a CPU reference, so a sample that says
-`ok` has been verified on your machine, not just run.
+Run independent iterations of a Python loop on an NVIDIA, AMD or Apple
+GPU with [Hybridizer](https://pypi.org/project/hybridizer-python/).
+Each sample checks its result against a CPU reference.
 
 ```python
+from hybridizer import parallel
+
+@parallel
 def vector_add(n: int, a, b, c):
-    i = threadIdx.x + blockIdx.x * blockDim.x
-    while i < n:
+    for i in range(n):
         c[i] = a[i] + b[i]
-        i += blockDim.x * gridDim.x
 ```
+
+Call `vector_add(n, a, b, c)` directly. Hybridizer compiles the loop for the
+selected GPU on the first non-empty call. To keep setup and return values
+in the same function, use `prange` to select one or more loops. See
+[Parallel loops](#parallel-loops) for both forms and a two-dimensional example.
 
 ## Quick start
 
@@ -26,8 +26,10 @@ You need Python 3.9 or newer and one of:
 - an AMD GPU with the ROCm 7 runtime, on Linux;
 - a Mac with Apple Silicon and macOS 15 or later, which needs nothing more.
 
-No GPU toolkit, no C++ compiler. The samples pick the GPU themselves: the
-first usable of CUDA, HIP and Metal (see [Choosing the GPU](#choosing-the-gpu)).
+The release wheels include the compiled extension. For a development
+checkout, [install the matching source tree](#installing-hybridizer).
+The samples pick the first usable backend in the order CUDA, HIP, Metal
+(see [Choosing the GPU](#choosing-the-gpu)).
 
 **Linux or macOS**
 
@@ -54,7 +56,7 @@ python run_all.py
 `doctor.py` checks the machine step by step -- the backends it finds, the
 GPUs they see, a kernel run on the one chosen -- and says what to fix if
 something is missing. `run_all.py` runs every sample and ends with
-`9 of 9 samples passed` (on Metal, `8 of 8 samples passed, 1 skipped on
+`13 of 13 samples passed` (on Metal, `12 of 12 samples passed, 1 skipped on
 this backend`: Apple GPUs have no 64-bit atomics, which the histogram needs).
 
 ## Requirements
@@ -111,8 +113,12 @@ What you do **not** need:
 
 ## Installing hybridizer
 
-`requirements.txt` pins the hybridizer release these samples were published
-with:
+For a development checkout, install the matching package from the repository
+root with `python -m pip install . numpy` before running the samples. This
+builds the extension locally and requires a C++ compiler. Older wheels may
+lack `@parallel` or `prange`.
+
+For a published release, install the matching wheels from this directory.
 
 ```bash
 pip install -r requirements.txt
@@ -133,15 +139,17 @@ compiler and no GPU toolkit.
 
 | Sample | What it shows |
 |---|---|
-| [`1.Simple/vector_add.py`](1.Simple/vector_add.py) | The grid-stride loop every other sample uses |
+| [`1.Simple/vector_add.py`](1.Simple/vector_add.py) | A single independent loop with `@parallel` |
+| [`1.Simple/softmax.py`](1.Simple/softmax.py) | Two `prange` loops sharing an array, with a NumPy sum between them |
 | [`1.Simple/reduction.py`](1.Simple/reduction.py) | Sum of 10 M values: shared memory, `syncthreads()`, one partial sum per block |
 | [`1.Simple/histogram.py`](1.Simple/histogram.py) | 10 M values into 256 bins, and a total that finishes on the device: `atomic_add()` |
-| [`2.Imaging/mandelbrot.py`](2.Imaging/mandelbrot.py) | 2D grid, a device function, `complex` on the device; writes `mandelbrot.pgm` |
-| [`2.Imaging/box_blur.py`](2.Imaging/box_blur.py) | A stencil over a 2D array, `range()` with negative bounds, `min`/`max` clamping |
+| [`2.Imaging/mandelbrot.py`](2.Imaging/mandelbrot.py) | Two parallel loops with `collapse=2`, a device function, complex arithmetic. Writes `mandelbrot.pgm` |
+| [`2.Imaging/box_blur.py`](2.Imaging/box_blur.py) | Two nested `prange` loops over pixels, sequential `range` loops over neighbours, `min`/`max` clamping |
 | [`3.Maths/matrix_multiply.py`](3.Maths/matrix_multiply.py) | Tiled matrix product in shared memory, an `n: int` parameter, arrays annotated `NDArray[numpy.float64]` |
 | [`3.Maths/monte_carlo_heat.py`](3.Maths/monte_carlo_heat.py) | Random walks for the heat equation, timed in serial CPython, across CPU processes with CPython and NumPy, and on the GPU |
 | [`3.Maths/heat_diffusion.py`](3.Maths/heat_diffusion.py) | 2,000 stencil steps on a grid kept in GPU memory with `device_array`, against numpy arrays mapped or copied at every launch and against NumPy on the CPU; writes an animated `heat_diffusion.png` |
-| [`4.Finance/black_scholes.py`](4.Finance/black_scholes.py) | `math.log/sqrt/exp/erf` on the device, `r: float` parameters, typed arrays, put-call parity check |
+| [`4.Finance/black_scholes.py`](4.Finance/black_scholes.py) | Allocate typed arrays in Python, price options with `prange`, return calls and puts and check put-call parity |
+| [`4.Finance/covariance.py`](4.Finance/covariance.py) | Triangular `prange` loops compute each covariance once and fill both halves of a symmetric matrix |
 | [`4.Finance/asian_monte_carlo.py`](4.Finance/asian_monte_carlo.py) | Arithmetic-average Asian call, priced with vectorized NumPy on one and on all cores, and on the GPU, using the same paths |
 | [`4.Finance/scenario_cube.py`](4.Finance/scenario_cube.py) | A cube of Monte Carlo scenarios generated once in GPU memory with `device_empty`, and a book of 27 options priced on it, against numpy arrays mapped or copied at every launch and against NumPy on the CPU |
 
@@ -276,10 +284,10 @@ sends back one peak temperature per column. That is the shape of work where
 moving the data costs more than computing with it, and the sample runs it
 three ways with the same two kernels:
 
-- **numpy mapped**, `launch`'s default: the two grids are made visible to
-  the GPU for each launch, and the kernel reaches host memory.
-- **numpy copied**, `arrays="copy"`: the grids are copied to the GPU and back
-  at every launch -- some 24 MB per step at this size.
+- **numpy mapped**, the default for `@parallel` calls. The GPU accesses the
+  two grids in host memory at every step.
+- **numpy copied**, using `.with_options(arrays="copy")`. The grids travel to
+  the GPU and back at every step, about 24 MB per step at this size.
 - **device arrays**: `u = hybridizer.device_array(plate)` copies the grid to
   GPU memory once. `launch` takes `u` wherever it takes a numpy array and
   moves nothing for it, so a step is only the kernel, and swapping the two
@@ -290,7 +298,7 @@ three ways with the same two kernels:
 ```python
 u, v = hybridizer.device_array(plate), hybridizer.device_array(plate)
 for n in range(steps):
-    step.launch(grid, block, (side, side, alpha, u, v))   # nothing is transferred
+    diffuse(side, side, ALPHA, u, v)   # both buffers stay on the GPU
     u, v = v, u
 result = u.to_host()
 ```
@@ -346,22 +354,26 @@ at strikes from 80 to 120 -- and is launched for each of the book's 27
 instruments, each launch reading the whole cube. The sample runs it three
 ways with the same two kernels:
 
-- **numpy mapped**, `launch`'s default: the cube is a numpy array, made
-  visible to the GPU for each launch; the kernel reads host memory.
-- **numpy copied**, `arrays="copy"`: the cube is copied to the GPU at every
-  pricing launch (it is `In` there, so not back), after coming back from
-  the simulation (it is `Out` there).
+- **numpy mapped**, the default for `@parallel` calls. The GPU accesses the
+  cube in host memory for each instrument.
+- **numpy copied**, using `.with_options(arrays="copy")`. The simulation
+  copies the cube back to the host (`Out`). Each pricing call copies it to
+  the GPU (`In`).
 - **device array**: `cube = hybridizer.device_empty(...)` gives it GPU
   memory once, with nothing copied into it. The simulation writes into it, every pricing launch reads it
   where it is, and only each instrument's 512 KB of payoffs comes back.
 
 ```python
 cube = hybridizer.device_empty((steps + 1, paths))       # float64, uninitialised
-simulate.launch(grid, block, (paths, steps, drift, shock, seeds, cube))
+simulate(paths, steps, drift, shock, seeds, cube)
+prices = []
 for kind, strike in BOOK:                     # the cube never moves
-    price.launch(grid, block, (paths, steps, kind, strike, BARRIER, discount,
-                               cube, payoffs))
+    prices.append(price(paths, steps, kind, strike, BARRIER, discount, cube, payoffs))
 ```
+
+In `simulate`, `@parallel` distributes the outer `range(paths)`. In `price`,
+`prange(paths)` distributes the payoff calculation. Python then computes
+and returns the mean and standard error for that instrument.
 
 The cube is laid out `[step, path]`, so that neighbouring threads, one path each, read
 neighbouring cells.
@@ -422,66 +434,192 @@ HYBRIDIZER_BACKEND=hip python run_all.py
 ```
 
 Without a GPU, `HYBRIDIZER_BACKEND=python` runs the samples on the CPU, in
-the interpreter, one GPU thread at a time: every sample passes, in 42
-seconds on an M5 Pro (the matrix product at 200x200 instead of 1000x1000,
-which would take a quarter of an hour). It is never chosen for you. It checks
-a kernel's algorithm and threading, and lets you step through it with pdb;
-see "The python backend" in `docs/architecture.md`.
+the interpreter, one GPU thread at a time. Some examples use a smaller
+workload here, including a 200x200 matrix product. Select this backend
+explicitly to check a kernel's algorithm and threading or step through it
+with pdb. See [The python backend](../docs/architecture.md#the-python-backend).
 
-## Writing your own kernel
+## Parallel loops
 
-A complete program; save it anywhere and run it:
+Save this program in a Python file so that Hybridizer can read its source.
 
 ```python
 import numpy
-import hybridizer
-from hybridizer import blockDim, blockIdx, gridDim, threadIdx
+from hybridizer import In, parallel
 
 
-def saxpy(n: int, a: float, x, y):
-    i = threadIdx.x + blockIdx.x * blockDim.x
-    while i < n:
+@parallel
+def saxpy(n: int, a: float, x: In, y):
+    for i in range(n):
         y[i] = a * x[i] + y[i]
-        i += blockDim.x * gridDim.x
 
-
-hybridizer.init()                                  # optional: the first call that needs a GPU picks one
-hc = hybridizer.processfunction(saxpy)             # Python -> source for this GPU
-hc = hybridizer.compile(hc)                        # -> a module for this GPU
 
 n = 1 << 20
 x, y = numpy.random.rand(n), numpy.random.rand(n)
 expected = 2.0 * x + y
-hybridizer.launch(hc,
-                  128, 1, 1,      # grid:  blocks in x, y, z
-                  256, 1, 1,      # block: threads in x, y, z
-                  0, 0,           # dynamic shared memory in bytes, stream
-                  n, 2.0, x, y)   # the kernel's arguments, in order
-assert numpy.allclose(y, expected)
-print("saxpy ok")
+saxpy(n, 2.0, x, y)
+numpy.testing.assert_allclose(y, expected)
 ```
 
-numpy arrays are mapped into the GPU's address space for the launch, so the
-result is simply in `y` when `launch` returns. Passing `arrays="copy"` to
-`launch` copies them to the GPU and back instead, which is faster for a kernel
-that reads its arrays at random or returns to the same cells from far away.
-Then `In` and `Out` on a parameter save the copy it does not need: an
-`x: In[NDArray[numpy.float64]]` is not copied back, a `y: Out[...]` is not
-copied to the GPU (see below).
-An array the kernel works on launch after launch can stay on the GPU instead:
-`d = hybridizer.device_array(x)` copies `x` there once, `launch` takes `d`
-where it takes `x` and moves nothing, and `d.to_host()` reads it back (see
-below).
-`print(hc["source"])` after `processfunction` shows the source generated for
-the GPU.
+Each iteration can run in any order. Here it updates just its own
+`y[i]`. You are responsible for that independence, including when arrays
+share storage. A recurrence such as `y[i] = y[i - 1] + x[i]` needs an
+ordered loop. In [scenario_cube.py](4.Finance/scenario_cube.py), for
+example, paths run in parallel while the steps of each path stay in order.
 
-The samples wrap those calls in a small helper, `Kernel`, in
-[`common.py`](common.py), which you are welcome to copy:
+If the function also needs to allocate or return a result, keep `@parallel`
+and explicitly mark the loop with `prange`. Here Python allocates the
+output once, waits for all iterations to finish and returns the array.
 
 ```python
-k = Kernel(saxpy)                             # compiled once
-seconds = k.launch(grid=(128, 1), block=(256, 1), args=(n, 2.0, x, y))
+from hybridizer import prange
+
+@parallel
+def scaled(x, a: float):
+    y = numpy.empty_like(x)
+    for i in prange(len(x)):
+        y[i] = a * x[i]
+    return y
+
+numpy.testing.assert_allclose(scaled(x, 2.0), scaled.__wrapped__(x, 2.0))
 ```
+
+`prange` accepts the same arguments as `range`, including a start and a
+negative step. Outside `@parallel` it returns a normal Python range.
+Inside `@parallel`, an enclosing `range` runs in
+Python and reaches the parallel loop once per iteration. A `range` inside
+the marked loop runs sequentially on the device. See
+[Black-Scholes](4.Finance/black_scholes.py) for two returned arrays and
+[heat diffusion](3.Maths/heat_diffusion.py) for a column scan followed by
+a NumPy reduction.
+
+You can use several `prange` loops in one function. In
+[softmax.py](1.Simple/softmax.py) the first loop computes weights.
+Python sums them once, then the second loop divides each weight by the
+sum. The loops can use the same index name. Each iteration has its own
+local variables, so use an array to pass results to the next loop.
+For `arrays="copy"`, keep intermediate arrays read-write. An `Out`
+annotation would skip copying their contents to the GPU on each call.
+
+For independent pixels, two nested `prange` loops run in one launch.
+The inner loop maps to x and the outer one to y. A third outer loop
+can distribute planes of a volume along z. In
+[box_blur.py](2.Imaging/box_blur.py) the two `range` loops inside the
+pixel calculation still visit neighbours in order.
+
+```python
+@parallel
+def transpose(src):
+    rows, cols = src.shape
+    dst = numpy.empty((cols, rows), dtype=src.dtype)
+    for row in prange(rows):
+        for col in prange(cols):
+            dst[col, row] = src[row, col]
+    return dst
+
+image = numpy.arange(35.0).reshape(5, 7)
+numpy.testing.assert_array_equal(transpose(image), image.T)
+```
+
+Each inner `prange` must be the only statement in its parent loop.
+Use distinct indices. The start and stop of an inner loop can depend
+on the outer indices. This example visits each unordered pair once.
+
+```python
+@parallel
+def distances(x):
+    n = len(x)
+    result = numpy.zeros((n, n))
+    for i in prange(n):
+        for j in prange(i):
+            distance = abs(x[i] - x[j])
+            result[i, j] = distance
+            result[j, i] = distance
+    return result
+
+points = numpy.array([1.0, 7.0, 3.0])
+numpy.testing.assert_array_equal(distances(points), numpy.abs(points[:, None] - points))
+```
+
+Use `prange(i + 1)` to include the diagonal, as in
+[covariance.py](4.Finance/covariance.py), or `prange(i + 1, n)` for the
+strict upper triangle. In three dimensions the innermost bounds can use
+both outer indices, as in `prange(j, i + 1, 2)`.
+
+Dependent bounds must be affine in the outer indices. You can add or
+subtract offsets and multiply an index by an independent integer.
+Products of two indices such as `i * j` are unsupported. The step can
+be negative and must be independent of the parallel indices. Python
+evaluates independent expressions such as `len(x)` once per launch.
+The host integers used in dependent bounds must fit in signed 32 bits.
+Use `range` for a sequential inner loop when iterations depend on earlier
+results.
+
+With two loops and an inner step of 1 or -1 (the default), the launch
+covers exactly the points of the domain. Point numbers run row by row,
+and each thread finds its row from a quadratic. No thread falls outside
+the triangle. When the rows times the longest row exceed 2\*\*31 - 1, as
+for a triangle of more than 46,340 rows, the host splits the rows into
+several consecutive launches. Other dependent domains, in three dimensions or
+with another step, run on an enclosing rectangle whose extra positions
+the GPU skips.
+
+When using `arrays="copy"`, leave an output array read-write if you need
+to preserve the untouched half. The covariance sample can use `Out`
+because it writes both halves.
+
+For a function containing only two nested `range` loops, `collapse=2`
+selects both dimensions.
+
+```python
+@parallel(collapse=2)
+def copy_image(width: int, height: int, src, dst):
+    for row in range(height):
+        for col in range(width):
+            dst[row, col] = src[row, col]
+```
+
+- With implicit loop selection, write one outer `for i in range(n)` as the
+  function body, optionally preceded by a docstring. Use integer parameters
+  for the bounds. `collapse=2` requires two ordinary `range` loops.
+- Import `prange` at module scope. Its bounds may be Python expressions.
+  The start and step must fit in signed 32-bit integers. Use arrays for
+  results that Python needs after the loop. Keep scalar assignments local
+  to each iteration.
+- Each parallel dimension supports up to `2**31 - 1` iterations. An empty
+  range skips compilation and device work. Surrounding Python code still runs.
+- Keep indices and bounds unchanged inside the loop. Parallel loops cannot
+  use `break`, `continue`, `return` or `for ... else`. A sequential inner
+  loop can use `break` and `continue`. Pass captured values as parameters.
+  Use a fixed signature. Defaults and keyword arguments work.
+- Calls finish synchronously. A function without a `return` gives `None`.
+  NumPy arrays are mapped by default. To copy them, use
+  `copy_saxpy = saxpy.with_options(arrays="copy")` and call
+  `copy_saxpy(n, 2.0, x, y)`. Both calls reuse the same compiled kernel.
+  `In` and `Out` can save transfers. Device arrays stay on the GPU in
+  either mode.
+- For timing, call `saxpy.prepare()` first to compile all loops. Inspect
+  the generated code with `print(saxpy.source)`. To compare with the
+  original Python loop, call `saxpy.__wrapped__(n, 2.0, x, y)` on host arrays.
+- Optional tuning parameters `threads` and `blocks` set the block size
+  and maximum block count per axis. The defaults are 128 threads in 1D,
+  16 per axis in 2D, 8 per axis in 3D and up to 256 blocks per axis.
+  The total block size must fit within 1024 threads. Larger ranges are
+  covered by repeated strides.
+
+## Writing your own kernel
+
+For algorithms where threads in a block exchange data or wait for each
+other, use `hybridizer.processfunction`, `compile` and `launch` directly.
+[reduction.py](1.Simple/reduction.py) and
+[matrix_multiply.py](3.Maths/matrix_multiply.py) use the
+[`Kernel` helper](common.py) to specify block dimensions matching their
+shared buffers. The [architecture guide](../docs/architecture.md) shows a
+complete example of the low-level API. For a decorated function,
+`hybridizer.processfunction(saxpy.lowered, target="cuda")` lets you inspect
+the CUDA source without a GPU. Nested `prange` loops expose one function
+through `transpose.lowered`. For successive loops, iterate over
+`softmax.lowered` and pass each function to `processfunction` in turn.
 
 ### What a kernel can use
 
@@ -632,11 +770,9 @@ To try the samples non-interactively, from a fresh clone of this repository:
    followed by its last lines of output, or `skipped` and why when the GPU
    cannot run it (the histogram on Metal: no 64-bit atomics); a skipped
    sample is not a failure.
-4. To write a kernel, start from the program in "Writing your own kernel" and
-   follow "Things worth knowing": annotate scalars, use integer indices, give
-   shared memory a literal size. `print(hc["source"])` after `processfunction`
-   shows the source generated for the GPU, which is the quickest way to
-   understand an error.
+4. Start from "Parallel loops" for independent iterations and "Writing your
+   own kernel" for shared memory or barriers. Use `--source` to see the
+   code generated for the GPU.
 
 ## About these samples
 

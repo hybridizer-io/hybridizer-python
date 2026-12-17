@@ -11,15 +11,16 @@ kernel void vector_add (hyb_global const uchar* __hybargs [[buffer(0)]] , hyb_gl
 {
 	// hybridizer launch: arguments 4 thread-arena 0 group-arena 0
 	const hyb_thread __hyb = hyb_thread_of(__hyb_tid, __hyb_bid, __hyb_bdim, __hyb_gdim, __hybarena, 0u, 0u) ;
-	hybpython::thing n = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 0) ;
+	int n = *(hyb_global const int*)(__hybargs + sizeof(hybpython::thing) * 0) ;
 	hybpython::thing a = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 1) ;
 	hybpython::thing b = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 2) ;
 	hybpython::thing c = *(hyb_global const hybpython::thing*)(__hybargs + sizeof(hybpython::thing) * 3) ;
 	typedef void return_t ;
-	int i = hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( threadIdx.x , hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) );
-	while (hybpython::compare_op<hybpython::compareops::lt<int , hybpython::thing>>::compare <int , hybpython::thing> ( i , n )) {
-	hybpython::index_helper<hybpython::thing, int, hybpython::thing>::set(c, i, hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(a, i) , hybpython::index_helper<hybpython::thing, int, hybpython::thing>::get(b, i) ));
-	hybpython::assign_op<hybpython::assignops::add<int, int, int>>::eval<int, int>(i, hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockDim.x , gridDim.x ));
+	hybpython::pylong i = hybpython::builtin_int ( hybpython::binary_op <hybpython::binaryops::add <int,int,int>>::eval <> ( hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( blockIdx.x , blockDim.x ) , threadIdx.x ) ) ;
+	int stride = hybpython::binary_op <hybpython::binaryops::mul <int,int,int>>::eval <> ( gridDim.x , blockDim.x );
+	while (hybpython::compare_op<hybpython::compareops::lt<hybpython::pylong , int>>::compare <hybpython::pylong , int> ( i , n )) {
+	hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::thing>::set(c, i, hybpython::binary_op <hybpython::binaryops::add <hybpython::thing,hybpython::thing,hybpython::thing>>::eval <> ( hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::thing>::get(a, i) , hybpython::index_helper<hybpython::thing, hybpython::pylong, hybpython::thing>::get(b, i) ));
+	hybpython::assign_op<hybpython::assignops::add<hybpython::pylong, int, hybpython::pylong>>::eval<hybpython::pylong, int>(i, stride);
 	}
 }
 

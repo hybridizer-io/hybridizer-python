@@ -45,6 +45,7 @@ PYTHONPATH=src HYBRIDIZER_BACKEND=python python tests/python/python_backend.py
 PYTHONPATH=src HYBRIDIZER_BACKEND=python python tests/gpu/coverage.py
 PYTHONPATH=src HYBRIDIZER_BACKEND=python python tests/gpu/gpu_endtoend.py
 PYTHONPATH=src HYBRIDIZER_BACKEND=python python samples/run_all.py
+PYTHONPATH=src HYBRIDIZER_BACKEND=python python tests/docs/docs_check.py
 ```
 
 The tests that need a GPU run on the maintainers' machines, not on pull
@@ -83,6 +84,25 @@ python samples/run_all.py                                # any GPU
   NVRTC and HIP at run time, so that one wheel serves every machine.
 - **User-visible changes go in [CHANGELOG.md](CHANGELOG.md)**, under
   *Unreleased*.
+
+## Documentation
+
+The user documentation is in [docs/site](docs/site), one Markdown page per
+topic, and is published on
+[docs.hybridizer.io/python](https://docs.hybridizer.io/python/overview) as it
+is at the newest release tag: what the site shows is what PyPI installs. A
+change that users see updates its page in the same pull request; it goes
+online with the next release, not before.
+
+- Keep each page's front matter: `id` is the file name (it makes the URL),
+  `sidebar_position` its place in the menu.
+- Link to another page of docs/site as `./backends#metal-and-precision`, to a
+  page of the C# documentation as `/platforms/metal`.
+- A python block that imports hybridizer and elides nothing (`...`) is run as
+  a program by `tests/docs/docs_check.py`, under the python backend: keep
+  such examples complete, or elide on purpose.
+
+`docs/architecture.md` is for contributors and is not published.
 
 ## Style
 
