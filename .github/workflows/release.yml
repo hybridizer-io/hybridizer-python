@@ -206,8 +206,13 @@ jobs:
   # hybridizer-io/hybridizer-io.github.io and nothing else -- what
   # repository_dispatch requires. Without it the release still goes out, and
   # the site's Deploy workflow is to be run by hand.
+  # pypi runs after a skipped gpu job (the public repository has no GPU
+  # runner), and GitHub skips every job that has a skipped job among its
+  # ancestors unless its own condition says otherwise: the default condition
+  # of this job would never be true there.
   docs:
     needs: [version, pypi]
+    if: always() && needs.pypi.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Tell the documentation site
