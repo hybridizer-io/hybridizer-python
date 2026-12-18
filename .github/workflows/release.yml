@@ -117,14 +117,14 @@ jobs:
           /tmp/v/bin/python "$GITHUB_WORKSPACE/tests/install/no_gpu_check.py"
 
   # The wheel on the GPUs, installed with pip in a container that has nothing
-  # else: the samples, from a copy outside the repository. Only while the
-  # repository is private -- the self-hosted runner's group refuses public
-  # repositories, and these jobs would wait for it forever. One at a time: the
-  # two cards share a power supply, and one runner serves both. Public images
-  # only: Actions pulls the job's image, so one built on the machine is refused.
+  # else: the samples, from a copy outside the repository. The runners'
+  # group accepts public repositories since 2026-12-17: if no runner is
+  # online, these jobs wait for one, and the publication to PyPI waits for
+  # them. One at a time: the two cards share a power supply, and one runner
+  # serves both. Public images only: Actions pulls the job's image, so one
+  # built on the machine is refused.
   gpu:
     needs: [version, wheels]
-    if: github.event.repository.private
     strategy:
       fail-fast: false
       max-parallel: 1
