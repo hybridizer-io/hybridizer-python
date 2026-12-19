@@ -4,6 +4,27 @@
 
 ### Added
 
+- Three samples compare Python loops on the GPU with vectorized NumPy.
+  `3.Maths/inventory.py` simulates reorder policies, `4.Finance/backtest.py`
+  tests moving-average pairs and `2.Imaging/viewshed.py` maps terrain
+  visibility. Their `--benchmark` option compares multicore NumPy with
+  mapped, copied and GPU-resident arrays.
+- Seven samples whose natural form is a loop with its own control flow per
+  element, each timed against NumPy and checked against it:
+  `4.Finance/implied_vol.py` (a Newton `while` loop per option),
+  `4.Finance/american_binomial.py` (backward induction with early exercise,
+  one option per thread), `3.Maths/nbody.py` (all pairs, bodies kept on the
+  GPU, `--single`), `2.Imaging/raymarch.py` (ray marching per pixel, device
+  functions, `--single`), `1.Simple/kmeans.py` (GPU assignment and NumPy
+  update in one `@parallel` function), `3.Maths/sparse_cg.py` (conjugate
+  gradients on a CSR matrix, inner loop bounds read from data) and
+  `5.Comparisons/numba_cupy.py` (one kernel written for Hybridizer, Numba and
+  CuPy; the last two optional).
+- `samples/3.Maths/bitcoin.py` replays the search for the nonce of Bitcoin
+  block 840,000 offline and checks it on the CPU. `--compare` runs an
+  explicit grid-stride kernel, `@parallel` and a direct launch of its
+  lowered kernel on the same SHA-256 routine and ranges; `--seconds` sets
+  the duration and `--parallel` runs only `@parallel`.
 - `@hybridizer.parallel` distributes an independent outer `for i in range(n)`
   across the selected backend. Call the decorated function directly.
   `collapse=2` distributes two perfectly nested loops. The decorator caches

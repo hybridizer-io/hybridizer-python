@@ -50,6 +50,8 @@ visit the lower triangle of a symmetric matrix, including its diagonal.
 
 [The samples](samples/README.md#parallel-loops) cover loop restrictions,
 array transfers, and when to use the explicit kernel API.
+See [how GPU loops compare with multicore NumPy](#when-a-gpu-loop-beats-multicore-numpy)
+on inventory planning, strategy backtesting and terrain visibility.
 
 Install it with `pip install hybridizer-python` (the name `hybridizer` on PyPI
 belongs to an unrelated project); import it as `hybridizer`.
@@ -147,6 +149,32 @@ the following warns. Measured on an Apple M5 Pro; each is right in double:
 
 To reproduce the 3×3 box blur comparison on an Apple GPU, run
 `PYTHONPATH=src python tests/gpu/metal_blur.py` after building the extension.
+
+## When a GPU loop beats multicore NumPy
+
+The inventory sample tests 65,536 ways to reorder stock. Tomorrow's stock
+depends on today's sales, so each policy must process 1,024 days in order.
+NumPy updates whole arrays every day.
+With `@parallel(collapse=2)`, each GPU thread tracks one policy and writes
+just its final cost. On an RTX 3060 Ti that took **1.15 ms** per call,
+compared with **39.11 ms** for NumPy on a Ryzen 7 5800X.
+
+These speedups compare the default call on NumPy arrays with the fastest
+NumPy process count tested on the same machine. They include host access
+to the results and exclude compilation and input preparation.
+
+| Sample | NVIDIA RTX 3060 Ti | AMD RX 9060 XT | Apple M5 Pro |
+|---|---:|---:|---:|
+| [Inventory planning](samples/3.Maths/inventory.py) | **34.1×** | **24.7×** | **8.1×** |
+| [Moving-average backtest](samples/4.Finance/backtest.py) | 3.2× | 3.1× | 2.1× |
+| [Terrain visibility](samples/2.Imaging/viewshed.py) | 25.5× | 15.3× | 3.4× |
+
+```bash
+python samples/3.Maths/inventory.py --benchmark
+```
+
+See [timings and commands for all three samples](samples/README.md#three-loops-against-multicore-numpy)
+to compare the default call, explicit copies and data kept on the GPU.
 
 ## Where to read next
 

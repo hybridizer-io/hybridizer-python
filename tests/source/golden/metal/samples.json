@@ -14,6 +14,31 @@
   "target": "metal"
  },
  {
+  "argdirections": [
+   "in",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout"
+  ],
+  "argtypes": [
+   "hybpython::nparray<double>",
+   "int",
+   "int",
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<int32_t>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "kmeans",
+  "label": "kmeans/kmeans",
+  "raises": [],
+  "slug": "kmeans-kmeans",
+  "target": "metal"
+ },
+ {
   "argtypes": [
    "hybpython::thing",
    "hybpython::thing",
@@ -99,6 +124,53 @@
   "target": "metal"
  },
  {
+  "argtypes": [
+   "int",
+   "int",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<int32_t>"
+  ],
+  "kernelname": "raymarch",
+  "label": "raymarch/raymarch",
+  "raises": [],
+  "slug": "raymarch-raymarch",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "hybpython::nparray<int32_t>",
+   "hybpython::nparray<int32_t>"
+  ],
+  "kernelname": "viewshed",
+  "label": "viewshed/viewshed",
+  "raises": [],
+  "slug": "viewshed-viewshed",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::nparray<uint32_t>",
+   "hybpython::nparray<uint32_t>",
+   "hybpython::nparray<uint32_t>",
+   "hybpython::nparray<uint32_t>",
+   "hybpython::nparray<uint32_t>"
+  ],
+  "kernelname": "search_parallel",
+  "label": "bitcoin/search_parallel",
+  "raises": [],
+  "slug": "bitcoin-search-parallel",
+  "target": "metal"
+ },
+ {
   "argdirections": [
    "inout",
    "inout",
@@ -139,6 +211,27 @@
   "target": "metal"
  },
  {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "int",
+   "hybpython::nparray<int32_t>",
+   "hybpython::nparray<int32_t>"
+  ],
+  "kernelname": "inventory",
+  "label": "inventory/inventory",
+  "raises": [],
+  "slug": "inventory-inventory",
+  "target": "metal"
+ },
+ {
   "argtypes": [
    "int",
    "hybpython::nparray<double>",
@@ -166,6 +259,200 @@
  {
   "argdirections": [
    "inout",
+   "inout",
+   "inout",
+   "in",
+   "in",
+   "inout",
+   "out",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "double",
+   "double",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "accelerate",
+  "label": "nbody/accelerate",
+  "raises": [],
+  "slug": "nbody-accelerate",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "in",
+   "in",
+   "inout",
+   "out",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "double",
+   "double",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<float>"
+  ],
+  "kernelname": "accelerate_single",
+  "label": "nbody/accelerate_single",
+  "raises": [],
+  "slug": "nbody-accelerate-single",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "in"
+  ],
+  "argtypes": [
+   "int",
+   "double",
+   "double",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "drift",
+  "label": "nbody/drift",
+  "raises": [],
+  "slug": "nbody-drift",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "in",
+   "in",
+   "inout",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "double",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "advance",
+  "label": "sparse_cg/advance",
+  "raises": [],
+  "slug": "sparse-cg-advance",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "in",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "dot",
+  "label": "sparse_cg/dot",
+  "raises": [],
+  "slug": "sparse-cg-dot",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "in",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "double",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "redirect",
+  "label": "sparse_cg/redirect",
+  "raises": [],
+  "slug": "sparse-cg-redirect",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "in",
+   "in",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::nparray<int32_t>",
+   "hybpython::nparray<int32_t>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "spmv",
+  "label": "sparse_cg/spmv",
+  "raises": [],
+  "slug": "sparse-cg-spmv",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "in",
+   "in",
+   "in",
+   "in",
+   "inout",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "double",
+   "int",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>"
+  ],
+  "kernelname": "american_put",
+  "label": "american_binomial/american_put",
+  "raises": [],
+  "slug": "american-binomial-american-put",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
    "in",
    "out"
   ],
@@ -178,6 +465,35 @@
   "label": "asian_monte_carlo/asian_monte_carlo",
   "raises": [],
   "slug": "asian-monte-carlo-asian-monte-carlo",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "in",
+   "out",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::nparray<int32_t>",
+   "hybpython::nparray<int32_t>",
+   "hybpython::nparray<int32_t>",
+   "int",
+   "int",
+   "int",
+   "int",
+   "int"
+  ],
+  "kernelname": "backtest",
+  "label": "backtest/backtest",
+  "raises": [],
+  "slug": "backtest-backtest",
   "target": "metal"
  },
  {
@@ -222,6 +538,33 @@
   "label": "covariance/covariance",
   "raises": [],
   "slug": "covariance-covariance",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "in",
+   "in",
+   "in",
+   "in",
+   "out",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::nparray<int8_t>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<double>",
+   "hybpython::nparray<int32_t>"
+  ],
+  "kernelname": "implied_vol",
+  "label": "implied_vol/implied_vol",
+  "raises": [],
+  "slug": "implied-vol-implied-vol",
   "target": "metal"
  },
  {
@@ -272,6 +615,21 @@
   "label": "scenario_cube/simulate",
   "raises": [],
   "slug": "scenario-cube-simulate",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "int",
+   "double",
+   "double",
+   "double",
+   "hybpython::thing"
+  ],
+  "kernelname": "mandelbrot",
+  "label": "numba_cupy/mandelbrot",
+  "raises": [],
+  "slug": "numba-cupy-mandelbrot",
   "target": "metal"
  }
 ]

@@ -18,6 +18,10 @@ selected GPU on the first non-empty call. To keep setup and return values
 in the same function, use `prange` to select one or more loops. See
 [Parallel loops](#parallel-loops) for both forms and a two-dimensional example.
 
+For a comparison with multicore NumPy, try the [inventory, backtest and
+terrain benchmarks](#three-loops-against-multicore-numpy). Each one checks
+every output against NumPy before reporting a speedup.
+
 ## Quick start
 
 You need Python 3.9 or newer and one of:
@@ -56,7 +60,7 @@ python run_all.py
 `doctor.py` checks the machine step by step -- the backends it finds, the
 GPUs they see, a kernel run on the one chosen -- and says what to fix if
 something is missing. `run_all.py` runs every sample and ends with
-`13 of 13 samples passed` (on Metal, `12 of 12 samples passed, 1 skipped on
+`24 of 24 samples passed` (on Metal, `23 of 23 samples passed, 1 skipped on
 this backend`: Apple GPUs have no 64-bit atomics, which the histogram needs).
 
 ## Requirements
@@ -141,17 +145,28 @@ compiler and no GPU toolkit.
 |---|---|
 | [`1.Simple/vector_add.py`](1.Simple/vector_add.py) | A single independent loop with `@parallel` |
 | [`1.Simple/softmax.py`](1.Simple/softmax.py) | Two `prange` loops sharing an array, with a NumPy sum between them |
+| [`1.Simple/kmeans.py`](1.Simple/kmeans.py) | Lloyd's k-means on 2 M points in one `@parallel` function: a `prange` over points with a plain loop over centroids, NumPy `bincount` updates and a convergence test between iterations, labels and centroids returned |
 | [`1.Simple/reduction.py`](1.Simple/reduction.py) | Sum of 10 M values: shared memory, `syncthreads()`, one partial sum per block |
 | [`1.Simple/histogram.py`](1.Simple/histogram.py) | 10 M values into 256 bins, and a total that finishes on the device: `atomic_add()` |
 | [`2.Imaging/mandelbrot.py`](2.Imaging/mandelbrot.py) | Two parallel loops with `collapse=2`, a device function, complex arithmetic. Writes `mandelbrot.pgm` |
 | [`2.Imaging/box_blur.py`](2.Imaging/box_blur.py) | Two nested `prange` loops over pixels, sequential `range` loops over neighbours, `min`/`max` clamping |
+| [`2.Imaging/viewshed.py`](2.Imaging/viewshed.py) | One sightline per pixel. Each thread stops at the first ridge that blocks its view. Writes `viewshed.ppm` |
+| [`2.Imaging/raymarch.py`](2.Imaging/raymarch.py) | Ray marching with soft shadows, one pixel per thread under `collapse=2`: `while`, `break` and `if` per pixel, device functions, `--single` through `.lowered`; timed against CPython and NumPy and checked against NumPy. Writes `raymarch.ppm` |
 | [`3.Maths/matrix_multiply.py`](3.Maths/matrix_multiply.py) | Tiled matrix product in shared memory, an `n: int` parameter, arrays annotated `NDArray[numpy.float64]` |
+| [`3.Maths/inventory.py`](3.Maths/inventory.py) | `collapse=2` distributes 65,536 reorder policies. Each thread tracks one stock level and its running cost for 1,024 days |
 | [`3.Maths/monte_carlo_heat.py`](3.Maths/monte_carlo_heat.py) | Random walks for the heat equation, timed in serial CPython, across CPU processes with CPython and NumPy, and on the GPU |
 | [`3.Maths/heat_diffusion.py`](3.Maths/heat_diffusion.py) | 2,000 stencil steps on a grid kept in GPU memory with `device_array`, against numpy arrays mapped or copied at every launch and against NumPy on the CPU; writes an animated `heat_diffusion.png` |
+| [`3.Maths/bitcoin.py`](3.Maths/bitcoin.py) | Replays the search for the nonce of Bitcoin block 840,000 offline: double SHA-256 in scalars, an explicit grid-stride kernel against `@parallel` and a direct launch of its lowered kernel; the result is checked on the CPU |
+| [`3.Maths/nbody.py`](3.Maths/nbody.py) | Two star clusters collide: direct-sum gravity, all n² pairs as two plain loops, the bodies kept in GPU memory with `device_array` for 400 leapfrog steps, against NumPy in bands on the CPU; `--single` runs it in FP32 on Metal; writes an animated `nbody.png` |
+| [`3.Maths/sparse_cg.py`](3.Maths/sparse_cg.py) | Conjugate gradients on a sparse matrix of a million unknowns in CSR form: a `prange` over rows whose inner `range(rowptr[i], rowptr[i + 1])` reads its bounds from data and gathers `x[col[k]]`; the solver state stays in GPU memory with `device_array`, and the convergence test is ordinary Python |
 | [`4.Finance/black_scholes.py`](4.Finance/black_scholes.py) | Allocate typed arrays in Python, price options with `prange`, return calls and puts and check put-call parity |
 | [`4.Finance/covariance.py`](4.Finance/covariance.py) | Triangular `prange` loops compute each covariance once and fill both halves of a symmetric matrix |
+| [`4.Finance/backtest.py`](4.Finance/backtest.py) | Triangular `prange` loops test 73,536 moving-average pairs on synthetic prices, with trading costs and a final sale |
 | [`4.Finance/asian_monte_carlo.py`](4.Finance/asian_monte_carlo.py) | Arithmetic-average Asian call, priced with vectorized NumPy on one and on all cores, and on the GPU, using the same paths |
 | [`4.Finance/scenario_cube.py`](4.Finance/scenario_cube.py) | A cube of Monte Carlo scenarios generated once in GPU memory with `device_empty`, and a book of 27 options priced on it, against numpy arrays mapped or copied at every launch and against NumPy on the CPU |
+| [`4.Finance/implied_vol.py`](4.Finance/implied_vol.py) | Implied volatility of 4 M options by safeguarded Newton: a `while` loop per option with its own exit, against NumPy compacting the unconverged options at every pass, on one and on all cores |
+| [`4.Finance/american_binomial.py`](4.Finance/american_binomial.py) | A book of American puts on binomial trees, one option per thread: backward induction with early exercise in a plain double loop, the tree rows in a scratch `device_empty` array, against NumPy on one and on all cores |
+| [`5.Comparisons/numba_cupy.py`](5.Comparisons/numba_cupy.py) | The same Mandelbrot kernel as a Hybridizer `@parallel` loop, a Numba `@cuda.jit` kernel and `@vectorize`, a CuPy `ElementwiseKernel` and CuPy array expressions: lines of code, where each runs, timings, checked against NumPy. Numba and CuPy are optional |
 
 Run one, from any directory:
 
@@ -179,18 +194,14 @@ python run_all.py
 
 ### What the GPU is compared with
 
-Four samples time the same work on the CPU: what you would write without a
-GPU, on every core it helps to use. That is NumPy in worker processes working
-on shared memory -- Python's lock keeps threads well behind on the Monte Carlo
-work -- except for the heat stencil, where the bands wait for each other after
-every step and threads are faster than processes. How many processes or
-threads, and how large a slice, depends on the machine, so each sample tries
-several and keeps the fastest. Starting the processes and that search are
-outside the timings; `--cpu-workers` (`--cpu-threads` for the stencil) fixes
-the number instead. It is NumPy, not C++ or Numba, which would be faster.
+The multicore comparisons use NumPy worker processes on shared arrays.
+The heat stencil uses threads because the bands of the plate have to wait
+for one another at every step. The samples try several worker counts and
+keep the fastest. Pool startup and tuning are outside the timings.
+Use `--cpu-workers` to choose a count, or `--cpu-threads` for the stencil.
 
-The tables below give, for each configuration, the fastest of the runs made
-(two or more):
+The tables identify each machine by its GPU. Unless a section specifies a
+median, the tables show the fastest of at least two runs.
 
 | Name in the tables | GPU | CPU of that machine |
 |---|---|---|
@@ -203,6 +214,74 @@ The two cards of the first machine are not connected alike. The RTX 3060 Ti is
 on eight lanes of the CPU and moves 7 to 12 GB/s to and from the host; the
 RX 9060 XT is in a chipset slot, two lanes wide, and moves 0.8 GB/s. Where a
 timing includes large transfers, it measures that slot more than the card.
+
+### Three loops against multicore NumPy
+
+The GPU can run a separate Python loop for every policy, trading strategy
+or pixel. Each thread keeps its own state and decides when to stop.
+Try all three from the `samples` directory with just Hybridizer and NumPy.
+
+```bash
+python 3.Maths/inventory.py --benchmark
+python 4.Finance/backtest.py --benchmark
+python 2.Imaging/viewshed.py --benchmark
+```
+
+- **Inventory.** When should a shop reorder, and how much should it hold
+  after delivery? Each of 65,536 policies sees the same 1,024 days of
+  demand. NumPy updates arrays of stock levels, costs and order decisions
+  every day. With `@parallel(collapse=2)` one thread keeps the stock and
+  cost of one policy and writes just its final cost. The cheapest policy
+  reorders at 44 units and replenishes to 284.
+- **Backtest.** Compare 384 moving averages on synthetic prices.
+  `for slow in prange(windows)` followed by `for fast in prange(slow)`
+  launches only the 73,536 valid pairs. Each thread tracks a position
+  and charges for trades over 1,024 days. NumPy builds a matrix of
+  positions over days and shorter windows for each long window.
+- **Visibility.** From an 85 m tower, 38,129 of 147,456 points are
+  visible. A GPU thread uses `break` at the first obstruction. NumPy
+  filters the list of active rays at each step. Open `viewshed.ppm` to
+  see the visible terrain in green and the tower in yellow.
+
+The table gives milliseconds per call. **Speedup** compares the default
+Hybridizer call with the fastest NumPy worker count tested on the same
+machine. Both return a result that Python can read immediately.
+
+| Sample | GPU | NumPy (processes) | Default (map) | Speedup | Copy | Resident |
+|---|---|---:|---:|---:|---:|---:|
+| Inventory | RTX 3060 Ti | 39.108 (12) | 1.148 | **34.1×** | 0.898 | 0.746 |
+| Inventory | RX 9060 XT | 37.826 (8) | 1.529 | **24.7×** | 1.598 | 0.897 |
+| Inventory | M5 Pro | 12.838 (18) | 1.588 | **8.1×** | 1.807 | 1.747 |
+| Backtest | RTX 3060 Ti | 21.967 (16) | 6.943 | **3.2×** | 2.254 | 1.709 |
+| Backtest | RX 9060 XT | 23.117 (16) | 7.499 | **3.1×** | 5.715 | 2.395 |
+| Backtest | M5 Pro | 9.489 (18) | 4.504 | **2.1×** | 4.600 | 4.427 |
+| Visibility | RTX 3060 Ti | 36.044 (16) | 1.415 | **25.5×** | 0.741 | 0.426 |
+| Visibility | RX 9060 XT | 31.359 (16) | 2.055 | **15.3×** | 2.409 | 0.542 |
+| Visibility | M5 Pro | 11.286 (18) | 3.285 | **3.4×** | 3.463 | 3.252 |
+
+**Map** lets the GPU access NumPy arrays in host memory. **Copy** uses
+`kernel.with_options(arrays="copy")` and includes copying inputs to the GPU
+and results back. **Resident** uses `device_array` and measures only the
+synchronous call while the arrays stay on the GPU. This last column is
+useful when another GPU kernel consumes the result.
+
+For example, the backtest reads the same moving averages for many pairs.
+Copying them once per call brings the RTX 3060 Ti time from 6.943 to
+2.254 ms, **9.7× faster than NumPy** with the results back on the CPU.
+On the M5 Pro, all three modes take about 4.5 ms.
+
+`--benchmark` reports the median of three series of seven calls after
+warm-up, rotating the order of the GPU modes. It checks every integer
+result in each mode. Timings include CPU task dispatch and exclude input
+preparation (including moving averages), compilation, worker startup,
+checks and file output. The NumPy runs use 1, 4, 8, 12 and 16 processes
+on the Ryzen and 1, 4, 9, 13 and 18 on the M5 Pro. Each GPU run measures
+its own CPU baseline, so the two Ryzen timings can differ. Use
+`--cpu-workers N` to try just one count alongside the single-process run.
+
+Without flags, each script runs a quick comparison with one NumPy process.
+`HYBRIDIZER_BACKEND=python` checks a smaller problem without reporting
+a GPU speedup.
 
 ### Benchmarking Monte Carlo on the CPU and GPU
 
@@ -412,6 +491,258 @@ Every backend prices the book the same: at the money, 11.351 for the European
 call, 6.408 for the Asian and 4.443 for the up-and-out. On a Mac the memory is
 unified, so the cube crosses no bus in any mode, and what the device array
 saves is the work `launch` does at each call to map or copy it.
+
+### Replaying the search for Bitcoin block 840,000
+
+```bash
+python 3.Maths/bitcoin.py --compare --seconds 10
+```
+
+The 80-byte header of block 840,000 is in the file, so nothing touches the
+network. The sample counts backwards from the known nonce, 3932395645, and
+tests that many candidates on the GPU, so that the last one is the winner. Each
+candidate is a double SHA-256 whose first 64 bytes are compressed once on the
+CPU; the 16-word message schedule lives in scalars. A thread reports a hash
+with 64 leading zero bits, and the host then recomputes it with `hashlib`,
+checks it against the target and against the block hash
+`0000000000000000000320283a032748cef8227873ff4872689bf23f1cda83a5`.
+
+The same `check_nonce` routine runs three ways, over the same ranges and
+batches, with the same grid (128 threads, at most 16,384 blocks) and copied
+arrays:
+
+- **explicit**, the default: `search`, a kernel with its own grid-stride loop
+  over `blockIdx`, `blockDim`, `gridDim` and `threadIdx`, launched with
+  `hybridizer.launch`.
+- **parallel**: `search_parallel`, one `for offset in range(count)` under
+  `@parallel(threads=128, blocks=16384)`.
+- **lowered**: `search_parallel.lowered`, the grid-stride function `@parallel`
+  generates, compiled and launched by hand like `search`. It separates what
+  the generated code costs from what the decorator's launch costs.
+
+`--compare` runs all three, rotating the launch order to spread out clock
+variations, and prints each one's throughput and the `@parallel` difference
+against the other two. `--parallel` runs only that variant. The first launches
+calibrate the speed of the slowest variant, then `--seconds` (default 10)
+sets how long it runs, not counting compilation and calibration; that is
+also how long `run_all.py` spends on it. The sample is skipped under
+`HYBRIDIZER_BACKEND=python`.
+
+### Loops NumPy cannot write as loops
+
+Seven samples take work whose natural form is a loop with its own control
+flow per element, and compare the plain Python loop on the GPU with the best
+NumPy version of the same algorithm. The machines are those of
+[What the GPU is compared with](#what-the-gpu-is-compared-with). The M5 Pro's
+GPU has no FP64 unit: a Python `float` there is software double, so a sample
+that must stay in double is often slower on that GPU than NumPy on every
+core, and the tables say so. A dash is a combination not measured yet.
+
+#### Implied volatility: a loop that ends when each option is done
+
+```bash
+python 4.Finance/implied_vol.py
+```
+
+The sample inverts the Black-Scholes price of 4,194,304 European calls and
+puts by Newton's method, with a bisection step whenever Newton would leave the
+bracket known to hold the root. The prices come from known volatilities, so
+the check is that every volatility comes back (largest error 4e-10) and
+reprices its option. Each option takes its own number of iterations: between
+2 and 11, 6.42 on average. In Python that is a `while` loop per option that
+breaks when that option has converged, and under `@parallel` that loop is the
+GPU code as written: each thread leaves when its own option is done.
+
+NumPy cannot stop one element of an array early. A vectorized Newton either
+runs every option to the worst case (11 / 6.42 = 1.7 times the work needed) or
+keeps the unconverged options in arrays that it compacts after every pass;
+the reference does the second, in one process and on all cores.
+
+| Backend and GPU | NumPy (1 process) | NumPy (fastest) | GPU | GPU vs. fastest CPU |
+|---|---:|---:|---:|---:|
+| CUDA · RTX 3060 Ti | 4,230 ms | 479 ms | 82.4 ms | 5.8× |
+| HIP · RX 9060 XT | – | – | – | – |
+| Metal · M5 Pro | 2,039 ms | 159 ms | 900 ms | 0.2× |
+
+#### Pricing American options on binomial trees
+
+```bash
+python 4.Finance/american_binomial.py
+```
+
+A book of 16,384 American puts, each with its own spot, strike, volatility
+and maturity, is priced on Cox-Ross-Rubinstein trees of 512 steps. From the
+payoffs at maturity back to the root, each node is worth the larger of holding
+the option and exercising it now. Each step needs the whole of the step after
+it, and the `max` at every node stops the recurrence from being vectorized
+along the time axis: NumPy vectorizes across nodes and options but still loops
+over the 512 steps in Python. With `@parallel` the textbook double loop over
+steps and nodes is written once, and each option runs it on its own GPU
+thread. A kernel cannot allocate an array whose size is only known at run
+time, so each thread keeps its row of node values in a column of a scratch
+array allocated with `device_empty`, which never leaves the GPU.
+
+The prices must agree with NumPy on the same trees to 1e-9, each American put
+must be worth at least its European price from the same tree, and those
+European prices must approach Black-Scholes.
+
+| Backend and GPU | NumPy (1 process) | NumPy (fastest) | GPU | GPU vs. 1 process | GPU vs. fastest CPU |
+|---|---:|---:|---:|---:|---:|
+| CUDA · RTX 3060 Ti | 2,896 ms | 1,711 ms | 114 ms | 25× | 15× |
+| HIP · RX 9060 XT | 2,964 ms | 1,721 ms | 125 ms | 24× | 14× |
+| Metal · M5 Pro | 2,993 ms | 442 ms | 527 ms | 5.7× | 0.8× |
+
+#### Colliding two star clusters, every pair on the GPU
+
+```bash
+python 3.Maths/nbody.py --bodies 8192 --single
+```
+
+Two star clusters meet during a 400-step leapfrog run. At every step each
+body sums the softened pull of every other body: two plain loops, one over
+the bodies the GPU distributes and one over the bodies each sums, with no
+memory besides the bodies. NumPy has to broadcast `pos[None] - pos[:, None]`
+into an n x n x 3 array of differences: 1.6 GB at 8,192 bodies in double. So
+the CPU reference works on bands of rows shared between threads. The
+positions, velocities and accelerations are device arrays for the whole run;
+only the 48 frames of `nbody.png` come back. The GPU is checked against NumPy
+after 10 steps, and over the full run the momentum must not drift and the
+energy must stay within 1e-3 of its start.
+
+`--single` runs the same simulation in float32 arrays and FP32 arithmetic.
+`@parallel` has no precision option, so the sample compiles each kernel's
+`.lowered` loop with `processfunction(..., precision="single")` and launches
+it on the grid `@parallel` would use.
+
+| Backend and GPU | Precision | device arrays | CPU (NumPy, fastest) | vs. CPU |
+|---|---|---:|---:|---:|
+| CUDA · RTX 3060 Ti | double | 7,142 ms | 108,709 ms | 15× |
+| HIP · RX 9060 XT | double | 6,594 ms | 143,773 ms | 22× |
+| Metal · M5 Pro | double | 67,275 ms | 22,741 ms | 0.3× |
+| Metal · M5 Pro | single | 2,867 ms | 20,665 ms | 7.2× |
+
+#### Ray marching a scene, one pixel per thread
+
+```bash
+python 2.Imaging/raymarch.py --single
+```
+
+Four spheres stand on a checkered floor. Each pixel is one GPU thread that
+runs `render()`, an ordinary scalar Python function: it marches a ray through
+a signed distance field until the ray hits a surface or leaves the scene, then
+marches a second ray toward the light for a soft shadow. The distance field
+and the material it calls are small device functions; a device function
+returns one scalar, so `render()` writes the pixel's colour into the image and
+returns its number of steps. Rays need
+different amounts of work, from 7 to 205 steps per pixel at 640 x 400 (31 on
+average), and take different branches; each thread stops when its own ray is
+done. NumPy cannot run `render()` on arrays, so the sample writes the
+algorithm again for it: each pass advances every ray still marching by one
+step, with whole-array temporaries and index bookkeeping. `render()` itself
+also runs in CPython on 16 rows, scaled to the whole image.
+
+In double the image matches NumPy to the bit; with `--single` no pixel may be
+off by more than one level of the 8-bit image.
+
+| Backend and GPU | Precision | CPython (1 thread, est.) | NumPy (1 process) | NumPy (fastest) | GPU | GPU vs. fastest CPU |
+|---|---|---:|---:|---:|---:|---:|
+| CUDA · RTX 3060 Ti | double | 7,947 ms | 170 ms | 44.5 ms | 33.9 ms | 1.3× |
+| HIP · RX 9060 XT | double | – | – | – | – | – |
+| Metal · M5 Pro | double | 3,320 ms | 101 ms | 15.4 ms | 55.8 ms | 0.3× |
+| Metal · M5 Pro | single | 3,296 ms | 103 ms | 14.9 ms | 6.2 ms | 2.4× |
+
+#### Clustering with k-means: GPU and NumPy in one function
+
+```bash
+python 1.Simple/kmeans.py
+```
+
+Lloyd's algorithm clusters 2,000,000 points in 8 dimensions into 16 clusters.
+In `kmeans`, a single `@parallel` function, the assignment is a `prange` over
+the points, where each point runs a plain loop over the centroids and keeps
+the nearest with `if distance < best_distance`. The update between two
+assignments is ordinary NumPy (`bincount`), and so is the test that stops once
+no point changes cluster. The program is not split into kernels and launch
+calls: the loop that does the work runs on the GPU, and the bookkeeping stays
+in NumPy.
+
+The per-point loop stores nothing per (point, centroid) pair. NumPy needs
+every distance at once: an n x k matrix, 256 MB here, so the reference works
+in chunks, using `|x|^2 - 2 x.c + |c|^2` whose `x.c` is a BLAS matrix product,
+on threads. Labels are identical and centroids equal to the bit. This sample
+shows the form of the code, not a speed-up: BLAS on the CPU is a strong
+reference, the NumPy update is the same on both sides, the points cross the
+bus at every iteration on a discrete card, and on the M5 Pro the assignment
+runs in software FP64.
+
+| Backend and GPU | NumPy (fastest) | GPU | GPU vs. fastest CPU |
+|---|---:|---:|---:|
+| CUDA · RTX 3060 Ti | 1,225 ms | 1,333 ms | 0.9× |
+| HIP · RX 9060 XT | 1,179 ms | 3,320 ms | 0.4× |
+| Metal · M5 Pro | 467 ms | 912 ms | 0.5× |
+
+#### Solving a sparse system with the solver on the GPU
+
+```bash
+python 3.Maths/sparse_cg.py --copied
+```
+
+The matrix is a 3-D diffusion operator on a 100 x 100 x 100 grid, a million
+unknowns, stored as three NumPy arrays in CSR form (`rowptr`, `col`, `val`),
+with 4 to 18 entries per row. The matrix-vector product is written as Python
+reads it: a `prange` over rows, and for each row a sequential
+`for k in range(rowptr[i], rowptr[i + 1])` that adds `val[k] * x[col[k]]`.
+The loop bounds and the gathered indices come from data. NumPy has no sparse
+product; the CPU version uses `numpy.add.reduceat(val * x[col], rowptr[:-1])`,
+which builds a 10-million-entry temporary for every product.
+
+Conjugate gradients then run for 243 iterations to a relative residual of
+1e-8. With device arrays the matrix and the vectors are copied to the GPU once
+and never move; Python receives two numbers per iteration and tests
+convergence in an ordinary `while` loop. The residual is recomputed on the CPU
+with another product, and the CPU solver must stop within one iteration of the
+GPU.
+
+| Backend and GPU | numpy mapped | numpy copied | device arrays | CPU (NumPy) | vs. mapped | vs. copied | vs. CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CUDA · RTX 3060 Ti | 20,748 ms | 7,207 ms | 735 ms | 2,930 ms | 28× | 9.8× | 4.0× |
+| HIP · RX 9060 XT | 83,176 ms | 72,815 ms | 679 ms | 3,745 ms | 122× | 107× | 5.5× |
+| Metal · M5 Pro | 1,418 ms | 5,481 ms | 899 ms | 1,130 ms | 1.6× | 6.1× | 1.3× |
+
+#### Comparing with Numba and CuPy
+
+```bash
+python 5.Comparisons/numba_cupy.py
+```
+
+One Mandelbrot kernel, a loop whose length varies per pixel, is written five
+ways. The Hybridizer version is the pair of loops as they would run on the
+CPU, under `@parallel(collapse=2)`. Numba's `@cuda.jit` version finds its
+pixel with `cuda.grid(2)`, checks it is inside the image, and is launched on a
+grid of blocks computed by hand
+([kernels](https://nvidia.github.io/numba-cuda/user/kernels.html)). Numba's
+`@vectorize(target="cuda")` and CuPy's `ElementwiseKernel` hide the grid;
+CuPy's body is CUDA C++ in a string
+([kernels](https://docs.cupy.dev/en/stable/user_guide/kernel.html)). The line
+counts are close; what differs is what the lines say.
+
+The difference that shows is portability. The same Python runs on NVIDIA, AMD
+and Apple GPUs. Numba's GPU target is CUDA, developed in NVIDIA's `numba-cuda`
+package ([overview](https://numba.readthedocs.io/en/stable/cuda/overview.html)).
+CuPy targets CUDA, with experimental AMD support
+([install](https://docs.cupy.dev/en/stable/install.html)). Neither runs on
+Apple GPUs, so on a Mac only the Hybridizer row runs. Numba and CuPy are
+optional: without them their rows say "not available on this machine" and the
+sample still checks Hybridizer against NumPy. They run in a child process,
+because Numba refuses to work once Hybridizer has created its CUDA context in
+the same process. On the RTX 3060 Ti the three compiled kernels are within
+15% of each other, Numba's explicit kernel slightly ahead.
+
+| Backend and GPU | Hybridizer `@parallel` | Numba `@cuda.jit` | Numba `@vectorize` | CuPy `ElementwiseKernel` | CuPy arrays | NumPy (CPU, 1 thread) |
+|---|---:|---:|---:|---:|---:|---:|
+| CUDA · RTX 3060 Ti | 3.73 ms | 3.43 ms | 5.38 ms | 3.95 ms | 120 ms | 852 ms |
+| HIP · RX 9060 XT | 5.48 ms | not available | not available | not available | not available | 1,186 ms |
+| Metal · M5 Pro | 11.0 ms | not available | not available | not available | not available | 411 ms |
 
 ## Choosing the GPU
 

@@ -1,6 +1,7 @@
-# Written by 2.Imaging/mandelbrot.py and 3.Maths/heat_diffusion.py into
-# the working directory.
+# Written by 2.Imaging/mandelbrot.py, 2.Imaging/raymarch.py, 2.Imaging/viewshed.py,
+# 3.Maths/heat_diffusion.py and 3.Maths/nbody.py into the working directory.
 *.pgm
+*.ppm
 *.png
 __pycache__/
 # The virtual environment the README creates.
