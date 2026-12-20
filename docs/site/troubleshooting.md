@@ -19,7 +19,7 @@ When a kernel misbehaves, `print(hc["source"])` after `processfunction` shows th
 |---|---|
 | `no backend could be initialised` | No GPU runtime this machine can use; the message says why for each backend, as do `hybridizer.backends()` and `doctor.py`. Install the runtime for your GPU, or run on the CPU with `HYBRIDIZER_BACKEND=python` |
 | A different GPU than the one you meant | `hybridizer.devices()` lists them in the order tried; set `HYBRIDIZER_BACKEND` and `HYBRIDIZER_DEVICE`, or call `hybridizer.init(backend, device=)` first |
-| pip tries to *build* hybridizer, and fails | No wheel for your platform or Python. Use Windows x64, Linux x86_64 or macOS 15 arm64, with CPython 3.9 to 3.14; or install a C++ compiler |
+| pip tries to *build* hybridizer, and fails | No wheel for your platform or Python. Use Windows x64, Linux x86_64 or macOS 15 arm64, with CPython 3.9 to 3.15; or install a C++ compiler |
 | `hybridizer is not installed` | `pip install hybridizer-python` in the virtual environment you run from |
 | `not implemented: ...` or `invalid argument: ...` from `processfunction` | A construct hybridizer cannot translate; the message names it. See [Writing Kernels](./writing-kernels) |
 | `'threadIdx' is not a name this kernel can see` | An `import` placed inside a function. Import at the top of the module |

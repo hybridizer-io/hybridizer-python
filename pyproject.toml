@@ -16,7 +16,7 @@ build-backend = "setuptools.build_meta"
 # 3.9 is the oldest Python the package supports (setup.py's python_requires):
 # 3.8 is past end of life, cibuildwheel 4 no longer builds it, and no CI job
 # runs it.
-build = "cp39-* cp310-* cp311-* cp312-* cp313-* cp314-*"
+build = "cp39-* cp310-* cp311-* cp312-* cp313-* cp314-* cp315-*"
 skip = "*-musllinux_* *-win32 *_i686"
 # No GPU on a build machine. The transcoder needs none, so each wheel is
 # checked there by importing it and asking what it can run; kernels run on

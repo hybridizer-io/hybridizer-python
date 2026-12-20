@@ -54,7 +54,7 @@ GPU the package still imports and transcodes, and `hybridizer.init("python")`
 runs kernels on the CPU: the kernel's Python, once per GPU thread, in the
 interpreter -- hundreds of times slower, never chosen for you, and a way to
 step through a kernel with pdb. Wheels are published for Linux
-x86_64, Windows x64 and macOS 15 arm64, CPython 3.9 to 3.14.
+x86_64, Windows x64 and macOS 15 arm64, CPython 3.9 to 3.15.
 
 ## Samples
 

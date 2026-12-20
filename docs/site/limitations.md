@@ -45,4 +45,4 @@ What is known **not** to work today. See [Writing Kernels](./writing-kernels) fo
 
 ## Platforms
 
-Wheels exist for Windows x64, Linux x86_64 (glibc 2.28+) and macOS 15 arm64, for CPython 3.9 to 3.14. Elsewhere — Linux on ARM, musl, 32-bit, Intel Macs — pip builds from source, and only the `python` backend (or a GPU backend the platform has) can run kernels.
+Wheels exist for Windows x64, Linux x86_64 (glibc 2.28+) and macOS 15 arm64, for CPython 3.9 to 3.15. Elsewhere — Linux on ARM, musl, 32-bit, Intel Macs — pip builds from source, and only the `python` backend (or a GPU backend the platform has) can run kernels.
