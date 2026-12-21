@@ -13,6 +13,11 @@ namespace hybpy
 	namespace dyn
 	{
 #if defined(_WIN32)
+		Library OpenSystem(const char* name)
+		{
+			return (Library)::LoadLibraryExA(name, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+		}
+
 		Library Open(const std::string& name, std::string* error)
 		{
 			// The default directories plus every os.add_dll_directory the
@@ -73,7 +78,7 @@ namespace hybpy
 #endif
 
 		Library OpenFirst(const std::vector<std::string>& names,
-			const std::vector<std::string>& dirs, std::string* why)
+			const std::vector<std::string>& dirs, std::string* why, std::string* chosen)
 		{
 			std::string tried;
 			for (const std::string& name : names)
@@ -86,7 +91,11 @@ namespace hybpy
 					std::string error;
 					Library lib = Open(path, &error);
 					if (lib != nullptr)
+					{
+						if (chosen != nullptr)
+							*chosen = name;
 						return lib;
+					}
 					tried += "\n  " + path + ": " + error;
 				}
 			}

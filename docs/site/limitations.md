@@ -38,7 +38,7 @@ What is known **not** to work today. See [Writing Kernels](./writing-kernels) fo
 | Backend | Limitations |
 |---|---|
 | CUDA | Needs a driver for CUDA 13 (R580+) and a GPU of compute capability 7.5 or newer. Linux x86_64 and Windows x64 only |
-| HIP | Linux with ROCm 7 only. Device `print` needs PCIe atomics between host and GPU |
+| HIP | Linux with ROCm 7 or [Windows x64 with the AMD driver and HIPRTC](./getting-started#amd-on-windows). On Linux, device `print` needs PCIe atomics between host and GPU. |
 | Metal | macOS 15 and an Apple7 GPU (M1 or later). No `print`, no recursion, no atomic add on 64-bit cells. Software double by default (exact, slower) |
 | `precision="single"` | Implemented on Metal only; elsewhere a `PrecisionWarning` and double precision. Silently changes integer-through-float, uniform-draw, overflow, subnormal and `isclose` behavior (see [Backends & Precision](./backends#opting-into-single-precision)) |
 | `python` | Hundreds of times slower than a GPU; runs Python's semantics rather than the generated code's, and does not check device limits |

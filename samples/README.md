@@ -24,11 +24,11 @@ every output against NumPy before reporting a speedup.
 
 ## Quick start
 
-You need Python 3.9 or newer and one of:
+You need Python 3.9 or newer and one of the following GPUs.
 
-- an NVIDIA GPU with its driver, on Linux or Windows;
-- an AMD GPU with the ROCm 7 runtime, on Linux;
-- a Mac with Apple Silicon and macOS 15 or later, which needs nothing more.
+- An NVIDIA GPU with its driver on Linux or Windows
+- An AMD GPU with ROCm 7 on Linux or the AMD driver and [HIPRTC](../docs/site/getting-started.md#amd-on-windows) on Windows
+- An Apple Silicon GPU on macOS 15 or later
 
 The release wheels include the compiled extension. For a development
 checkout, [install the matching source tree](#installing-hybridizer).
@@ -69,9 +69,9 @@ this backend`: Apple GPUs have no 64-bit atomics, which the histogram needs).
 |---|---|
 | | NVIDIA (CUDA) | AMD (HIP) | Apple (Metal) |
 |---|---|---|---|
-| GPU | Compute capability 7.5 or newer: Turing, Ampere, Ada, Hopper, Blackwell (GeForce RTX 20xx and later, T4, A100, L4, H100...) | One that ROCm 7 supports (tested on a Radeon RX 9060 XT, gfx1200) | Apple Silicon, M1 or later |
-| Runtime | NVIDIA driver **R580 or newer**, the one that supports CUDA 13.0 (`nvidia-smi` prints its version) | ROCm 7, in `ROCM_PATH` or `/opt/rocm` | Part of macOS |
-| OS | Windows 10/11 x64, or Linux x86_64 with glibc 2.28 or newer (Ubuntu 20.04+, Debian 11+, RHEL/Rocky 8+). WSL2 works | Linux x86_64 | macOS 15 or later |
+| GPU | Compute capability 7.5 or newer: Turing, Ampere, Ada, Hopper, Blackwell (GeForce RTX 20xx and later, T4, A100, L4, H100...) | Tested on Radeon RX 9060 XT (Linux) and Radeon 610M (Windows) | Apple Silicon, M1 or later |
+| Runtime | NVIDIA driver **R580 or newer**, the one that supports CUDA 13.0 (`nvidia-smi` prints its version) | ROCm 7 on Linux, AMD driver and HIPRTC on Windows | Part of macOS |
+| OS | Windows 10/11 x64, or Linux x86_64 with glibc 2.28 or newer (Ubuntu 20.04+, Debian 11+, RHEL/Rocky 8+). WSL2 works | Linux x86_64 or Windows 11 x64 | macOS 15 or later |
 | Python | CPython 3.9 to 3.15, 64-bit | the same | the same |
 
 On a Mac a float is a binary64 done in software (Apple GPUs have no double),
@@ -102,6 +102,12 @@ What you do **not** need:
   [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
   on the host and run the container with `--gpus all`.
 - **Cloud:** any NVIDIA GPU instance with a current driver image.
+
+**AMD** (Windows)
+
+- Install the AMD graphics driver and [HIPRTC](../docs/site/getting-started.md#amd-on-windows).
+- On a machine with both NVIDIA and AMD GPUs, set
+  `$env:HYBRIDIZER_BACKEND = "hip"` before running `python doctor.py`.
 
 **AMD** (Linux)
 
@@ -208,6 +214,7 @@ median, the tables show the fastest of at least two runs.
 | CUDA · RTX 3060 Ti | NVIDIA GeForce RTX 3060 Ti | Ryzen 7 5800X, 16 threads |
 | HIP · RX 9060 XT | AMD Radeon RX 9060 XT | the same machine |
 | CUDA · RTX 4070 Laptop | NVIDIA GeForce RTX 4070 Laptop, Windows | Ryzen 9 7845HX, 24 threads |
+| HIP · Radeon 610M | Integrated AMD Radeon 610M, Windows 11 | Ryzen 9 7845HX, 24 threads |
 | Metal · M5 Pro | Apple M5 Pro | M5 Pro, 18 cores |
 
 The two cards of the first machine are not connected alike. The RTX 3060 Ti is
@@ -251,12 +258,15 @@ machine. Both return a result that Python can read immediately.
 |---|---|---:|---:|---:|---:|---:|
 | Inventory | RTX 3060 Ti | 39.108 (12) | 1.148 | **34.1×** | 0.898 | 0.746 |
 | Inventory | RX 9060 XT | 37.826 (8) | 1.529 | **24.7×** | 1.598 | 0.897 |
+| Inventory | Radeon 610M | 80.317 (18) | 18.529 | **4.3×** | 17.216 | 16.264 |
 | Inventory | M5 Pro | 12.838 (18) | 1.588 | **8.1×** | 1.807 | 1.747 |
 | Backtest | RTX 3060 Ti | 21.967 (16) | 6.943 | **3.2×** | 2.254 | 1.709 |
 | Backtest | RX 9060 XT | 23.117 (16) | 7.499 | **3.1×** | 5.715 | 2.395 |
+| Backtest | Radeon 610M | 43.880 (24) | 98.588 | **0.45×** | 93.995 | 92.766 |
 | Backtest | M5 Pro | 9.489 (18) | 4.504 | **2.1×** | 4.600 | 4.427 |
 | Visibility | RTX 3060 Ti | 36.044 (16) | 1.415 | **25.5×** | 0.741 | 0.426 |
 | Visibility | RX 9060 XT | 31.359 (16) | 2.055 | **15.3×** | 2.409 | 0.542 |
+| Visibility | Radeon 610M | 75.130 (18) | 11.528 | **6.5×** | 10.032 | 9.107 |
 | Visibility | M5 Pro | 11.286 (18) | 3.285 | **3.4×** | 3.463 | 3.252 |
 
 **Map** lets the GPU access NumPy arrays in host memory. **Copy** uses
@@ -274,10 +284,19 @@ On the M5 Pro, all three modes take about 4.5 ms.
 warm-up, rotating the order of the GPU modes. It checks every integer
 result in each mode. Timings include CPU task dispatch and exclude input
 preparation (including moving averages), compilation, worker startup,
-checks and file output. The NumPy runs use 1, 4, 8, 12 and 16 processes
-on the Ryzen and 1, 4, 9, 13 and 18 on the M5 Pro. Each GPU run measures
-its own CPU baseline, so the two Ryzen timings can differ. Use
+checks and file output. NumPy uses 1, 4, 8, 12 and 16 processes on the
+Ryzen 7 5800X, 1, 6, 12, 18 and 24 on the Ryzen 9 7845HX, and 1, 4, 9, 13
+and 18 on the M5 Pro. Each GPU run measures its own CPU baseline. Use
 `--cpu-workers N` to try just one count alongside the single-process run.
+
+On the Radeon 610M we ran the three scripts sequentially, rotating which
+script ran first across three passes. Each column reports the median time
+across passes. The process count is the one that produced the median NumPy
+time. Speedup is the ratio of the NumPy and mapped medians. These runs
+used Python 3.13, NumPy 2.5.5, HIP runtime 6.4 and `hiprtc0702.dll`.
+CPU times varied across passes, particularly for the backtest (24.6 to
+48.4 ms). In all three passes, the 610M was faster for inventory and
+visibility, and NumPy was faster for the backtest in every memory mode.
 
 Without flags, each script runs a quick comparison with one NumPy process.
 `HYBRIDIZER_BACKEND=python` checks a smaller problem without reporting

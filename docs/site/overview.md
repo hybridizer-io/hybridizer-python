@@ -44,7 +44,7 @@ One wheel serves every backend: it loads the GPU's runtime the first time it nee
 | Backend | GPU | OS | Compiler (at run time) | You install |
 |---|---|---|---|---|
 | `cuda` | NVIDIA, compute capability 7.5+ | Linux x86_64, Windows x64 | NVRTC (from pip) | The NVIDIA driver (R580+) |
-| `hip` | AMD, supported by ROCm 7 | Linux x86_64 | hiprtc | ROCm 7 |
+| `hip` | AMD | Linux x86_64, Windows x64 | HIPRTC | ROCm 7 on Linux, [AMD driver and HIPRTC](./getting-started#amd-on-windows) on Windows |
 | `metal` | Apple Silicon, M1 or later | macOS 15+ | The system Metal compiler | Nothing |
 | `python` | None: runs in the interpreter | Anywhere | None | Nothing |
 

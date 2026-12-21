@@ -37,6 +37,9 @@ and nowhere ahead of the import except here.
 On Linux the loader's own search applies, then CUDA_PATH, CUDA_HOME and
 /usr/local/cuda (native/backends/cuda/CudaApi.cpp).
 
+On Windows the AMD display driver provides the HIP runtime. The optional
+hiprtc compiler comes from HIP_PATH, ROCM_PATH or AMD's rocm-sdk-core wheel.
+
 A wheel from PyPI is built on a machine whose toolkit the user does not have,
 so it depends on the pip package nvidia-cuda-nvrtc instead, and NVRTC is looked
 for there first: site-packages/nvidia/cu<major>, bin\\x86_64 on Windows and lib
@@ -120,6 +123,29 @@ def _add_cuda_dll_directories(pip_directory=None):
             os.add_dll_directory(directory)
 
 
+def _add_hip_dll_directory():
+    """Make hiprtc and its dependencies visible together on Windows."""
+    if sys.platform != "win32":
+        return
+    import glob
+    import importlib.util
+
+    roots = [os.environ.get("HIP_PATH"), os.environ.get("ROCM_PATH")]
+    try:
+        spec = importlib.util.find_spec("_rocm_sdk_core")
+    except (ImportError, ValueError):
+        spec = None
+    if spec is not None and spec.submodule_search_locations:
+        roots.extend(spec.submodule_search_locations)
+    for root in roots:
+        if root and os.path.isabs(root):
+            directory = os.path.join(root, "bin")
+            if glob.glob(os.path.join(glob.escape(directory), "hiprtc[0-9]*.dll")):
+                # Add one directory only. Windows does not specify the
+                # search order between multiple AddDllDirectory calls.
+                return os.add_dll_directory(directory)
+
+
 # Written by setup.py at build time: the NVRTC series the package depends on,
 # which says which of nvidia-cuda-nvrtc's directories is the one to use.
 try:
@@ -130,6 +156,7 @@ except ImportError:                                           # pragma: no cover
 _PIP_NVRTC_DIRECTORY, _PIP_NVRTC_MAJOR = _pip_nvrtc_directory(_NVRTC_SERIES)
 _preload_pip_nvrtc(_PIP_NVRTC_DIRECTORY, _PIP_NVRTC_MAJOR)
 _add_cuda_dll_directories(_PIP_NVRTC_DIRECTORY)
+_HIP_DLL_DIRECTORY = _add_hip_dll_directory()
 
 # The binary links against nothing of CUDA's or HIP's, so this import works on
 # any machine; a missing runtime shows at init() and backends().

@@ -136,13 +136,12 @@ namespace hybpy
 				*detail = "no AMD GPU is visible to this process";
 				return false;
 			}
-			int version = 0, major = 0, minor = 0;
+			int version = 0;
 			hipRuntimeGetVersion(&version);
-			hiprtcVersion(&major, &minor);
 			const std::string arch = GcnArch(0);
 			*detail = "HIP runtime " + std::to_string(version / 10000000) + "." +
-				std::to_string((version / 100000) % 100) + ", hiprtc " + std::to_string(major) + "." +
-				std::to_string(minor) + (arch.empty() ? std::string() : ", " + arch);
+				std::to_string((version / 100000) % 100) + ", " + HiprtcName() +
+				(arch.empty() ? std::string() : ", " + arch);
 			return true;
 		}
 

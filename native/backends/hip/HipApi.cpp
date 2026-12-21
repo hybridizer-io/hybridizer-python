@@ -50,9 +50,9 @@ namespace hiprt
 	hiprtcResult (*hiprtcDestroyProgram)(hiprtcProgram*) = nullptr;
 	const char* (*hiprtcGetErrorString)(hiprtcResult) = nullptr;
 
-#if defined(__linux__)
 	namespace
 	{
+#if defined(__linux__)
 		// ROCM_PATH, then the usual place, for a machine whose loader search
 		// does not reach ROCm's lib directory.
 		std::vector<std::string> RocmDirectories()
@@ -64,8 +64,64 @@ namespace hiprt
 			dirs.push_back("/opt/rocm/lib");
 			return dirs;
 		}
-	}
 #endif
+
+		Library OpenRuntime(std::string* why)
+		{
+#if defined(_WIN32)
+			// Keep the runtime paired with the display driver. The compiler
+			// wheel may also contain amdhip64_7.dll, even on a HIP 6 driver.
+			Library lib = OpenSystem("amdhip64_7.dll");
+			if (lib == nullptr)
+				lib = OpenSystem("amdhip64_6.dll");
+			if (lib == nullptr)
+				*why = "the AMD driver must provide amdhip64_7.dll or amdhip64_6.dll in System32";
+			return lib;
+#elif defined(__linux__)
+			std::string tried;
+			Library lib = OpenFirst({ "libamdhip64.so.7", "libamdhip64.so.6", "libamdhip64.so" },
+				RocmDirectories(), &tried);
+			if (lib == nullptr)
+				*why = "the HIP runtime could not be loaded -- is ROCm installed? Tried:" + tried;
+			return lib;
+#else
+			*why = "the HIP backend runs on Linux and Windows only";
+			return nullptr;
+#endif
+		}
+
+		std::string compilerName;
+
+		Library OpenCompiler(std::string* why)
+		{
+#if defined(_WIN32)
+			// hiprtcVersion reports 9.0 for both SDK 6.4 and 7.2 on Windows.
+			// The DLL name identifies the compiler that was actually loaded.
+			std::string tried;
+			Library lib = OpenFirst({ "hiprtc0702.dll", "hiprtc0701.dll", "hiprtc0700.dll",
+				"hiprtc0604.dll", "hiprtc0603.dll", "hiprtc0602.dll" }, {}, &tried, &compilerName);
+			if (lib == nullptr)
+				*why = "hiprtc could not be loaded -- install AMD's rocm-sdk-core wheel or set HIP_PATH "
+					"to the HIP SDK. Tried:" + tried;
+			return lib;
+#elif defined(__linux__)
+			std::string tried;
+			Library lib = OpenFirst({ "libhiprtc.so.7", "libhiprtc.so.6", "libhiprtc.so" },
+				RocmDirectories(), &tried);
+			if (lib == nullptr)
+				*why = "hiprtc could not be loaded -- is ROCm installed? Tried:" + tried;
+			return lib;
+#else
+			*why = "the HIP backend runs on Linux and Windows only";
+			return nullptr;
+#endif
+		}
+	}
+
+	const std::string& HiprtcName()
+	{
+		return compilerName;
+	}
 
 	bool LoadHip(std::string* why)
 	{
@@ -76,19 +132,9 @@ namespace hiprt
 			*why = failure;
 			return state > 0;
 		}
-#if !defined(__linux__)
-		// HIP exists on Windows, but nothing here has been tried there.
-		failure = "the HIP backend runs on Linux only";
-		state = -1;
-		*why = failure;
-		return false;
-#else
-		std::string tried;
-		Library lib = OpenFirst({ "libamdhip64.so.7", "libamdhip64.so.6", "libamdhip64.so" },
-			RocmDirectories(), &tried);
+		Library lib = OpenRuntime(&failure);
 		if (lib == nullptr)
 		{
-			failure = "the HIP runtime could not be loaded -- is ROCm installed? Tried:" + tried;
 			state = -1;
 			*why = failure;
 			return false;
@@ -125,7 +171,6 @@ namespace hiprt
 		}
 		state = 1;
 		return true;
-#endif
 	}
 
 	bool LoadHiprtc(std::string* why)
@@ -137,18 +182,9 @@ namespace hiprt
 			*why = failure;
 			return state > 0;
 		}
-#if !defined(__linux__)
-		failure = "the HIP backend runs on Linux only";
-		state = -1;
-		*why = failure;
-		return false;
-#else
-		std::string tried;
-		Library lib = OpenFirst({ "libhiprtc.so.7", "libhiprtc.so.6", "libhiprtc.so" },
-			RocmDirectories(), &tried);
+		Library lib = OpenCompiler(&failure);
 		if (lib == nullptr)
 		{
-			failure = "hiprtc could not be loaded -- is ROCm installed? Tried:" + tried;
 			state = -1;
 			*why = failure;
 			return false;
@@ -171,18 +207,20 @@ namespace hiprt
 			*why = failure;
 			return false;
 		}
+#if defined(__linux__)
 		// hiprtc opens its builtins by bare name, as NVRTC does; found in a
 		// directory the loader does not search, it would not find them.
 		// Loaded first, by path, from beside hiprtc.
 		int major = 0, minor = 0;
 		const std::string dir = DirectoryOf(lib, reinterpret_cast<void*>(hiprtcVersion));
-		if (!dir.empty() && (hiprtcVersion(&major, &minor) == HIPRTC_SUCCESS))
+		if ((hiprtcVersion(&major, &minor) == HIPRTC_SUCCESS) && !dir.empty())
 		{
 			std::string ignored;
 			Open(dir + "/libhiprtc-builtins.so." + std::to_string(major), &ignored);
 		}
+		compilerName = "hiprtc " + std::to_string(major) + "." + std::to_string(minor);
+#endif
 		state = 1;
 		return true;
-#endif
 	}
 }

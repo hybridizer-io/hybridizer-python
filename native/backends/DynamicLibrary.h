@@ -16,6 +16,10 @@ namespace hybpy
 
 		// Loads `name` (a bare name or a path); null with `error` set if not.
 		Library Open(const std::string& name, std::string* error);
+#if defined(_WIN32)
+		// A driver DLL from System32, even when an SDK ships its own copy.
+		Library OpenSystem(const char* name);
+#endif
 		void* Symbol(Library lib, const char* name);
 		// The directory a loaded library came from, or empty. `symbol` is one
 		// of its functions, which is how dladdr finds it.
@@ -25,9 +29,10 @@ namespace hybpy
 
 		// The first of `names` that loads, trying each bare (the loader's own
 		// search, and a library the package preloaded) and then under each of
-		// `dirs`. On failure every attempt is appended to `why`.
+		// `dirs`. Optionally returns the name that loaded in `chosen`.
+		// On failure every attempt is appended to `why`.
 		Library OpenFirst(const std::vector<std::string>& names,
-			const std::vector<std::string>& dirs, std::string* why);
+			const std::vector<std::string>& dirs, std::string* why, std::string* chosen = nullptr);
 
 		// Binds one function pointer; on failure appends the name to `missing`.
 		template <typename F>

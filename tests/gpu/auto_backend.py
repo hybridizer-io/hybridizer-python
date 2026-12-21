@@ -60,9 +60,8 @@ SCENARIOS = [
     ("no init: processfunction, compile and launch pick a backend", """
         hc = hybridizer.processfunction(fill)
         usable = [b[0] for b in hybridizer.backends() if b[1]]
-        if os.environ.get("HYBRIDIZER_BACKEND") == "python":
-            usable = ["python"]
-        assert hc["target"] == written_for(usable[0]), (hc["target"], usable)
+        expected = os.environ.get("HYBRIDIZER_BACKEND") or usable[0]
+        assert hc["target"] == written_for(expected), (hc["target"], expected, usable)
         ran(hybridizer.compile(hc))
         print(hc["target"])
     """),
@@ -148,6 +147,22 @@ SCENARIOS = [
         else:
             raise AssertionError("HYBRIDIZER_DEVICE=99 was not refused")
         print("refused")
+    """),
+    ("CUDA and HIP: switch a compiled kernel between GPUs", """
+        usable = [name for name, ok, _ in hybridizer.backends() if ok]
+        if os.environ.get("HYBRIDIZER_BACKEND") == "python" or not {"cuda", "hip"} <= set(usable):
+            print("needs both CUDA and HIP, skipped")
+        else:
+            assert usable.index("cuda") < usable.index("hip"), usable
+            hc = None
+            for name in ("cuda", "hip", "cuda"):
+                assert hybridizer.init(name) == name
+                if hc is None:
+                    hc = hybridizer.compile(hybridizer.processfunction(fill))
+                ran(hc)
+                assert hc["target"] == name, hc["target"]
+                assert [d[0] for d in hybridizer.devices() if d[5]] == [name]
+            print("cuda -> hip -> cuda")
     """),
     ("python: listed as usable, chosen only when named", """
         listed = hybridizer.backends()

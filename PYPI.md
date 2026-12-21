@@ -40,6 +40,8 @@ pip install hybridizer-python numpy
   which pip installs alongside.
 - **AMD** (Linux): the ROCm 7 runtime (`libamdhip64`, `libhiprtc`), found in
   `ROCM_PATH` or `/opt/rocm`.
+- **AMD** (Windows x64) needs the AMD display driver's HIP runtime and HIPRTC
+  from the HIP SDK or [AMD's Windows rocm-sdk-core wheel](https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/).
 - **Apple Silicon** (macOS 15 or later): nothing; Metal is part of the
   system. A float is binary64 in software there (Apple GPUs have none), with
   Python's results bit for bit, and every function of `math`; `print`,
