@@ -179,6 +179,12 @@
 
 ### Fixed
 
+- pip refused the sdist (`inconsistent version: expected '7.1.0', but metadata
+  has '0.2.dev0'`), so a Python with no wheel could not install the package
+  at all: building from the sdist recomputed the version without the release
+  workflow's environment. The version now comes from the sdist's PKG-INFO.
+- No wheel was built for CPython 3.15, so pip fell back to that sdist there.
+  Wheels now cover 3.9 to 3.15, and CI runs 3.15.
 - A local first bound inside an `if`, `for` or `while` body was declared in
   the C++ block of that binding, though a Python local lives until its
   function returns: `if c: v = 1.0` then `else: v = 2.0`, or a value set in

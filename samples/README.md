@@ -68,7 +68,7 @@ this backend`: Apple GPUs have no 64-bit atomics, which the histogram needs).
 | GPU | Compute capability 7.5 or newer: Turing, Ampere, Ada, Hopper, Blackwell (GeForce RTX 20xx and later, T4, A100, L4, H100...) | One that ROCm 7 supports (tested on a Radeon RX 9060 XT, gfx1200) | Apple Silicon, M1 or later |
 | Runtime | NVIDIA driver **R580 or newer**, the one that supports CUDA 13.0 (`nvidia-smi` prints its version) | ROCm 7, in `ROCM_PATH` or `/opt/rocm` | Part of macOS |
 | OS | Windows 10/11 x64, or Linux x86_64 with glibc 2.28 or newer (Ubuntu 20.04+, Debian 11+, RHEL/Rocky 8+). WSL2 works | Linux x86_64 | macOS 15 or later |
-| Python | CPython 3.9 to 3.14, 64-bit | the same | the same |
+| Python | CPython 3.9 to 3.15, 64-bit | the same | the same |
 
 On a Mac a float is a binary64 done in software (Apple GPUs have no double),
 with Python's results bit for bit: arithmetic-bound kernels run slower than
@@ -748,7 +748,7 @@ fix. The usual cases:
 | **AMD:** `print` fails at launch with `hipErrorIllegalState` | The GPU sits on a slot without PCIe atomics, which device printf needs. Remove the `print` |
 | **Mac:** `not an Apple Silicon GPU`, or Metal not found | The Metal backend needs Apple Silicon and macOS 15 or later |
 | **Mac:** `TypeError: atomic_add on a 64-bit cell` | Apple GPUs have no 64-bit atomics: use a `float32` or `int32` array |
-| pip tries to *build* hybridizer, and fails | There is no wheel for your platform or Python: use Windows x64, Linux x86_64 or macOS 15 arm64, with CPython 3.9 to 3.14; or install a C++ compiler |
+| pip tries to *build* hybridizer, and fails | There is no wheel for your platform or Python: use Windows x64, Linux x86_64 or macOS 15 arm64, with CPython 3.9 to 3.15; or install a C++ compiler |
 | `not implemented: ...` or `invalid argument: ...` from `processfunction` | A construct hybridizer cannot translate. The message names it; see "Things worth knowing" |
 | `launch: the kernel failed: CUDA_ERROR_LAUNCH_FAILED (CUresult 719)`, or HIP's `hipErrorLaunchFailure` | The kernel stopped on the GPU: a float index whose type was only known at run time, a value of the wrong type, or an index out of bounds in a kernel compiled without the check. Restart Python: the GPU context does not survive it. On a Mac the same mistakes raise a `RuntimeError` and the GPU stays usable |
 

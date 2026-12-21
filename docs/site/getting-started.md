@@ -11,7 +11,7 @@ keywords: [Hybridizer, Python, install, pip, samples, doctor, GPU]
 
 ## Requirements
 
-You need **CPython 3.9 to 3.14 (64-bit)** and one of:
+You need **CPython 3.9 to 3.15 (64-bit)** and one of:
 
 | | NVIDIA (CUDA) | AMD (HIP) | Apple (Metal) |
 |---|---|---|---|
