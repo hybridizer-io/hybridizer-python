@@ -58,21 +58,38 @@ python run_all.py     # runs every sample; exit code = number of failures
 
 On Windows (PowerShell): `py -m venv .venv; .venv\Scripts\Activate.ps1`, then the same commands.
 
-`run_all.py` ends with `11 of 11 samples passed` (on Metal, `10 of 10 samples passed, 1 skipped on this backend`: Apple GPUs have no 64-bit atomics, which the histogram needs).
+`run_all.py` ends with `24 of 24 samples passed` (on Metal, `23 of 23 samples passed, 1 skipped on this backend`: Apple GPUs have no 64-bit atomics, which the histogram needs).
+
+To compare a GPU loop with multicore NumPy, run
+`python 3.Maths/inventory.py --benchmark` from the samples directory.
+The inventory, backtest and viewshed examples check every result and
+time three ways of handling the arrays. The mapped and copied runs
+return the result to Python. The resident run keeps it on the GPU.
 
 | Sample | What it shows |
 |---|---|
 | `1.Simple/vector_add.py` | A single independent loop with `@parallel` |
 | `1.Simple/reduction.py` | Shared memory, `syncthreads()`, one partial sum per block |
 | `1.Simple/histogram.py` | `atomic_add()` |
+| `1.Simple/kmeans.py` | k-means in one `@parallel` function: the assignment on the GPU, the centroid update and the convergence test in NumPy |
 | `2.Imaging/mandelbrot.py` | 2D grid, a device function, `complex` on the device |
 | `2.Imaging/box_blur.py` | A stencil over a 2D array, `range()` with negative bounds, `min`/`max` clamping |
+| `2.Imaging/viewshed.py` | One sightline per pixel, stopping at the first obstruction. Writes `viewshed.ppm` |
+| `2.Imaging/raymarch.py` | Ray marching, one pixel per thread: `while`, `break` and `if` per pixel, device functions, `--single` for FP32 on Metal |
 | `3.Maths/matrix_multiply.py` | Tiled matrix product in shared memory, `NDArray[numpy.float64]` annotations |
+| `3.Maths/inventory.py` | Each thread simulates one reorder policy over 1,024 days |
 | `3.Maths/heat_diffusion.py` | 2,000 stencil steps on a grid kept in GPU memory with `device_array`, against numpy arrays mapped or copied at every launch; writes an animated `heat_diffusion.png` |
 | `3.Maths/monte_carlo_heat.py` | Random walks, timed in serial CPython, across CPU processes, and on the GPU |
+| `3.Maths/bitcoin.py` | Offline replay of Bitcoin block 840,000's nonce search: an explicit grid-stride kernel, `@parallel` and its lowered kernel, compared (`--compare`) |
+| `3.Maths/nbody.py` | Direct-sum N-body: all n² pairs as two plain loops, bodies kept in GPU memory, `--single` for FP32 on Metal; writes an animated `nbody.png` |
+| `3.Maths/sparse_cg.py` | Conjugate gradients on a CSR matrix: inner loop bounds read from data, solver state kept in GPU memory |
 | `4.Finance/black_scholes.py` | `math.log/sqrt/exp/erf` on the device, put-call parity check |
+| `4.Finance/backtest.py` | Triangular `prange` loops test every short and long moving-average pair |
 | `4.Finance/asian_monte_carlo.py` | Asian call priced with vectorized NumPy and on the GPU, same paths |
 | `4.Finance/scenario_cube.py` | A cube of Monte Carlo scenarios generated once in GPU memory with `device_empty`, and a book of 27 options priced on it |
+| `4.Finance/implied_vol.py` | Implied volatility by Newton: a `while` loop per option that exits when that option has converged |
+| `4.Finance/american_binomial.py` | American puts on binomial trees, one option per thread, backward induction with early exercise |
+| `5.Comparisons/numba_cupy.py` | One Mandelbrot kernel written for Hybridizer, Numba and CuPy; Numba and CuPy are optional |
 
 Add `--source` to any sample to print the code generated for your GPU. The `notebooks/` directory has a guided tour of the API and of the language reference.
 
