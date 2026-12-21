@@ -40,7 +40,7 @@ What only CUDA has — the PTX itself, `initcuda`'s status code — is in `hybri
 | Backend | Notes |
 |---|---|
 | `cuda` | NVRTC compiles the kernel to PTX, the driver links it to a cubin. Needs a driver for CUDA 13 (R580+); NVRTC comes from the `nvidia-cuda-nvrtc` wheel |
-| `hip` | hiprtc compiles for the GPU's `--offload-arch`. Linux, ROCm 7. Device `print` needs PCIe atomics between host and GPU; on a slot without them (a chipset's) it is refused at launch with `hipErrorIllegalState` |
+| `hip` | HIPRTC compiles for the GPU's `--offload-arch` on [Windows](./getting-started#amd-on-windows) and Linux (ROCm 7). On Linux, device `print` needs PCIe atomics between host and GPU. A slot without them can cause `hipErrorIllegalState` at launch. |
 | `metal` | The system Metal compiler, MSL 3.2. macOS 15, Apple7 GPU (M1 or later). Software `double` by default; no `print`, no recursion, no 64-bit atomics |
 | `python` | Runs the kernel in the interpreter, one GPU thread at a time. Never chosen automatically |
 

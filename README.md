@@ -63,8 +63,9 @@ or the Mandelbrot sample
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hybridizer-io/hybridizer-python/blob/main/notebooks/samples/mandelbrot.ipynb).
 The first cell of each notebook installs the package there.
 
-Three backends: CUDA (NVIDIA, Linux and Windows), HIP (AMD, Linux with
-ROCm 7) and Metal (Apple Silicon, macOS 15 or later). One wheel serves every
+Three GPU backends run on supported hardware. CUDA (NVIDIA) and HIP (AMD)
+run on Linux and Windows, and Metal runs on Apple Silicon with macOS 15
+or later. One wheel serves every
 backend -- it loads the GPU's runtime the first time it needs one -- and
 `hybridizer.backends()` says which backends this machine can use and why not
 the others. The backend is chosen for you: the first usable of CUDA, HIP and
@@ -73,6 +74,11 @@ GPU in that order, and `init("hip", device=1)`, or `HYBRIDIZER_BACKEND` and
 `HYBRIDIZER_DEVICE`, choose another. A kernel transcoded for one backend is
 transcoded again when it is compiled or launched under another. What only CUDA has -- the PTX itself, `initcuda`'s status code --
 is in `hybridizer.cuda`.
+
+On Windows, HIP needs the AMD display driver's runtime and the HIPRTC
+compiler. See [AMD setup](docs/site/getting-started.md#amd-on-windows)
+for the tested compiler wheel and instructions for selecting a Radeon on a
+machine that also has an NVIDIA GPU.
 
 A fourth backend, `python`, runs a kernel with no GPU at all:
 `hybridizer.init("python")`, or `HYBRIDIZER_BACKEND=python`, calls the
@@ -163,11 +169,15 @@ These speedups compare the default call on NumPy arrays with the fastest
 NumPy process count tested on the same machine. They include host access
 to the results and exclude compilation and input preparation.
 
-| Sample | NVIDIA RTX 3060 Ti | AMD RX 9060 XT | Apple M5 Pro |
-|---|---:|---:|---:|
-| [Inventory planning](samples/3.Maths/inventory.py) | **34.1×** | **24.7×** | **8.1×** |
-| [Moving-average backtest](samples/4.Finance/backtest.py) | 3.2× | 3.1× | 2.1× |
-| [Terrain visibility](samples/2.Imaging/viewshed.py) | 25.5× | 15.3× | 3.4× |
+| Sample | NVIDIA RTX 3060 Ti | AMD RX 9060 XT | AMD Radeon 610M | Apple M5 Pro |
+|---|---:|---:|---:|---:|
+| [Inventory planning](samples/3.Maths/inventory.py) | **34.1×** | **24.7×** | **4.3×** | **8.1×** |
+| [Moving-average backtest](samples/4.Finance/backtest.py) | 3.2× | 3.1× | 0.45× | 2.1× |
+| [Terrain visibility](samples/2.Imaging/viewshed.py) | 25.5× | 15.3× | 6.5× | 3.4× |
+
+On the integrated Radeon 610M under Windows, inventory and visibility
+ran faster on HIP. For the backtest, NumPy on the Ryzen 9 7845HX took
+about half the time of the GPU.
 
 ```bash
 python samples/3.Maths/inventory.py --benchmark
@@ -209,7 +219,7 @@ No CUDA toolkit is needed, on any system: the extension loads the NVIDIA
 driver and NVRTC the first time it needs them. On macOS it links the Metal
 framework, and needs Xcode's macOS 15 SDK or later. Without them, `import
 hybridizer` and `processfunction` still work, `init` says what is
-missing, and the python backend runs kernels. To run kernels you need the driver and NVRTC (`pip install
+missing, and the python backend runs kernels. To run CUDA kernels you need the driver and NVRTC (`pip install
 "nvidia-cuda-nvrtc==13.0.*"`, or a CUDA toolkit).
 
 ## Testing
@@ -219,6 +229,7 @@ missing, and the python backend runs kernels. To run kernels you need the driver
 | `./tests/native/ast_roundtrip.sh [python]` | A Python with its headers. No CUDA, no GPU. |
 | `python tests/verify.py --skip-gpu` | A CUDA toolkit |
 | `python tests/verify.py` | A CUDA toolkit and an NVIDIA GPU |
+| `HYBRIDIZER_BACKEND=hip python tests/gpu/gpu_endtoend.py` (and `coverage.py`) | The built extension on `PYTHONPATH`, an AMD GPU, the HIP runtime and HIPRTC |
 | `python samples/run_all.py` | A GPU, or `HYBRIDIZER_BACKEND=python` |
 | `PYTHONPATH=src python tests/python/parallel.py` | The built extension. Defaults to the Python backend, or set `HYBRIDIZER_BACKEND` to test a GPU |
 | `python tests/docs/docs_check.py` | The built extension and a GPU, or `HYBRIDIZER_BACKEND=python`; checks the pages of `docs/site` and runs their complete examples |

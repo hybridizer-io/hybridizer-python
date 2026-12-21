@@ -4,6 +4,12 @@
 
 ### Added
 
+- The HIP backend runs on Windows x64 with the AMD display driver's HIP
+  runtime and HIPRTC from the HIP SDK or AMD's `rocm-sdk-core` wheel.
+  Tested on a Radeon 610M (`gfx1036`). On a machine with both NVIDIA and
+  AMD GPUs, `hybridizer.init("hip")` selects AMD. CUDA stays first by default.
+  The [benchmark tables](samples/README.md#three-loops-against-multicore-numpy)
+  include timings for this integrated GPU against multicore NumPy.
 - Three samples compare Python loops on the GPU with vectorized NumPy.
   `3.Maths/inventory.py` simulates reorder policies, `4.Finance/backtest.py`
   tests moving-average pairs and `2.Imaging/viewshed.py` maps terrain

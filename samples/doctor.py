@@ -4,7 +4,7 @@
     python doctor.py
 
 hybridizer has three GPU backends -- CUDA on an NVIDIA GPU, HIP on an AMD
-GPU under Linux, Metal on a Mac with Apple Silicon -- and one usable is
+GPU under Linux or Windows, Metal on a Mac with Apple Silicon -- and one usable is
 enough. The fourth, python, runs a kernel in the interpreter on the CPU,
 hundreds of times slower; it is not a GPU, and is checked only when
 HYBRIDIZER_BACKEND=python asks for it.
@@ -121,7 +121,9 @@ def gpu_fix():
               "container, run it\nwith the GPU exposed: docker run --gpus all."
               % MIN_NVIDIA_DRIVER)
     if system == "Windows":
-        return nvidia + "\nOn Windows, hybridizer uses NVIDIA GPUs only."
+        return (nvidia + "\n\nFor an AMD GPU, install the AMD display driver and HIPRTC "
+                "from AMD's rocm-sdk-core wheel or the HIP SDK.\n"
+                "https://docs.hybridizer.io/python/getting-started#amd-on-windows")
     return (nvidia + "\n\nFor an AMD GPU: install ROCm 7 (https://rocm.docs.amd.com), "
             "and add your user\nto the video and render groups. In a container: "
             "docker run --device /dev/kfd --device /dev/dri.")

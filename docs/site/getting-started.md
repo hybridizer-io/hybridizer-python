@@ -15,9 +15,9 @@ You need **CPython 3.9 to 3.15 (64-bit)** and one of:
 
 | | NVIDIA (CUDA) | AMD (HIP) | Apple (Metal) |
 |---|---|---|---|
-| GPU | Compute capability 7.5 or newer: Turing, Ampere, Ada, Hopper, Blackwell (RTX 20xx and later, T4, A100, L4, H100…) | One that ROCm 7 supports (tested on a Radeon RX 9060 XT, gfx1200) | Apple Silicon, M1 or later |
-| Runtime | NVIDIA driver **R580 or newer** (the one that supports CUDA 13.0) | ROCm 7, in `ROCM_PATH` or `/opt/rocm` | Part of macOS |
-| OS | Windows 10/11 x64, or Linux x86_64 with glibc 2.28+ (Ubuntu 20.04+, Debian 11+, RHEL/Rocky 8+). WSL2 works | Linux x86_64 | macOS 15 or later |
+| GPU | Compute capability 7.5 or newer: Turing, Ampere, Ada, Hopper, Blackwell (RTX 20xx and later, T4, A100, L4, H100…) | Tested on Radeon RX 9060 XT (Linux) and Radeon 610M (Windows) | Apple Silicon, M1 or later |
+| Runtime | NVIDIA driver **R580 or newer** (the one that supports CUDA 13.0) | ROCm 7 on Linux, AMD driver and HIPRTC on Windows | Part of macOS |
+| OS | Windows 10/11 x64, or Linux x86_64 with glibc 2.28+ (Ubuntu 20.04+, Debian 11+, RHEL/Rocky 8+). WSL2 works | Linux x86_64 or Windows 11 x64 | macOS 15 or later |
 
 What you do **not** need:
 
@@ -28,6 +28,7 @@ What you do **not** need:
 
 - **NVIDIA** — install the driver from [nvidia.com/drivers](https://www.nvidia.com/Download/index.aspx) or your distribution (`sudo ubuntu-drivers install`). Under **WSL2**, install the normal Windows driver on the Windows side, not a Linux driver inside WSL. In **Docker**, install the NVIDIA Container Toolkit and run with `--gpus all`.
 - **AMD** (Linux) — install ROCm 7 following [AMD's instructions](https://rocm.docs.amd.com) and add your user to the `video` and `render` groups. In Docker: `--device /dev/kfd --device /dev/dri`.
+- **AMD** (Windows) — install the display driver and follow [AMD on Windows](#amd-on-windows) in your Python environment.
 - **Apple** — nothing to install.
 
 ## Install
@@ -42,6 +43,26 @@ import hybridizer
 print(hybridizer.backends())   # each backend: usable or not, and why
 print(hybridizer.devices())    # every GPU, in the order they are tried
 ```
+
+### AMD on Windows
+
+The AMD display driver must provide `amdhip64_6.dll` or `amdhip64_7.dll` in
+`System32`. For the HIPRTC compiler, install [AMD's Windows SDK core wheel](https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/) in the same environment as Hybridizer.
+
+```powershell
+python -m pip install https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/rocm_sdk_core-7.2.1-py3-none-win_amd64.whl
+python -c "import hybridizer as h; print(h.backends()); h.init('hip'); print(h.devices())"
+```
+
+If you already have the HIP SDK, set `HIP_PATH` or `ROCM_PATH` to its root
+before starting Python. Hybridizer looks for HIPRTC in the SDK's `bin`
+directory before checking the wheel.
+
+On a laptop with both NVIDIA and AMD graphics, set
+`$env:HYBRIDIZER_BACKEND = "hip"` in PowerShell or call
+`hybridizer.init("hip")` before the first kernel. Otherwise CUDA takes
+precedence. We tested the Radeon 610M (`gfx1036`) with HIP runtime 6.4 and
+`hiprtc0702.dll`. This model is outside [AMD's supported Windows GPU list](https://rocm.docs.amd.com/projects/install-on-windows/en/latest/reference/system-requirements.html).
 
 ## Run the samples
 
@@ -58,7 +79,7 @@ python run_all.py     # runs every sample; exit code = number of failures
 
 On Windows (PowerShell): `py -m venv .venv; .venv\Scripts\Activate.ps1`, then the same commands.
 
-`run_all.py` ends with `24 of 24 samples passed` (on Metal, `23 of 23 samples passed, 1 skipped on this backend`: Apple GPUs have no 64-bit atomics, which the histogram needs).
+`run_all.py` ends with `24 of 24 samples passed` on CUDA and HIP. On Metal it reports `23 of 23 samples passed, 1 skipped on this backend` because Apple GPUs lack the 64-bit atomics the histogram needs.
 
 To compare a GPU loop with multicore NumPy, run
 `python 3.Maths/inventory.py --benchmark` from the samples directory.
