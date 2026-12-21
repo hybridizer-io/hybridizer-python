@@ -87,4 +87,5 @@ namespace hiprt
 	// which library, where it was looked for, and what the loader said.
 	bool LoadHip(std::string* why);
 	bool LoadHiprtc(std::string* why);
+	const std::string& HiprtcName();
 }

@@ -4,6 +4,33 @@
 
 ### Added
 
+- The HIP backend runs on Windows x64 with the AMD display driver's HIP
+  runtime and HIPRTC from the HIP SDK or AMD's `rocm-sdk-core` wheel.
+  Tested on a Radeon 610M (`gfx1036`). On a machine with both NVIDIA and
+  AMD GPUs, `hybridizer.init("hip")` selects AMD. CUDA stays first by default.
+  The [benchmark tables](samples/README.md#three-loops-against-multicore-numpy)
+  include timings for this integrated GPU against multicore NumPy.
+- Three samples compare Python loops on the GPU with vectorized NumPy.
+  `3.Maths/inventory.py` simulates reorder policies, `4.Finance/backtest.py`
+  tests moving-average pairs and `2.Imaging/viewshed.py` maps terrain
+  visibility. Their `--benchmark` option compares multicore NumPy with
+  mapped, copied and GPU-resident arrays.
+- Seven samples whose natural form is a loop with its own control flow per
+  element, each timed against NumPy and checked against it:
+  `4.Finance/implied_vol.py` (a Newton `while` loop per option),
+  `4.Finance/american_binomial.py` (backward induction with early exercise,
+  one option per thread), `3.Maths/nbody.py` (all pairs, bodies kept on the
+  GPU, `--single`), `2.Imaging/raymarch.py` (ray marching per pixel, device
+  functions, `--single`), `1.Simple/kmeans.py` (GPU assignment and NumPy
+  update in one `@parallel` function), `3.Maths/sparse_cg.py` (conjugate
+  gradients on a CSR matrix, inner loop bounds read from data) and
+  `5.Comparisons/numba_cupy.py` (one kernel written for Hybridizer, Numba and
+  CuPy; the last two optional).
+- `samples/3.Maths/bitcoin.py` replays the search for the nonce of Bitcoin
+  block 840,000 offline and checks it on the CPU. `--compare` runs an
+  explicit grid-stride kernel, `@parallel` and a direct launch of its
+  lowered kernel on the same SHA-256 routine and ranges; `--seconds` sets
+  the duration and `--parallel` runs only `@parallel`.
 - `@hybridizer.parallel` distributes an independent outer `for i in range(n)`
   across the selected backend. Call the decorated function directly.
   `collapse=2` distributes two perfectly nested loops. The decorator caches
@@ -179,6 +206,12 @@
 
 ### Fixed
 
+- pip refused the sdist (`inconsistent version: expected '7.1.0', but metadata
+  has '0.2.dev0'`), so a Python with no wheel could not install the package
+  at all: building from the sdist recomputed the version without the release
+  workflow's environment. The version now comes from the sdist's PKG-INFO.
+- No wheel was built for CPython 3.15, so pip fell back to that sdist there.
+  Wheels now cover 3.9 to 3.15, and CI runs 3.15.
 - A local first bound inside an `if`, `for` or `while` body was declared in
   the C++ block of that binding, though a Python local lives until its
   function returns: `if c: v = 1.0` then `else: v = 2.0`, or a value set in

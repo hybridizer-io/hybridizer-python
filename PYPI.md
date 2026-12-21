@@ -40,6 +40,8 @@ pip install hybridizer-python numpy
   which pip installs alongside.
 - **AMD** (Linux): the ROCm 7 runtime (`libamdhip64`, `libhiprtc`), found in
   `ROCM_PATH` or `/opt/rocm`.
+- **AMD** (Windows x64) needs the AMD display driver's HIP runtime and HIPRTC
+  from the HIP SDK or [AMD's Windows rocm-sdk-core wheel](https://repo.radeon.com/rocm/windows/rocm-rel-7.2.1/).
 - **Apple Silicon** (macOS 15 or later): nothing; Metal is part of the
   system. A float is binary64 in software there (Apple GPUs have none), with
   Python's results bit for bit, and every function of `math`; `print`,
@@ -54,7 +56,7 @@ GPU the package still imports and transcodes, and `hybridizer.init("python")`
 runs kernels on the CPU: the kernel's Python, once per GPU thread, in the
 interpreter -- hundreds of times slower, never chosen for you, and a way to
 step through a kernel with pdb. Wheels are published for Linux
-x86_64, Windows x64 and macOS 15 arm64, CPython 3.9 to 3.14.
+x86_64, Windows x64 and macOS 15 arm64, CPython 3.9 to 3.15.
 
 ## Samples
 

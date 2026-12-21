@@ -44,13 +44,13 @@ One wheel serves every backend: it loads the GPU's runtime the first time it nee
 | Backend | GPU | OS | Compiler (at run time) | You install |
 |---|---|---|---|---|
 | `cuda` | NVIDIA, compute capability 7.5+ | Linux x86_64, Windows x64 | NVRTC (from pip) | The NVIDIA driver (R580+) |
-| `hip` | AMD, supported by ROCm 7 | Linux x86_64 | hiprtc | ROCm 7 |
+| `hip` | AMD | Linux x86_64, Windows x64 | HIPRTC | ROCm 7 on Linux, [AMD driver and HIPRTC](./getting-started#amd-on-windows) on Windows |
 | `metal` | Apple Silicon, M1 or later | macOS 15+ | The system Metal compiler | Nothing |
 | `python` | None: runs in the interpreter | Anywhere | None | Nothing |
 
 The backend is chosen for you: the first usable of CUDA, HIP and Metal, and on it the GPU with the most memory. The `python` backend is never chosen automatically; it runs a kernel one GPU thread at a time in the interpreter, for machines without a GPU and for debugging with `pdb`. See [Backends & Precision](./backends).
 
-**No GPU toolkit and no C++ compiler are needed**: wheels are prebuilt for Windows x64, Linux x86_64 and macOS 15 arm64, for CPython 3.9 to 3.14.
+**No GPU toolkit and no C++ compiler are needed**: wheels are prebuilt for Windows x64, Linux x86_64 and macOS 15 arm64, for CPython 3.9 to 3.15.
 
 ## How it works
 

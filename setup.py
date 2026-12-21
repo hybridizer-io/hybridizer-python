@@ -70,9 +70,23 @@ def nvrtc_requirement():
 def package_version():
     """HYBRIDIZER_VERSION when the release workflow sets it, from the tag.
 
-    A tag v0.3.0 publishes version 0.3.0.
+    A tag v0.3.0 publishes version 0.3.0. Building from the sdist runs this
+    file again on the user's machine, without that variable: the version
+    is then the one the sdist was made as, which its PKG-INFO records. pip
+    refuses an sdist whose metadata disagrees with its file name.
     """
-    return os.environ.get("HYBRIDIZER_VERSION", "0.2.dev0")
+    version = os.environ.get("HYBRIDIZER_VERSION")
+    if version:
+        return version
+    pkg_info = os.path.join(os.path.dirname(os.path.abspath(__file__)), "PKG-INFO")
+    try:
+        with open(pkg_info, encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("Version:"):
+                    return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return "0.2.dev0"
 
 
 def long_description():

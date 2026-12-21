@@ -190,7 +190,7 @@ equal, and a module is only ever used, and unloaded, by its own.
 | Backend | Compiler | Runtime | Loaded | Where |
 |---|---|---|---|---|
 | `cuda` | NVRTC (`nvidia-cuda-nvrtc` from pip, or a toolkit) | the CUDA driver API | at run time, `dlopen` / `LoadLibraryEx` | Linux, Windows |
-| `hip` | hiprtc, for the GPU's `--offload-arch` | the HIP runtime | at run time, `dlopen` | Linux, ROCm 7 |
+| `hip` | hiprtc, for the GPU's `--offload-arch` | the HIP runtime | at run time, `dlopen` or `LoadLibraryEx` | Linux with ROCm 7, Windows x64 with the AMD driver and HIPRTC |
 | `metal` | the system's Metal compiler, MSL 3.2 | Metal, Objective-C++ | linked: Metal is part of macOS | macOS 15, Apple7 GPUs (M1 and later) |
 | `python` | none: the kernel's Python runs as it is, after the CUDA transcoder has checked it | the interpreter (`src/hybridizer/_interpreter.py`) | nothing to load | anywhere the package imports |
 
@@ -1242,7 +1242,8 @@ private machines, never on runners attached to this repository.
   on current Python versions. Lambdas written inside a kernel are.
 - **Per backend.** Metal has no `print`, no recursion and no atomic add on a
   64-bit cell, and needs macOS 15 and an Apple7 GPU (M1 or later). HIP runs
-  on Linux with ROCm 7, and its device printf needs PCIe atomics between the
-  host and the GPU. CUDA needs a driver for CUDA 13. The python backend is
+  on Windows with the driver runtime and HIPRTC, and on Linux with ROCm 7.
+  Device printf on Linux needs PCIe atomics between the host and the GPU.
+  CUDA needs a driver for CUDA 13. The python backend is
   hundreds of times slower than a GPU, and runs Python's semantics rather
   than the generated code's (see [What it does not check](#what-it-does-not-check)).

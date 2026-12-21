@@ -15,6 +15,11 @@
   "target": "metal"
  },
  {
+  "label": "kmeans/kmeans",
+  "refused": "processfunction: not implemented: the annotation of 'points': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "kmeans-kmeans"
+ },
+ {
   "label": "reduction/block_sums",
   "refused": "processfunction: not implemented: shared memory of numpy.float64 with Metal precision='single'; use numpy.float32",
   "slug": "reduction-block-sums"
@@ -75,6 +80,56 @@
   "target": "metal"
  },
  {
+  "argtypes": [
+   "int",
+   "int",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<int32_t>"
+  ],
+  "kernelname": "raymarch",
+  "label": "raymarch/raymarch",
+  "precision": "single",
+  "raises": [],
+  "slug": "raymarch-raymarch",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "hybpython::nparray<int32_t>",
+   "hybpython::nparray<int32_t>"
+  ],
+  "kernelname": "viewshed",
+  "label": "viewshed/viewshed",
+  "precision": "single",
+  "raises": [],
+  "slug": "viewshed-viewshed",
+  "target": "metal"
+ },
+ {
+  "argtypes": [
+   "int",
+   "hybpython::nparray<uint32_t>",
+   "hybpython::nparray<uint32_t>",
+   "hybpython::nparray<uint32_t>",
+   "hybpython::nparray<uint32_t>",
+   "hybpython::nparray<uint32_t>"
+  ],
+  "kernelname": "search_parallel",
+  "label": "bitcoin/search_parallel",
+  "precision": "single",
+  "raises": [],
+  "slug": "bitcoin-search-parallel",
+  "target": "metal"
+ },
+ {
   "label": "heat_diffusion/column_peaks",
   "refused": "processfunction: not implemented: the annotation of 'u': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
   "slug": "heat-diffusion-column-peaks"
@@ -83,6 +138,28 @@
   "label": "heat_diffusion/diffuse",
   "refused": "processfunction: not implemented: the annotation of 'u': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
   "slug": "heat-diffusion-diffuse"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "in",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "int",
+   "int",
+   "hybpython::nparray<int32_t>",
+   "hybpython::nparray<int32_t>"
+  ],
+  "kernelname": "inventory",
+  "label": "inventory/inventory",
+  "precision": "single",
+  "raises": [],
+  "slug": "inventory-inventory",
+  "target": "metal"
  },
  {
   "label": "matrix_multiply/matmul",
@@ -103,9 +180,121 @@
   "target": "metal"
  },
  {
+  "label": "nbody/accelerate",
+  "refused": "processfunction: not implemented: the annotation of 'pos': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "nbody-accelerate"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "in",
+   "in",
+   "inout",
+   "out",
+   "out"
+  ],
+  "argtypes": [
+   "int",
+   "double",
+   "double",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<float>",
+   "hybpython::nparray<float>"
+  ],
+  "kernelname": "accelerate_single",
+  "label": "nbody/accelerate_single",
+  "precision": "single",
+  "raises": [],
+  "slug": "nbody-accelerate-single",
+  "target": "metal"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "in"
+  ],
+  "argtypes": [
+   "int",
+   "double",
+   "double",
+   "hybpython::thing",
+   "hybpython::thing",
+   "hybpython::thing"
+  ],
+  "kernelname": "drift",
+  "label": "nbody/drift",
+  "precision": "single",
+  "raises": [],
+  "slug": "nbody-drift",
+  "target": "metal"
+ },
+ {
+  "label": "sparse_cg/advance",
+  "refused": "processfunction: not implemented: the annotation of 'p': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "sparse-cg-advance"
+ },
+ {
+  "label": "sparse_cg/dot",
+  "refused": "processfunction: not implemented: the annotation of 'a': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "sparse-cg-dot"
+ },
+ {
+  "label": "sparse_cg/redirect",
+  "refused": "processfunction: not implemented: the annotation of 'r': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "sparse-cg-redirect"
+ },
+ {
+  "label": "sparse_cg/spmv",
+  "refused": "processfunction: not implemented: the annotation of 'val': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "sparse-cg-spmv"
+ },
+ {
+  "label": "american_binomial/american_put",
+  "refused": "processfunction: not implemented: the annotation of 'spot': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "american-binomial-american-put"
+ },
+ {
   "label": "asian_monte_carlo/asian_monte_carlo",
   "refused": "processfunction: not implemented: the annotation of 'payoffs': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
   "slug": "asian-monte-carlo-asian-monte-carlo"
+ },
+ {
+  "argdirections": [
+   "inout",
+   "in",
+   "in",
+   "out",
+   "inout",
+   "inout",
+   "inout",
+   "inout",
+   "inout"
+  ],
+  "argtypes": [
+   "int",
+   "hybpython::nparray<int32_t>",
+   "hybpython::nparray<int32_t>",
+   "hybpython::nparray<int32_t>",
+   "int",
+   "int",
+   "int",
+   "int",
+   "int"
+  ],
+  "kernelname": "backtest",
+  "label": "backtest/backtest",
+  "precision": "single",
+  "raises": [],
+  "slug": "backtest-backtest",
+  "target": "metal"
  },
  {
   "label": "black_scholes/black_scholes",
@@ -118,6 +307,11 @@
   "slug": "covariance-covariance"
  },
  {
+  "label": "implied_vol/implied_vol",
+  "refused": "processfunction: not implemented: the annotation of 'spot': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
+  "slug": "implied-vol-implied-vol"
+ },
+ {
   "label": "scenario_cube/price",
   "refused": "processfunction: not implemented: the annotation of 'cube': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
   "slug": "scenario-cube-price"
@@ -126,5 +320,21 @@
   "label": "scenario_cube/simulate",
   "refused": "processfunction: not implemented: the annotation of 'cube': NDArray[float64] requires float64, which Metal precision='single' does not support; use NDArray[numpy.float32]",
   "slug": "scenario-cube-simulate"
+ },
+ {
+  "argtypes": [
+   "int",
+   "int",
+   "double",
+   "double",
+   "double",
+   "hybpython::thing"
+  ],
+  "kernelname": "mandelbrot",
+  "label": "numba_cupy/mandelbrot",
+  "precision": "single",
+  "raises": [],
+  "slug": "numba-cupy-mandelbrot",
+  "target": "metal"
  }
 ]
